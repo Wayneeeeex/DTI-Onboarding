@@ -134,7 +134,7 @@ We follow the [Conventional Commits](https://www.conventionalcommits.org/) stand
 
 ### Types
 
-| Type | When to use | Example |
+| Type | When to use | Example|
 | :--- | :--- | :--- |
 | `feat` | Adding a new feature | `feat: add user progress dashboard` |
 | `fix` | Fixing a bug | `fix: resolve duplicate submission on form` |
