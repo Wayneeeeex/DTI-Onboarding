@@ -24,16 +24,16 @@ git checkout develop
 ## Branch Naming Convention
 
 ### Personal Development Branch
-Each of the 4 developers has their own personal development branch. This is your "home base" — it's always there and never gets deleted:
+Each developer has their own personal development branch. This is your "home base" — it's always there and never gets deleted:
 
 `[name]-dev`
 
 | Developer | Branch |
 | :--- | :--- |
-| John | `john-dev` |
-| Leon | `leon-dev` |
-| Julio | `julio-dev` |
-| Gianfranco | `gianfranco-dev` |
+| Developer A | `devA-dev` |
+| Developer B | `devB-dev` |
+| Developer C | `devC-dev` |
+| Developer D | `devD-dev` |
 
 ### Feature / Fix Branches (Optional)
 For feature-specific or short-lived branches, use:
@@ -42,10 +42,10 @@ For feature-specific or short-lived branches, use:
 
 | Example | What it means |
 | :--- | :--- |
-| `john/feat/onboarding-form` | John is building the onboarding form |
-| `leon/fix/login-bug` | Leon is fixing a login bug |
-| `julio/style/dashboard-layout` | Julio is styling the dashboard |
-| `gianfranco/refactor/auth-service` | Gianfranco is refactoring the auth service |
+| `devA/feat/onboarding-form` | Developer A is building the onboarding form |
+| `devB/fix/login-bug` | Developer B is fixing a login bug |
+| `devC/style/dashboard-layout` | Developer C is styling the dashboard |
+| `devD/refactor/auth-service` | Developer D is refactoring the auth service |
 
 ## Workflow
 
@@ -54,9 +54,9 @@ For feature-specific or short-lived branches, use:
 ```text
 develop
    │
-   ├──► john-dev         ← your personal branch
+   ├──► devA-dev         ← your personal branch
    │         │
-   │         ├──► john/feat/onboarding-form    ← feature branch (optional)
+   │         ├──► devA/feat/onboarding-form    ← feature branch (optional)
    │         │         │
    │         │         ▼
    │         │    (open PR to develop)
@@ -104,11 +104,11 @@ git push origin [name]-dev
 #### 📬 When Ready — Open a Pull Request
 Go to GitHub and open a Pull Request from `[name]-dev` → `develop`. Add a clear title and description explaining what changed and why.
 
-### Visual Example: A Full Day for Julio
+### Visual Example: A Full Day for a Developer
 
 ```text
 09:00 AM  git checkout develop && git pull origin develop
-          git checkout julio-dev && git merge develop
+          git checkout devA-dev && git merge develop
           
 10:30 AM  git add .
           git commit -m "feat: add task progress bar component"
@@ -119,8 +119,8 @@ Go to GitHub and open a Pull Request from `[name]-dev` → `develop`. Add a clea
 03:00 PM  git add .
           git commit -m "fix: progress bar not updating on task completion"
           
-05:00 PM  git push origin julio-dev
-          → Opens PR on GitHub: "julio-dev → develop"
+05:00 PM  git push origin devA-dev
+          → Opens PR on GitHub: "devA-dev → develop"
 ```
 
 ## Commit Message Convention
