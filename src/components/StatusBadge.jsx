@@ -1,0 +1,65 @@
+import { CheckCircle2, Clock, AlertCircle, MoreHorizontal } from "lucide-react";
+import { C } from "../lib/theme";
+
+const statusConfig = {
+  completed: {
+    label: "Completed",
+    color: C.teal,
+    bg: "#eaf7f6",
+    Icon: ({
+      size = 11
+    }) => <CheckCircle2 size={size} />
+  },
+  "in-progress": {
+    label: "In Progress",
+    color: C.signal,
+    bg: C.ice,
+    Icon: ({
+      size = 11
+    }) => <Clock size={size} />
+  },
+  "action-required": {
+    label: "Action Required",
+    color: C.red,
+    bg: "#fdf0f2",
+    Icon: ({
+      size = 11
+    }) => <AlertCircle size={size} />
+  },
+  "not-started": {
+    label: "Not Started",
+    color: C.slate,
+    bg: C.seaFog,
+    Icon: ({
+      size = 11
+    }) => <MoreHorizontal size={size} />
+  }
+};
+
+export default function StatusBadge({
+  type
+}) {
+  const {
+    label,
+    color,
+    bg,
+    Icon
+  } = statusConfig[type] || statusConfig["not-started"];
+  return <span style={{
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 5,
+    padding: "4px 10px 4px 8px",
+    borderRadius: 5,
+    background: bg,
+    color,
+    fontSize: 11,
+    fontWeight: 700,
+    letterSpacing: "0.01em",
+    border: `1px solid ${color}22`,
+    whiteSpace: "nowrap"
+  }}>
+      <Icon size={11} />
+      {label}
+    </span>;
+}

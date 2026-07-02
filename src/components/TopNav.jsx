@@ -1,0 +1,207 @@
+import { useState } from "react";
+import { Bell, X, ChevronDown } from "lucide-react";
+import { C, shadow } from "../lib/theme";
+import { initialsOf } from "../lib/utils";
+
+export default function TopNav({
+  pageName,
+  user,
+  notifications = []
+}) {
+  const [notifOpen, setNotifOpen] = useState(false);
+  return <header style={{
+    height: 64,
+    background: C.canvas,
+    borderBottom: `1px solid ${C.seaFog}`,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "0 28px",
+    position: "sticky",
+    top: 0,
+    zIndex: 20,
+    fontFamily: "Figtree, sans-serif"
+  }}>
+      <div>
+        <div style={{
+        fontSize: 16,
+        fontWeight: 800,
+        color: C.midnight,
+        letterSpacing: "-0.025em",
+        lineHeight: 1.2
+      }}>
+          Department of Trade and Industry Region - XI
+        </div>
+        <div style={{
+        fontSize: 11,
+        color: C.slate,
+        fontWeight: 400
+      }}>
+          {pageName}
+        </div>
+      </div>
+
+      <div style={{
+      display: "flex",
+      alignItems: "center",
+      gap: 10
+    }}>
+        {/* notifications */}
+        <div style={{
+        position: "relative"
+      }}>
+          <button onClick={() => setNotifOpen(v => !v)} style={{
+          width: 38,
+          height: 38,
+          borderRadius: 11,
+          border: `1px solid ${C.seaFog}`,
+          background: C.canvas,
+          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          color: C.slate,
+          position: "relative"
+        }}>
+            <Bell size={16} />
+            {notifications.length > 0 && <span style={{
+            position: "absolute",
+            top: 7,
+            right: 7,
+            width: 8,
+            height: 8,
+            borderRadius: "50%",
+            background: C.red,
+            border: `2px solid ${C.canvas}`
+          }} />}
+          </button>
+
+          {notifOpen && <div style={{
+          position: "absolute",
+          top: "calc(100% + 8px)",
+          right: 0,
+          width: 300,
+          background: C.canvas,
+          borderRadius: 16,
+          boxShadow: shadow.xl,
+          border: `1px solid ${C.seaFog}`,
+          overflow: "hidden",
+          zIndex: 100
+        }}>
+              <div style={{
+            padding: "14px 18px 10px",
+            borderBottom: `1px solid ${C.seaFog}`,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center"
+          }}>
+                <span style={{
+              fontSize: 13,
+              fontWeight: 700,
+              color: C.midnight
+            }}>
+                  Notifications
+                </span>
+                <button onClick={() => setNotifOpen(false)} style={{
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              color: C.slate,
+              display: "flex"
+            }}>
+                  <X size={14} />
+                </button>
+              </div>
+              {notifications.length === 0 ? <div style={{
+            padding: "24px 18px",
+            textAlign: "center",
+            fontSize: 12,
+            color: C.slate
+          }}>
+                  You're all caught up. No notifications yet.
+                </div> : notifications.map((n, i) => <div key={i} style={{
+            padding: "12px 18px",
+            borderBottom: i < notifications.length - 1 ? `1px solid ${C.seaFog}` : "none",
+            display: "flex",
+            gap: 10,
+            alignItems: "flex-start"
+          }}>
+                  <div style={{
+              width: 8,
+              height: 8,
+              borderRadius: "50%",
+              background: n.urgent ? C.red : C.signal,
+              marginTop: 4,
+              flexShrink: 0
+            }} />
+                  <div style={{
+              flex: 1
+            }}>
+                    <div style={{
+                fontSize: 12,
+                color: C.midnight,
+                lineHeight: 1.45,
+                fontWeight: 400
+              }}>
+                      {n.text}
+                    </div>
+                    <div style={{
+                fontSize: 11,
+                color: C.slate,
+                marginTop: 3
+              }}>
+                      {n.time}
+                    </div>
+                  </div>
+                </div>)}
+            </div>}
+        </div>
+
+        {/* avatar */}
+        <div style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 9,
+        padding: "5px 12px 5px 5px",
+        borderRadius: 32,
+        border: `1px solid ${C.seaFog}`,
+        cursor: "pointer"
+      }}>
+          <div style={{
+          width: 32,
+          height: 32,
+          borderRadius: "50%",
+          background: C.midnight,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: 11,
+          fontWeight: 800,
+          color: C.canvas
+        }}>
+            {initialsOf(user.fullName)}
+          </div>
+          <div>
+            <div style={{
+            fontSize: 12,
+            fontWeight: 700,
+            color: C.midnight,
+            lineHeight: 1.2
+          }}>
+              {user.fullName || "—"}
+            </div>
+            <div style={{
+            fontSize: 10,
+            color: C.slate
+          }}>
+              {user.clearanceLabel || "—"}
+            </div>
+          </div>
+          <ChevronDown size={12} color={C.slate} style={{
+          marginLeft: 2
+        }} />
+        </div>
+      </div>
+    </header>;
+}
+
