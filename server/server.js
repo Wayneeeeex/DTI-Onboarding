@@ -16,7 +16,9 @@ import { authLimiter } from './middlewares/rateLimiter.js';
 import { getRedisClient } from './utils/redis.js';
 
 import authRoutes from './routes/authRoutes.js';
-
+import adminRoutes from './routes/adminRoutes.js';
+import moduleRoutes from './routes/moduleRoutes.js';
+import adviceRoutes from './routes/adviceRoutes.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -32,6 +34,9 @@ app.use(cookieParser());
 getRedisClient().then(() => console.log('Redis connected via getRedisClient'));
 
 app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/modules', moduleRoutes);
+app.use('/api/advice', adviceRoutes);
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Backend is running via server/server.js' });
