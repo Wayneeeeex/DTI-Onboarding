@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { Bell, X, ChevronDown } from "lucide-react";
+import { Bell, X, ChevronDown, LogOut } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { initialsOf } from "../../lib/utils";
 
 export default function TopNav({
   pageName,
   user,
-  notifications = []
+  notifications = [],
+  onLogout
 }) {
   const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   return <header style={{
     height: 64,
     background: C.canvas,
@@ -159,49 +161,101 @@ export default function TopNav({
 
         {/* avatar */}
         <div style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 9,
-        padding: "5px 12px 5px 5px",
-        borderRadius: 32,
-        border: `1px solid ${C.seaFog}`,
-        cursor: "pointer"
+        position: "relative"
       }}>
-          <div style={{
-          width: 32,
-          height: 32,
-          borderRadius: "50%",
-          background: C.midnight,
+          <div onClick={() => setProfileOpen(v => !v)} style={{
           display: "flex",
           alignItems: "center",
-          justifyContent: "center",
-          fontSize: 11,
-          fontWeight: 800,
-          color: C.canvas
+          gap: 9,
+          padding: "5px 12px 5px 5px",
+          borderRadius: 32,
+          border: `1px solid ${C.seaFog}`,
+          cursor: "pointer"
         }}>
-            {initialsOf(user.fullName)}
-          </div>
-          <div>
             <div style={{
-            fontSize: 12,
-            fontWeight: 700,
-            color: C.midnight,
-            lineHeight: 1.2
+            width: 32,
+            height: 32,
+            borderRadius: "50%",
+            background: C.midnight,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: 11,
+            fontWeight: 800,
+            color: C.canvas
           }}>
-              {user.fullName || "—"}
+              {initialsOf(user.fullName)}
             </div>
-            <div style={{
-            fontSize: 10,
-            color: C.slate
-          }}>
-              {user.clearanceLabel || "—"}
+            <div>
+              <div style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: C.midnight,
+              lineHeight: 1.2
+            }}>
+                {user.fullName || "—"}
+              </div>
+              <div style={{
+              fontSize: 10,
+              color: C.slate
+            }}>
+                {user.clearanceLabel || "—"}
+              </div>
             </div>
+            <ChevronDown size={12} color={C.slate} style={{
+            marginLeft: 2,
+            transform: profileOpen ? "rotate(180deg)" : "none",
+            transition: "transform 0.15s"
+          }} />
           </div>
-          <ChevronDown size={12} color={C.slate} style={{
-          marginLeft: 2
-        }} />
+
+          {profileOpen && <>
+              {/* click-away layer */}
+              <div onClick={() => setProfileOpen(false)} style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 99
+          }} />
+              <div style={{
+            position: "absolute",
+            top: "calc(100% + 8px)",
+            right: 0,
+            width: 180,
+            background: C.canvas,
+            borderRadius: 14,
+            boxShadow: shadow.xl,
+            border: `1px solid ${C.seaFog}`,
+            overflow: "hidden",
+            zIndex: 100
+          }}>
+                <button onClick={() => {
+              setProfileOpen(false);
+              onLogout?.();
+            }} style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 9,
+              width: "100%",
+              padding: "12px 16px",
+              border: "none",
+              background: "none",
+              cursor: "pointer",
+              fontFamily: "Figtree, sans-serif",
+              fontSize: 13,
+              fontWeight: 600,
+              color: C.red,
+              textAlign: "left"
+            }} onMouseEnter={e => {
+              e.currentTarget.style.background = C.bg;
+            }} onMouseLeave={e => {
+              e.currentTarget.style.background = "none";
+            }}>
+                  <LogOut size={15} />
+                  Sign Out
+                </button>
+              </div>
+            </>}
         </div>
       </div>
     </header>;
 }
-

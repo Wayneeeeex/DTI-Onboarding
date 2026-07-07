@@ -26,6 +26,14 @@ enum RequestStatus {
   RESOLVED
 }
 
+enum MeetingStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  COMPLETED
+  CANCELLED
+}
+
 model User {
   id                 String   @id @default(uuid())
   fullName           String
@@ -43,6 +51,8 @@ model User {
   progress           UserModuleProgress[]
   menteeRequests     AdviceRequest[] @relation("MenteeRequests")
   mentorRequests     AdviceRequest[] @relation("MentorRequests")
+  menteeMeetings     MentorshipMeeting[] @relation("MenteeMeetings")
+  mentorMeetings     MentorshipMeeting[] @relation("MentorMeetings")
 
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -55,6 +65,7 @@ model UserSettings {
 
   emailNotifications Boolean @default(true)
   darkMode           Boolean @default(false)
+  timezone           String  @default("Asia/Manila")
 }
 
 model OnboardingModule {
@@ -102,4 +113,19 @@ model AdviceRequest {
 
   createdAt  DateTime  @default(now())
   resolvedAt DateTime?
+}
+
+model MentorshipMeeting {
+  id          String        @id @default(uuid())
+  menteeId    String
+  mentorId    String
+  scheduledAt DateTime
+  topic       String?
+  status      MeetingStatus @default(PENDING)
+
+  mentee      User @relation("MenteeMeetings", fields: [menteeId], references: [id], onDelete: Cascade)
+  mentor      User @relation("MentorMeetings", fields: [mentorId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }

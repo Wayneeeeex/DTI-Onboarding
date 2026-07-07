@@ -1,5 +1,6 @@
 import { Anchor, Loader2 } from "lucide-react";
 import { C } from "../../lib/theme";
+import logo from "../../assets/logo.png";
 
 export default function FullScreenLoader({
   message = "Restoring your session…"
@@ -18,12 +19,17 @@ export default function FullScreenLoader({
       width: 44,
       height: 44,
       borderRadius: 14,
-      background: C.midnight,
+      background: C.canvas,
+      boarder: `1px solid ${C.seaFog}`,
       display: "flex",
       alignItems: "center",
       justifyContent: "center"
     }}>
-        <Anchor size={20} color={C.canvas} strokeWidth={2} />
+        <img src={logo} alt="Company logo" style={{
+        width: 28,
+        height: 28,
+        objectFit: "contain"
+      }} />
       </div>
       <div style={{
       display: "flex",
