@@ -8,24 +8,44 @@ generator client {
   provider = "prisma-client-js"
 }
 
-model User {
-  id           String   @id @default(uuid())
-  fullName     String
-  email        String   @unique
-  employeeId   String   @unique
-  passwordHash String
-  role         Role     @default(EMPLOYEE)
-
-  settings     UserSettings?
-  progress     UserModuleProgress[]
-
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-}
-
 enum Role {
   EMPLOYEE
+  MENTOR
   ADMIN
+}
+
+enum ModuleStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum RequestStatus {
+  PENDING
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+model User {
+  id                 String   @id @default(uuid())
+  fullName           String
+  email              String   @unique
+  employeeId         String   @unique
+  passwordHash       String
+  mustChangePassword Boolean  @default(true)
+  role               Role     @default(EMPLOYEE)
+
+  mentorId           String?
+  mentor             User?    @relation("Mentorship", fields: [mentorId], references: [id], onDelete: SetNull)
+  mentees            User[]   @relation("Mentorship")
+
+  settings           UserSettings?
+  progress           UserModuleProgress[]
+  menteeRequests     AdviceRequest[] @relation("MenteeRequests")
+  mentorRequests     AdviceRequest[] @relation("MentorRequests")
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }
 
 model UserSettings {
@@ -41,20 +61,26 @@ model OnboardingModule {
   id          String   @id @default(uuid())
   title       String
   description String?
+  content     Json?
   order       Int
   isArchived  Boolean  @default(false)
+  openAt      DateTime?
+
   progress    UserModuleProgress[]
 
   createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@index([order])
+  @@index([openAt])
 }
 
 model UserModuleProgress {
-  id          String    @id @default(uuid())
+  id          String       @id @default(uuid())
   userId      String
   moduleId    String
-  status      String    @default("locked") // locked | in_progress | complete
+  status      ModuleStatus @default(NOT_STARTED)
+  startedAt   DateTime?
   completedAt DateTime?
 
   user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -62,4 +88,18 @@ model UserModuleProgress {
 
   @@unique([userId, moduleId])
   @@index([userId])
+}
+
+model AdviceRequest {
+  id         String        @id @default(uuid())
+  menteeId   String
+  mentorId   String
+  message    String?
+  status     RequestStatus @default(PENDING)
+
+  mentee     User @relation("MenteeRequests", fields: [menteeId], references: [id], onDelete: Cascade)
+  mentor     User @relation("MentorRequests", fields: [mentorId], references: [id], onDelete: Cascade)
+
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
 }
