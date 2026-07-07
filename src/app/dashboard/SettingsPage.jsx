@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Loader2 } from "lucide-react";
-import { C, shadow } from "../lib/theme";
-import { api } from "../lib/api";
-import Toggle from "../components/Toggle";
+import { C, shadow } from "../../lib/theme";
+import { api } from "../../lib/api";
+import Toggle from "../../components/ui/Toggle";
 
 const defaultSettings = {
   email: false,

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Anchor, Shield, FileText, TrendingUp, MapPin, Eye, EyeOff, ArrowRight, AlertTriangle, Loader2 } from "lucide-react";
-import { C, shadow } from "../lib/theme";
-import { api, ApiError } from "../lib/api";
-import Input from "../components/Input";
+import { C, shadow } from "../../lib/theme";
+import { api, ApiError } from "../../lib/api";
+import Input from "../../components/ui/Input";
 
 export default function LoginView({
   onAuthSuccess
@@ -47,7 +47,7 @@ export default function LoginView({
           password
         });
       }
-      onAuthSuccess(result.token, result.user);
+      onAuthSuccess(result.accessToken || result.token, result.user);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);

@@ -1,5 +1,5 @@
 import { Anchor, Loader2 } from "lucide-react";
-import { C } from "../lib/theme";
+import { C } from "../../lib/theme";
 
 export default function FullScreenLoader({
   message = "Restoring your session…"

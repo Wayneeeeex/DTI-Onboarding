@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
 import { Waves, FileText, ChevronRight, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react";
-import { C, shadow } from "../lib/theme";
-import { api } from "../lib/api";
-import { moduleIconMap, moduleAccent } from "../lib/utils";
-import StatusBadge from "../components/StatusBadge";
+import { C, shadow } from "../../lib/theme";
+import { api } from "../../lib/api";
+import { moduleIconMap, moduleAccent } from "../../lib/utils";
+import StatusBadge from "../../components/ui/StatusBadge";
 
 export default function DashboardPage({
   user,

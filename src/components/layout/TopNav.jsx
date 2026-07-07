@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Bell, X, ChevronDown } from "lucide-react";
-import { C, shadow } from "../lib/theme";
-import { initialsOf } from "../lib/utils";
+import { C, shadow } from "../../lib/theme";
+import { initialsOf } from "../../lib/utils";
 
 export default function TopNav({
   pageName,

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { C } from "../lib/theme";
-import Sidebar from "../components/Sidebar";
-import TopNav from "../components/TopNav";
+import { C } from "../../lib/theme";
+import Sidebar from "../../components/layout/Sidebar";
+import TopNav from "../../components/layout/TopNav";
 import DashboardPage from "./DashboardPage";
 import ProfilePage from "./ProfilePage";
 import SettingsPage from "./SettingsPage";

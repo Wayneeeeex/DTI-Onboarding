@@ -1,6 +1,6 @@
 // Talks to the Express/Node backend.
 // Set VITE_API_BASE_URL in your .env to point at the real backend.
-const API_BASE_URL = typeof import.meta !== "undefined" && import.meta?.env?.VITE_API_BASE_URL || "http://localhost:5000/api";
+const API_BASE_URL = typeof import.meta !== "undefined" && import.meta?.env?.VITE_API_BASE_URL || "/api";
 export class ApiError extends Error {
   status;
   constructor(message, status) {

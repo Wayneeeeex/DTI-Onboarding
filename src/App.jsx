@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { api, TOKEN_STORAGE_KEY } from "./lib/api";
-import FullScreenLoader from "./components/FullScreenLoader";
-import LoginView from "./pages/LoginView";
-import DashboardView from "./pages/DashboardView";
+import FullScreenLoader from "./components/ui/FullScreenLoader";
+import LoginView from "./app/auth/LoginView";
+import DashboardView from "./app/dashboard/DashboardView";
 
 export default function App() {
   const [token, setToken] = useState(null);
@@ -57,6 +57,10 @@ export default function App() {
     }
   }
   if (restoringSession) return <FullScreenLoader />;
-  const view = token && user ? "dashboard" : "login";
-  return view === "login" ? <LoginView onAuthSuccess={handleAuthSuccess} /> : <DashboardView user={user} token={token} onLogout={handleLogout} />;
+
+  return !token || !user ? (
+    <LoginView onAuthSuccess={handleAuthSuccess} />
+  ) : (
+    <DashboardView user={user} token={token} onLogout={handleLogout} />
+  );
 }

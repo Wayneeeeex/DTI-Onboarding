@@ -1,4 +1,4 @@
-import { C } from "../lib/theme";
+import { C } from "../../lib/theme";
 
 export default function Input({
   id,

@@ -1,5 +1,5 @@
 import { CheckCircle2, Clock, AlertCircle, MoreHorizontal } from "lucide-react";
-import { C } from "../lib/theme";
+import { C } from "../../lib/theme";
 
 const statusConfig = {
   completed: {

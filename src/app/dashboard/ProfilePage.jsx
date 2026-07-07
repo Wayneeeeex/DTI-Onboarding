@@ -1,6 +1,6 @@
-import { C, shadow } from "../lib/theme";
-import { initialsOf } from "../lib/utils";
-import StatusBadge from "../components/StatusBadge";
+import { C, shadow } from "../../lib/theme";
+import { initialsOf } from "../../lib/utils";
+import StatusBadge from "../../components/ui/StatusBadge";
 
 export default function ProfilePage({
   user

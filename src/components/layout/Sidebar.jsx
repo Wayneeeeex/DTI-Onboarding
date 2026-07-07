@@ -1,7 +1,13 @@
 import { useState, useRef, useEffect } from "react";
 import { LayoutDashboard, User, Settings, Anchor, LogOut, Send, Loader2 } from "lucide-react";
-import { C } from "../lib/theme";
-import { api } from "../lib/api";
+import { C } from "../../lib/theme";
+import { api } from "../../lib/api";
+
+const navItems = [
+  { id: "dashboard", icon: LayoutDashboard, label: "Dashboard" },
+  { id: "profile", icon: User, label: "Profile" },
+  { id: "settings", icon: Settings, label: "Settings" }
+];
 
 export default function Sidebar({
   active,
