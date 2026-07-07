@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Anchor, Shield, FileText, TrendingUp, MapPin, Eye, EyeOff, ArrowRight, AlertTriangle, Loader2 } from "lucide-react";
+import { Shield, FileText, TrendingUp, MapPin, Eye, EyeOff, ArrowRight, AlertTriangle, Loader2 } from "lucide-react";
 import { C, shadow } from "../lib/theme";
 import { api, ApiError } from "../lib/api";
 import Input from "../components/Input";
+import logo from "../assets/logo.png";
 
 export default function LoginView({
   onAuthSuccess
@@ -20,7 +21,6 @@ export default function LoginView({
     setMode(m);
     setError(null);
   }
-
   async function handleSubmit(e) {
     e?.preventDefault();
     setError(null);
@@ -33,20 +33,32 @@ export default function LoginView({
       return;
     }
     setLoading(true);
-    try {
-      let result;
-      if (mode === "login") {
-        // Ready to hit: POST /api/auth/login
-        result = await api.auth.login(email.trim(), password);
-      } else {
-        // Ready to hit: POST /api/auth/register
-        result = await api.auth.register({
-          fullName: name.trim(),
+try {
+      // TEMPORARY: bypassing the real API call so the Dashboard can be
+      // previewed before the backend is ready. Remove this block and
+      // uncomment the code below it once /api/auth is live.
+      const result = {
+        token: "dev-preview-token",
+        user: {
+          fullName: name.trim() || "Preview User",
           email: email.trim(),
-          employeeId: employeeId.trim(),
-          password
-        });
-      }
+          employeeId: employeeId.trim() || "DTI-PREVIEW-0000"
+        }
+      };
+
+      // let result;
+      // if (mode === "login") {
+      //   // Ready to hit: POST /api/auth/login
+      //   result = await api.auth.login(email.trim(), password);
+      // } else {
+      //   // Ready to hit: POST /api/auth/register
+      //   result = await api.auth.register({
+      //     fullName: name.trim(),
+      //     email: email.trim(),
+      //     employeeId: employeeId.trim(),
+      //     password
+      //   });
+      // }
       onAuthSuccess(result.token, result.user);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -104,14 +116,19 @@ export default function LoginView({
           width: 52,
           height: 52,
           borderRadius: 16,
-          background: "rgba(78,154,217,0.18)",
+          background: C.canvas,
+          boarder: "1px solid rgba(255,255,255,0.15)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           marginBottom: 20,
           border: "1px solid rgba(78,154,217,0.28)"
         }}>
-            <Anchor size={24} color={C.signal} strokeWidth={2} />
+            <img src={logo} alt="Company logo" style={{
+            width: 40,
+            height: 40,
+            objectFit: "contain"
+          }} />
           </div>
           <div style={{
           fontSize: 10,
@@ -143,7 +160,7 @@ export default function LoginView({
           maxWidth: 280,
           fontWeight: 400
         }}>
-            Staff Onboarding Portal — a secure, centralised system for
+            Staff Onboarding Portal — a secure, centralized system for
             completing your induction, credentials, and compliance
             requirements.
           </p>
@@ -203,7 +220,7 @@ export default function LoginView({
         marginTop: 40,
         lineHeight: 1.6
       }}>
-          © 2024 Department of Maritime Affairs
+          © 2026 Department of Trade and Industry
           <br />
           All access is monitored under the Government.
         </div>
@@ -384,4 +401,3 @@ export default function LoginView({
       `}</style>
     </div>;
 }
-
