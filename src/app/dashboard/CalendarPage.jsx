@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
-import { C, shadow } from "../lib/theme";
-import { moduleIconMap, moduleAccent } from "../lib/utils";
+import { C, shadow } from "../../lib/theme";
+import { moduleIconMap, moduleAccent } from "../../lib/utils";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
