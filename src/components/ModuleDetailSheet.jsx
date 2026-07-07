@@ -1,7 +1,7 @@
 import { FileText, X, ChevronRight } from "lucide-react";
 import { C, shadow } from "../lib/theme";
 import { moduleIconMap, moduleAccent } from "../lib/utils";
-import StatusBadge from "./StatusBadge";
+import StatusBadge from "./ui/StatusBadge";
 
 export default function ModuleDetailSheet({
   module,
