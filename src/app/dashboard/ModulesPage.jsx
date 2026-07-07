@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
 import { ArrowLeft, FileText, ChevronRight } from "lucide-react";
-import { C, shadow } from "../lib/theme";
-import { moduleIconMap, moduleAccent } from "../lib/utils";
-import StatusBadge from "../components/StatusBadge";
-import ModuleCard from "../components/ModuleCard";
+import { C, shadow } from "../../lib/theme";
+import { moduleIconMap, moduleAccent } from "../../lib/utils";
+import StatusBadge from "../../components/ui/StatusBadge";
+import ModuleCard from "../../components/ModuleCard";
 
 export default function ModulesPage({
   modules,
