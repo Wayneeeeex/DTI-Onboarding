@@ -1,0 +1,127 @@
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import prisma from '../utils/db.js';
+import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, newTokenId } from '../services/tokenService.js';
+
+const isProd = process.env.NODE_ENV === 'production';
+
+export async function login(req, res) {
+  try {
+    const { email, password } = req.body;
+    
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    const isValidPassword = await bcrypt.compare(password, user.passwordHash);
+    if (!isValidPassword) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    const accessToken = jwt.sign(
+      { userId: user.id, role: user.role },
+      process.env.JWT_ACCESS_SECRET,
+      { expiresIn: '15m' }
+    );
+
+    const tokenId = newTokenId();
+    const refreshToken = jwt.sign(
+      { userId: user.id, tokenId },
+      process.env.JWT_REFRESH_SECRET,
+      { expiresIn: '7d' }
+    );
+
+    await storeRefreshToken(user.id, tokenId);
+
+    res.cookie('refreshToken', refreshToken, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? 'strict' : 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000
+    });
+
+    res.json({ accessToken, user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role } });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+export async function refresh(req, res) {
+  try {
+    const { refreshToken } = req.cookies;
+    if (!refreshToken) {
+      return res.status(401).json({ error: 'No refresh token provided' });
+    }
+
+    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+    
+    const isValid = await isRefreshTokenValid(decoded.userId, decoded.tokenId);
+    if (!isValid) {
+      console.warn(`Attempted to use invalid/revoked refresh token: ${decoded.tokenId}`);
+      return res.status(401).json({ error: 'Invalid refresh token' });
+    }
+
+    await revokeRefreshToken(decoded.userId, decoded.tokenId);
+    
+    const newToken = newTokenId();
+    const newRefreshToken = jwt.sign(
+      { userId: decoded.userId, tokenId: newToken },
+      process.env.JWT_REFRESH_SECRET,
+      { expiresIn: '7d' }
+    );
+
+    await storeRefreshToken(decoded.userId, newToken);
+
+    const newAccessToken = jwt.sign(
+      { userId: decoded.userId },
+      process.env.JWT_ACCESS_SECRET,
+      { expiresIn: '15m' }
+    );
+
+    res.cookie('refreshToken', newRefreshToken, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? 'strict' : 'lax',
+      maxAge: 7 * 24 * 60 * 60 * 1000
+    });
+
+    res.json({ accessToken: newAccessToken });
+  } catch (error) {
+    console.error('Refresh error:', error);
+    res.status(401).json({ error: 'Invalid or expired refresh token' });
+  }
+}
+
+export async function logout(req, res) {
+  try {
+    const { refreshToken } = req.cookies;
+    if (refreshToken) {
+      const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+      await revokeRefreshToken(decoded.userId, decoded.tokenId);
+    }
+    res.clearCookie('refreshToken');
+    res.json({ message: 'Logged out successfully' });
+  } catch (error) {
+    console.error('Logout error:', error);
+    res.clearCookie('refreshToken');
+    res.json({ message: 'Logged out successfully' });
+  }
+}
+
+export async function getMe(req, res) {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.userId },
+      select: { id: true, fullName: true, email: true, employeeId: true, role: true, settings: true }
+    });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    res.json({ user });
+  } catch (error) {
+    console.error('getMe error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+}

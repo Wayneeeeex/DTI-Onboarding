@@ -1,0 +1,32 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: redis-dev
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-dev-data:/data
+    restart: unless-stopped
+
+  backend:
+    image: node:20-alpine
+    container_name: dti-backend
+    working_dir: /app
+    volumes:
+      - .:/app
+      - /app/node_modules # Prevents host node_modules from conflicting if they exist, but we might need them. Let's just mount .:/app. Wait, if we mount .:/app, it overwrites the anonymous volume unless the anonymous volume is declared later. Actually, just mounting .:/app is fine because we switched to pure JS bcryptjs.
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - REDIS_URL=redis://redis:6379 # Connect to the redis container, not localhost
+    command: sh -c "npm install && npm run dev:server"
+    restart: unless-stopped
+    depends_on:
+      - redis
+
+
+
+volumes:
+  redis-dev-data:
