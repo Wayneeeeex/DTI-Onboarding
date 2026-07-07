@@ -1,187 +1,143 @@
-# 🗄️ Database Schema & Relational Concepts
+# Database Schema & Data Flow Architecture
 
-If you are coming from a MongoDB (MERN) background, PostgreSQL (PERN) requires a shift in thinking. This document explains the fundamentals and our specific schema design.
+This document outlines the current state of our Prisma database schema and how data travels through the DTI Onboarding application from the user's browser down to the database.
 
-## NoSQL vs. Relational (SQL)
+---
 
-| Feature | MongoDB (NoSQL) | PostgreSQL (SQL) |
-| :--- | :--- | :--- |
-| **Data shape** | Flexible JSON documents (can vary per record) | Strict tables with defined columns and data types |
-| **Relationships** | Embedded sub-documents or manual references | Foreign keys enforced by the database |
-| **Schema changes** | Just add a field whenever | Requires a migration to alter the table |
-| **Best for** | Rapid prototyping, unstructured data | Data integrity, complex relationships, transactions |
+## 1. Database Schema (Prisma)
 
-**Why PostgreSQL for this project?**
-An onboarding system has clear entities (Users, Tasks, Progress) with well-defined relationships. We want the database to **guarantee** that a task can't be assigned to a non-existent user. PostgreSQL enforces these rules at the database level, so bugs in our code can't corrupt our data.
+Our database is hosted on **Supabase (PostgreSQL)** and managed via **Prisma ORM**. 
 
-## Core SQL Concepts You Need to Know
+```mermaid
+erDiagram
+    User ||--o{ UserModuleProgress : tracks
+    User ||--o| UserSettings : has
+    OnboardingModule ||--o{ UserModuleProgress : contains
 
-### Primary Key
-A column (usually `id`) that uniquely identifies every row in a table. No two rows can share the same primary key. We use **UUIDs** instead of auto-incrementing numbers — they're harder to guess and safer to expose in URLs.
+    User {
+        String id PK "UUID"
+        String fullName
+        String email "UNIQUE"
+        String employeeId "UNIQUE"
+        String passwordHash
+        Role role "EMPLOYEE or ADMIN"
+    }
 
-### Foreign Key
-A column that references the primary key of *another* table. It creates a link between two tables. PostgreSQL will reject any insert that references a non-existent foreign key (this is called **referential integrity**).
+    UserSettings {
+        String id PK "UUID"
+        String userId FK "UNIQUE"
+        Boolean emailNotifications
+        Boolean darkMode
+    }
 
-### Data Types We Use
+    OnboardingModule {
+        String id PK "UUID"
+        String title
+        String description
+        Int order "Indexed for sorting"
+        Boolean isArchived
+    }
 
-| PostgreSQL Type | What it stores | Example |
-| :--- | :--- | :--- |
-| `UUID` | Universally unique identifier | `a3bb189e-8bf9-3888-9912-ace4e6543002` |
-| `VARCHAR(255)` | Text with a max length | `"julio@example.com"` |
-| `TEXT` | Unlimited-length text | Long descriptions, notes |
-| `INTEGER` | Whole numbers | `5`, `100`, `0` |
-| `BOOLEAN` | True or false | `true`, `false` |
-| `TIMESTAMP` | Date and time | `2026-06-30 09:00:00` |
-| `ENUM` | One value from a defined set | `'admin'`, `'trainee'` |
-
-## The Schema: How Our Tables Fit Together
-
-```text
-┌──────────────────────┐       ┌──────────────────────┐
-│        users         │       │   onboarding_tasks   │
-├──────────────────────┤       ├──────────────────────┤
-│ id (PK, UUID)        │       │ id (PK, UUID)        │
-│ email (UNIQUE)       │       │ title (VARCHAR)      │
-│ password_hash        │       │ description (TEXT)   │
-│ first_name           │       │ estimated_hours (INT)│
-│ last_name            │       │ category (VARCHAR)   │
-│ role (ENUM)          │       │ created_at           │
-│ created_at           │       │ updated_at           │
-│ updated_at           │       └──────────┬───────────┘
-└──────────┬───────────┘                  │
-           │                              │
-           │     ┌────────────────────┐   │
-           │     │    user_tasks      │   │
-           │     │  (Join Table)      │   │
-           │     ├────────────────────┤   │
-           └────►│ user_id (FK)       │◄──┘
-                 │ task_id (FK)       │
-                 │ status (ENUM)      │
-                 │ started_at         │
-                 │ completed_at       │
-                 └────────────────────┘
+    UserModuleProgress {
+        String id PK "UUID"
+        String userId FK
+        String moduleId FK
+        String status "locked | in_progress | complete"
+        DateTime completedAt
+    }
 ```
 
-### 1. `users` Table
+### Key Schema Details:
+- **`User`**: The core authentication and identity model. Roles dictate access permissions (`EMPLOYEE` vs `ADMIN`).
+- **`UserSettings`**: A strict 1-to-1 relationship with `User`. If a user is deleted, their settings are deleted (`Cascade`).
+- **`OnboardingModule`**: The global list of available modules. They have an `order` integer so they can be presented sequentially.
+- **`UserModuleProgress`**: The junction table. It records the state of a specific user on a specific module. A user cannot have two progress records for the same module (enforced by a compound unique constraint: `@@unique([userId, moduleId])`).
 
-The central entity for anyone logging into the app.
+---
 
-| Column | Type | Constraints | Notes |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY | Auto-generated |
-| `email` | VARCHAR(255) | UNIQUE, NOT NULL | Used for login |
-| `password_hash` | VARCHAR(255) | NOT NULL | **Never store plain text!** Always hashed via `bcrypt` |
-| `first_name` | VARCHAR(100) | NOT NULL | |
-| `last_name` | VARCHAR(100) | NOT NULL | |
-| `role` | ENUM | NOT NULL, DEFAULT 'trainee' | `'admin'` or `'trainee'` |
-| `created_at` | TIMESTAMP | DEFAULT NOW() | Set automatically on insert |
-| `updated_at` | TIMESTAMP | DEFAULT NOW() | Updated via trigger or app logic |
+## 2. General Request Data Flow
 
-**SQL to create this table:**
-```sql
-CREATE TABLE users (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  email VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  first_name VARCHAR(100) NOT NULL,
-  last_name VARCHAR(100) NOT NULL,
-  role VARCHAR(20) NOT NULL DEFAULT 'trainee',
-  created_at TIMESTAMP DEFAULT NOW(),
-  updated_at TIMESTAMP DEFAULT NOW()
-);
-```
+When a user interacts with the frontend, the data follows a strict, secure pipeline to reach the database.
 
-### 2. `onboarding_tasks` Table
+1. **Frontend Request:** The React app (running on `localhost:5173`) makes a `fetch()` call to `/api/...`.
+2. **Vite Proxy:** Vite intercepts the `/api` prefix and transparently proxies the request to the backend Docker container (`localhost:3000`), bypassing CORS restrictions.
+3. **Express Rate Limiter:** The request hits `rateLimiter.js`. Redis checks if the IP has exceeded request limits (e.g., 5 login attempts per 15 mins). If exceeded, a `429 Too Many Requests` is returned.
+4. **Auth Middleware:** If the route is protected, `authMiddleware.js` extracts the `Authorization: Bearer <token>` header, verifies the JWT signature, and attaches the `req.user` object.
+5. **Controller & Prisma:** The controller (e.g., `authController.js`) handles business logic and uses the Prisma Client to query the Supabase PostgreSQL database via the connection pooler.
+6. **Response:** The data is serialized to JSON and sent back up the chain to the React UI.
 
-A master list of tasks that exist regardless of who is doing them.
+---
 
-| Column | Type | Constraints | Notes |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY | Auto-generated |
-| `title` | VARCHAR(255) | NOT NULL | e.g., "Setup Local Environment" |
-| `description` | TEXT | | Detailed instructions |
-| `estimated_hours` | INTEGER | | How long it should take |
-| `category` | VARCHAR(100) | | e.g., "Setup", "Training", "Compliance" |
-| `created_at` | TIMESTAMP | DEFAULT NOW() | |
-| `updated_at` | TIMESTAMP | DEFAULT NOW() | |
+## 3. Authentication & Session Flow
 
-### 3. `user_tasks` Table (The Join Table)
+We use a highly secure **Stateless (JWT) + Stateful (Redis) Hybrid** approach.
 
-This is the most important concept to understand. Because one User can have **many** Tasks, and one Task can belong to **many** Users, we have a **Many-to-Many** relationship. We resolve this by creating a third "bridge" table.
+### **The Login Process:**
+1. User submits Email & Password.
+2. Backend verifies credentials against Prisma (`passwordHash`).
+3. Backend generates **TWO** tokens:
+   - **Access Token:** Short-lived (15 mins). Returned in JSON payload.
+   - **Refresh Token:** Long-lived (7 days). Set as a secure, `HttpOnly` cookie.
+4. **Redis Whitelisting:** A unique `tokenId` from the Refresh Token is saved in Redis.
 
-| Column | Type | Constraints | Notes |
-| :--- | :--- | :--- | :--- |
-| `user_id` | UUID | FOREIGN KEY → `users.id` | Which user |
-| `task_id` | UUID | FOREIGN KEY → `onboarding_tasks.id` | Which task |
-| `status` | VARCHAR(20) | DEFAULT 'pending' | `'pending'`, `'in_progress'`, `'completed'` |
-| `started_at` | TIMESTAMP | NULLABLE | When the user began the task |
-| `completed_at` | TIMESTAMP | NULLABLE | When the user finished |
+### **Subsequent API Calls:**
+1. The frontend attaches the short-lived **Access Token** to the `Authorization` header.
+2. The backend simply mathematically verifies the signature (extremely fast, no DB lookup required).
 
-**SQL to create this table with foreign keys:**
-```sql
-CREATE TABLE user_tasks (
-  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-  task_id UUID REFERENCES onboarding_tasks(id) ON DELETE CASCADE,
-  status VARCHAR(20) DEFAULT 'pending',
-  started_at TIMESTAMP,
-  completed_at TIMESTAMP,
-  PRIMARY KEY (user_id, task_id)  -- Composite key prevents duplicates
-);
-```
+### **When the Access Token Expires:**
+1. The frontend attempts a request and gets a `401 Unauthorized`.
+2. The frontend automatically calls the `/api/auth/refresh` endpoint.
+3. The backend reads the `HttpOnly` Refresh Token cookie.
+4. **Security Check:** The backend checks **Redis** to ensure this specific refresh token hasn't been revoked (e.g., by a password change or logout).
+5. If valid, a brand new Access Token (and a rotated Refresh Token) are issued.
 
-> The `ON DELETE CASCADE` clause means: if a User is deleted, all their task progress records are automatically removed. This prevents orphaned rows.
+---
 
-## Common Queries You'll Write
+## 4. Schema Details & Table Plans
 
-### Get all tasks for a specific user (with task details)
-```sql
-SELECT t.title, t.description, ut.status, ut.completed_at
-FROM user_tasks ut
-JOIN onboarding_tasks t ON ut.task_id = t.id
-WHERE ut.user_id = 'abc-123';
-```
+### `User` Table
+**Plan/Purpose:** Acts as the central identity for the application. It stores authentication credentials (`passwordHash`) and core identity information. The `role` determines if they are a standard employee (can only view their own onboarding) or an admin (can view and manage others).
 
-### Count how many tasks a user has completed
-```sql
-SELECT COUNT(*)
-FROM user_tasks
-WHERE user_id = 'abc-123' AND status = 'completed';
-```
+| Field | Type | Attributes | Description |
+|---|---|---|---|
+| `id` | String (UUID) | Primary Key | Unique identifier generated automatically |
+| `fullName` | String | | The user's full legal name |
+| `email` | String | Unique | Used for login and communications |
+| `employeeId` | String | Unique | Official DTI government employee ID |
+| `passwordHash` | String | | Bcrypt-hashed password |
+| `role` | Enum | Default: `EMPLOYEE` | `EMPLOYEE` or `ADMIN` |
+| `createdAt` | DateTime | Auto-generated | When the account was created |
+| `updatedAt` | DateTime | Auto-updated | When the account was last modified |
 
-### Mark a task as completed
-```sql
-UPDATE user_tasks
-SET status = 'completed', completed_at = NOW()
-WHERE user_id = 'abc-123' AND task_id = 'def-456';
-```
+### `UserSettings` Table
+**Plan/Purpose:** Separates UI and notification preferences from the core identity model. This keeps the `User` table lightweight. If a user is deleted, their settings are automatically deleted (Cascading delete).
 
-### Get all users who haven't completed a specific task
-```sql
-SELECT u.first_name, u.email, ut.status
-FROM users u
-JOIN user_tasks ut ON u.id = ut.user_id
-WHERE ut.task_id = 'def-456' AND ut.status != 'completed';
-```
+| Field | Type | Attributes | Description |
+|---|---|---|---|
+| `id` | String (UUID) | Primary Key | Unique identifier |
+| `userId` | String | Foreign Key (Unique) | Links directly to the `User.id` |
+| `emailNotifications`| Boolean | Default: `true` | Whether they receive email alerts |
+| `darkMode` | Boolean | Default: `false` | UI theme preference |
 
-## Best Practices for the Database
+### `OnboardingModule` Table
+**Plan/Purpose:** Serves as the master catalog of all available onboarding tasks/modules. Admins will eventually have full CRUD (Create, Read, Update, Delete) access to this table to build out the onboarding curriculum. The `isArchived` flag allows soft-deleting modules without breaking historical progress records.
 
-1. **Never use `SELECT *` in production**: Always specify exactly the columns you need (e.g., `SELECT first_name, email FROM users`). It saves memory, speeds up queries, and prevents accidentally exposing sensitive columns like `password_hash`.
+| Field | Type | Attributes | Description |
+|---|---|---|---|
+| `id` | String (UUID) | Primary Key | Unique identifier |
+| `title` | String | | Name of the module (e.g., "Data Privacy") |
+| `description` | String? | Optional | Detailed explanation of the module |
+| `order` | Int | Indexed | Determines the sequence they are presented |
+| `isArchived` | Boolean | Default: `false` | Soft-delete flag for deprecated modules |
+| `createdAt` | DateTime | Auto-generated | When the module was created |
 
-2. **Never store plain-text passwords**: Always use `bcrypt` in Node.js to hash passwords *before* insertion:
-   ```javascript
-   import bcrypt from 'bcrypt';
-   const hash = await bcrypt.hash(password, 10); // 10 = salt rounds
-   ```
+### `UserModuleProgress` Table (Junction Table)
+**Plan/Purpose:** Maps a `User` to an `OnboardingModule` to track their individual state. This is the heart of the onboarding tracking system. It ensures a user can only have one progress state per module using a compound unique key `[userId, moduleId]`.
 
-3. **Use Parameterized Queries ($1, $2)**: **Never** concatenate user input into SQL strings — this prevents SQL injection attacks:
-   ```javascript
-   // ❌ DANGEROUS (SQL Injection)
-   db.query(`SELECT * FROM users WHERE email = '${email}'`);
-
-   // ✅ SAFE (Parameterized)
-   db.query('SELECT * FROM users WHERE email = $1', [email]);
-   ```
-
-4. **Use Migrations**: When changing the database structure (adding a column, creating a table), write migration scripts instead of manually editing via pgAdmin. This ensures every developer's database matches exactly.
-
-5. **Always include timestamps**: Every table should have `created_at` and `updated_at` columns. They are invaluable for debugging ("When was this record last modified?").
+| Field | Type | Attributes | Description |
+|---|---|---|---|
+| `id` | String (UUID) | Primary Key | Unique identifier |
+| `userId` | String | Foreign Key | Links to `User.id` |
+| `moduleId` | String | Foreign Key | Links to `OnboardingModule.id` |
+| `status` | String | Default: `"locked"` | Enum-like string (`locked`, `in_progress`, `complete`) |
+| `completedAt` | DateTime?| Optional | Timestamp of when they finished it |
