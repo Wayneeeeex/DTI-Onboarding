@@ -41,7 +41,7 @@ export async function login(req, res) {
       maxAge: 7 * 24 * 60 * 60 * 1000
     });
 
-    res.json({ accessToken, user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role } });
+    res.json({ accessToken, user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role, mustChangePassword: user.mustChangePassword } });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -114,7 +114,11 @@ export async function getMe(req, res) {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
-      select: { id: true, fullName: true, email: true, employeeId: true, role: true, settings: true }
+      select: { 
+        id: true, fullName: true, email: true, employeeId: true, role: true, settings: true,
+        mustChangePassword: true,
+        mentor: { select: { fullName: true, email: true } }
+      }
     });
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
