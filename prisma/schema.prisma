@@ -20,6 +20,15 @@ enum ModuleStatus {
   COMPLETED
 }
 
+enum ModuleType {
+  VIDEO
+  DOCUMENT
+  QUIZ
+  FILE_UPLOAD
+  TEXT_CONTENT
+  EXTERNAL_LINK
+}
+
 enum RequestStatus {
   PENDING
   ACKNOWLEDGED
@@ -72,6 +81,7 @@ model OnboardingModule {
   id          String   @id @default(uuid())
   title       String
   description String?
+  type        ModuleType @default(TEXT_CONTENT)
   content     Json?
   order       Int
   isArchived  Boolean  @default(false)
@@ -91,6 +101,8 @@ model UserModuleProgress {
   userId      String
   moduleId    String
   status      ModuleStatus @default(NOT_STARTED)
+  watchTimeSecs Int?
+  submissionData Json?
   startedAt   DateTime?
   completedAt DateTime?
 
