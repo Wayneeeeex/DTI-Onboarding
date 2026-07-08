@@ -13,7 +13,6 @@ if (!process.env.DATABASE_URL) {
 }
 
 import { authLimiter } from './middlewares/rateLimiter.js';
-import { getRedisClient } from './utils/redis.js';
 
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
@@ -31,8 +30,6 @@ app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', cre
 app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
 
-// Initialize Redis connection early
-getRedisClient().then(() => console.log('Redis connected via getRedisClient'));
 
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/admin', adminRoutes);
