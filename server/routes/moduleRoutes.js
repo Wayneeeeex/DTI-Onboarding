@@ -10,7 +10,10 @@ router.use(requireAuth);
 router.use(requireRole('EMPLOYEE'));
 
 router.get('/', moduleController.getMyModules);
-router.post('/:id/start', moduleController.startModule);
-router.post('/:id/complete', moduleController.completeModule);
+
+// VLE Engine Endpoints
+router.post('/:id/progress', moduleController.updateProgress);
+router.post('/:id/upload-url', moduleController.generateUploadUrl);
+router.post('/:id/submit', moduleController.submitModule);
 
 export default router;
