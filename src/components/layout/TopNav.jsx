@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Bell, X, ChevronDown, LogOut } from "lucide-react";
+import { Bell, X, ChevronDown, LogOut, Sun, Moon } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
+import { useTheme } from "../../lib/ThemeContext";
 import { initialsOf } from "../../lib/utils";
 
 export default function TopNav({
@@ -11,6 +12,7 @@ export default function TopNav({
 }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const { isDark, toggleTheme } = useTheme();
   return <header style={{
     height: 64,
     background: C.canvas,
@@ -48,6 +50,27 @@ export default function TopNav({
       alignItems: "center",
       gap: 10
     }}>
+
+        {/* dark mode toggle */}
+        <button
+          onClick={toggleTheme}
+          title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 11,
+            border: `1px solid ${C.seaFog}`,
+            background: C.canvas,
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: C.slate
+          }}
+        >
+          {isDark ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
+
         {/* notifications */}
         <div style={{
         position: "relative"

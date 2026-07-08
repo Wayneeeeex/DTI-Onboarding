@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { LayoutDashboard, LayoutGrid, Calendar, User, Settings, Anchor, LogOut, Send, Loader2 } from "lucide-react";
-import { C } from "../../lib/theme";
+import { C, brand } from "../../lib/theme";
 import { api } from "../../lib/api";
 import logo from "../../assets/logo.png";
 
@@ -159,7 +159,7 @@ export default function Sidebar({
       margin: "16px 12px 0"
     }}>
         <div style={{
-        background: C.midnight,
+        background: brand.navy,
         borderRadius: 16,
         padding: "16px",
         position: "relative",

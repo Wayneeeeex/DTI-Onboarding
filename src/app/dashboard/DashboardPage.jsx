@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Waves, FileText, ChevronRight, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react";
-import { C, shadow } from "../../lib/theme";
+import { C, shadow, brand } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { moduleIconMap, moduleAccent } from "../../lib/utils";
 import StatusBadge from "../../components/ui/StatusBadge";
@@ -199,7 +199,7 @@ export default function DashboardPage({
 
       {/* module cards */}
       {modulesError ? <div style={{
-      background: "#fdf0f2",
+      background: C.canvas,
       border: "1px solid rgba(212,24,61,0.22)",
       borderRadius: 18,
       padding: "20px 24px",
@@ -244,7 +244,7 @@ export default function DashboardPage({
 
       {/* ── Dark CTA Banner ── */}
       <div style={{
-      background: C.midnight,
+      background: brand.navy,
       borderRadius: 20,
       padding: "0",
       display: "flex",
@@ -252,7 +252,7 @@ export default function DashboardPage({
       overflow: "hidden",
       position: "relative",
       minHeight: 140,
-      boxShadow: shadow.xxl
+      boxShadow: shadow.xxl,
     }}>
         <div style={{
         width: 6,
@@ -316,7 +316,7 @@ export default function DashboardPage({
             </h2>
             <p style={{
             fontSize: 13,
-            color: "rgba(255,255,255,0.55)",
+            color: C.slate,
             margin: 0,
             lineHeight: 1.6,
             fontWeight: 400
@@ -325,7 +325,7 @@ export default function DashboardPage({
               {user.startDate && <>
                   {" "}Your start date is{" "}
                   <strong style={{
-                color: "rgba(255,255,255,0.80)",
+                color: C.midnight,
                 fontWeight: 600
               }}>
                     {user.startDate}
@@ -344,7 +344,7 @@ export default function DashboardPage({
             <button style={{
             padding: "14px 28px",
             borderRadius: 24,
-            border: "none",
+            border: `1px solid ${C.seaFog}`,
             background: C.signal,
             color: C.canvas,
             fontFamily: "Figtree, sans-serif",

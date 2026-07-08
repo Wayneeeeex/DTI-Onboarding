@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Shield, FileText, TrendingUp, MapPin, Eye, EyeOff, ArrowRight, AlertTriangle, Loader2 } from "lucide-react";
-import { C, shadow } from "../../lib/theme";
+import { C, shadow, brand  } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import Input from "../../components/ui/Input";
 import logo from "../../assets/logo.png";
@@ -68,7 +68,7 @@ export default function LoginView({
       <div style={{
       width: "44%",
       minHeight: "100vh",
-      background: C.midnight,
+      background: brand.navy,
       display: "flex",
       flexDirection: "column",
       justifyContent: "space-between",
@@ -103,7 +103,7 @@ export default function LoginView({
           width: 52,
           height: 52,
           borderRadius: 16,
-          background: C.canvas,
+          background: brand.white,
           boarder: "1px solid rgba(255,255,255,0.15)",
           display: "flex",
           alignItems: "center",

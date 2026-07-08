@@ -14,11 +14,11 @@ export const moduleIconMap = {
 export function moduleAccent(status) {
   if (status === "action-required") return {
     color: C.red,
-    bg: "#fdf0f2"
+    bg: C.redTint
   };
   if (status === "completed") return {
     color: C.teal,
-    bg: "#eaf7f6"
+    bg: C.tealTint
   };
   return {
     color: C.signal,

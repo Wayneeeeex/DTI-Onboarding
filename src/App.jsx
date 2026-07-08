@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { api, TOKEN_STORAGE_KEY } from "./lib/api";
+import { ThemeProvider } from "./lib/ThemeContext";
 import FullScreenLoader from "./components/ui/FullScreenLoader";
 import LoginView from "./app/auth/LoginView";
 import DashboardView from "./app/dashboard/DashboardView";
@@ -56,11 +57,15 @@ export default function App() {
       // ignore
     }
   }
-  if (restoringSession) return <FullScreenLoader />;
+  if (restoringSession) return <ThemeProvider><FullScreenLoader /></ThemeProvider>;
 
-  return !token || !user ? (
-    <LoginView onAuthSuccess={handleAuthSuccess} />
-  ) : (
-    <DashboardView user={user} token={token} onLogout={handleLogout} />
-  );
-}
+    return (
+      <ThemeProvider>
+        {!token || !user ? (
+          <LoginView onAuthSuccess={handleAuthSuccess} />
+        ) : (
+          <DashboardView user={user} token={token} onLogout={handleLogout} />
+        )}
+      </ThemeProvider>
+    );
+  }
