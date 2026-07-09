@@ -14,7 +14,7 @@ services:
     working_dir: /app
     volumes:
       - .:/app
-      - /app/node_modules # Prevents host node_modules from conflicting if they exist, but we might need them. Let's just mount .:/app. Wait, if we mount .:/app, it overwrites the anonymous volume unless the anonymous volume is declared later. Actually, just mounting .:/app is fine because we switched to pure JS bcryptjs.
+      - /app/node_modules
     ports:
       - "3000:3000"
     env_file:
