@@ -1,16 +1,48 @@
 import express from 'express';
-import { requireAuth } from '../middlewares/authMiddleware.js';
+import { authenticate } from '../middlewares/authMiddleware.js';
 import { requireRole } from '../middlewares/requireRole.js';
 import * as adminController from '../controllers/adminController.js';
 
 const router = express.Router();
 
-// Protect all admin routes
-router.use(requireAuth);
+router.use(authenticate);
 router.use(requireRole('ADMIN'));
 
+// Users & Roles
 router.post('/users', adminController.createUser);
 router.get('/users', adminController.getUsers);
-router.patch('/users/:id/mentor', adminController.assignMentor);
+router.patch('/users/:id/supervisor', adminController.assignSupervisor);
+router.post('/users/:id/peer-partner', adminController.assignPeerPartner);
+router.post('/users/:userId/onboarding-kit', adminController.pushOnboardingKitFile);
+
+// Training Records
+router.patch('/training-records/:id', adminController.markTrainingAttended);
+
+// Requirements & Submissions
+router.post('/requirements', adminController.createRequirement);
+router.get('/requirements/:userId', adminController.getEmployeeChecklist);
+router.patch('/submissions/:id', adminController.reviewSubmission);
+
+// Milestones
+router.post('/milestones/:userId', adminController.setMilestone);
+
+// Phases (Dynamic CRUD)
+router.post('/phases', adminController.createPhase);
+router.get('/phases', adminController.getPhases);
+router.patch('/phases/:id', adminController.updatePhase);
+router.delete('/phases/:id', adminController.archivePhase);
+
+// Phase Criteria
+router.get('/phases/:id/criteria', adminController.getPhaseCriteria);
+router.post('/phases/:id/criteria', adminController.createPhaseCriterion);
+router.patch('/criteria/:id', adminController.updatePhaseCriterion);
+router.delete('/criteria/:id', adminController.deletePhaseCriterion);
+
+// Dashboard
+router.get('/dashboard/metrics', adminController.getMetrics);
+
+// Homepage Config
+router.get('/homepage-config', adminController.getHomepageConfig);
+router.patch('/homepage-config', adminController.updateHomepageConfig);
 
 export default router;
