@@ -1,6 +1,6 @@
 import prisma from '../utils/db.js';
-
-export async function getMyModules(req, res) {
+import { z } from 'zod';
+import { supabaseAdmin } from '../utils/supabaseAdmin.js';export async function getMyModules(req, res) {
   try {
     const userId = req.user.userId;
 
@@ -59,52 +59,129 @@ export async function getMyModules(req, res) {
   }
 }
 
-export async function startModule(req, res) {
+const progressSchema = z.object({
+  watchTimeSecs: z.number().int().nonnegative().optional(),
+  status: z.enum(['IN_PROGRESS', 'COMPLETED']).optional()
+});
+
+export async function updateProgress(req, res) {
   try {
     const { id } = req.params;
     const userId = req.user.userId;
 
-    // Check if progress already exists
-    const existing = await prisma.userModuleProgress.findUnique({
-      where: { userId_moduleId: { userId, moduleId: id } }
-    });
-
-    if (existing) {
-      return res.status(400).json({ error: 'Module already started or completed' });
+    const parsed = progressSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid progress data', details: parsed.error });
     }
 
-    const progress = await prisma.userModuleProgress.create({
-      data: {
+    const { watchTimeSecs, status } = parsed.data;
+
+    const dataToUpdate = {};
+    if (watchTimeSecs !== undefined) dataToUpdate.watchTimeSecs = watchTimeSecs;
+    if (status !== undefined) dataToUpdate.status = status;
+    if (status === 'COMPLETED') dataToUpdate.completedAt = new Date();
+
+    const progress = await prisma.userModuleProgress.upsert({
+      where: { userId_moduleId: { userId, moduleId: id } },
+      update: dataToUpdate,
+      create: {
         userId,
         moduleId: id,
-        status: 'IN_PROGRESS',
-        startedAt: new Date()
+        status: status || 'IN_PROGRESS',
+        watchTimeSecs: watchTimeSecs || 0,
+        startedAt: new Date(),
+        ...(status === 'COMPLETED' ? { completedAt: new Date() } : {})
       }
     });
 
     res.json({ progress });
   } catch (error) {
-    console.error('startModule error:', error);
-    res.status(500).json({ error: 'Failed to start module' });
+    console.error('updateProgress error:', error);
+    res.status(500).json({ error: 'Failed to update progress' });
   }
 }
 
-export async function completeModule(req, res) {
+const uploadUrlSchema = z.object({
+  fileName: z.string().min(1),
+  fileType: z.string().min(1)
+});
+
+export async function generateUploadUrl(req, res) {
   try {
     const { id } = req.params;
     const userId = req.user.userId;
 
-    const progress = await prisma.userModuleProgress.update({
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Supabase storage is not configured.' });
+    }
+
+    const parsed = uploadUrlSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid upload request', details: parsed.error });
+    }
+
+    const { fileName } = parsed.data;
+    const filePath = `onboarding/${userId}/${id}/${Date.now()}_${fileName}`;
+
+    // Issue a signed URL for uploading
+    const { data, error } = await supabaseAdmin
+      .storage
+      .from('onboarding')
+      .createSignedUploadUrl(filePath);
+
+    if (error) {
+      throw error;
+    }
+
+    res.json({ uploadUrl: data.signedUrl, path: filePath });
+  } catch (error) {
+    console.error('generateUploadUrl error:', error);
+    res.status(500).json({ error: 'Failed to generate upload URL' });
+  }
+}
+
+const submitSchema = z.object({
+  filePath: z.string().min(1)
+});
+
+export async function submitModule(req, res) {
+  try {
+    const { id } = req.params;
+    const userId = req.user.userId;
+
+    const parsed = submitSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid submit data', details: parsed.error });
+    }
+
+    const { filePath } = parsed.data;
+
+    // Ensure the file path starts with the user's secure boundary
+    const expectedPrefix = `onboarding/${userId}/${id}/`;
+    if (!filePath.startsWith(expectedPrefix)) {
+      return res.status(403).json({ error: 'Forbidden file path scope' });
+    }
+
+    const progress = await prisma.userModuleProgress.upsert({
       where: { userId_moduleId: { userId, moduleId: id } },
-      data: {
+      update: {
         status: 'COMPLETED',
-        completedAt: new Date()
+        completedAt: new Date(),
+        submissionData: { filePath }
+      },
+      create: {
+        userId,
+        moduleId: id,
+        status: 'COMPLETED',
+        startedAt: new Date(),
+        completedAt: new Date(),
+        submissionData: { filePath }
       }
     });
 
     res.json({ progress });
   } catch (error) {
-    console.error('completeModule error:', error);
-    res.status(500).json({ error: 'Failed to complete module' });
+    console.error('submitModule error:', error);
+    res.status(500).json({ error: 'Failed to submit module' });
   }
 }

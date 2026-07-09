@@ -1,13 +1,15 @@
 import prisma from '../utils/db.js';
 import bcrypt from 'bcryptjs';
 
+// =============================================================================
+// Users & Roles
+// =============================================================================
+
 export async function createUser(req, res) {
   try {
-    const { fullName, email, employeeId, password, role, mentorId } = req.body;
-    
-    // Hash password and enforce password change on first login
+    const { fullName, email, employeeId, password, role, supervisorId, division } = req.body;
     const passwordHash = await bcrypt.hash(password, 10);
-    
+
     const user = await prisma.user.create({
       data: {
         fullName,
@@ -16,11 +18,19 @@ export async function createUser(req, res) {
         passwordHash,
         role: role || 'EMPLOYEE',
         mustChangePassword: true,
-        mentorId: mentorId || null
+        supervisorId: supervisorId || null,
+        division: division || null
       },
       select: { id: true, fullName: true, email: true, role: true }
     });
-    
+
+    // Auto-create onboarding record for employees
+    if (user.role === 'EMPLOYEE') {
+      await prisma.onboardingRecord.create({
+        data: { userId: user.id, startDate: new Date() }
+      });
+    }
+
     res.status(201).json({ user });
   } catch (error) {
     console.error('createUser error:', error);
@@ -37,38 +47,204 @@ export async function getUsers(req, res) {
         email: true,
         employeeId: true,
         role: true,
-        mentor: { select: { fullName: true } }
+        division: true,
+        supervisor: { select: { id: true, fullName: true } },
+        peerPartner: { select: { id: true, fullName: true } },
+        onboardingRecord: { select: { id: true, phaseId: true, startDate: true, completedAt: true } }
       }
     });
     res.json({ users });
   } catch (error) {
-    console.error('getUsers error:', error);
     res.status(500).json({ error: 'Failed to fetch users' });
   }
 }
 
-export async function assignMentor(req, res) {
+export async function assignSupervisor(req, res) {
   try {
     const { id } = req.params;
-    const { mentorId } = req.body;
-    
-    // Ensure the mentor actually exists and is a MENTOR or ADMIN
-    if (mentorId) {
-      const mentor = await prisma.user.findUnique({ where: { id: mentorId } });
-      if (!mentor || mentor.role === 'EMPLOYEE') {
-        return res.status(400).json({ error: 'Invalid mentor selected' });
-      }
-    }
-
+    const { supervisorId } = req.body;
     const user = await prisma.user.update({
       where: { id },
-      data: { mentorId },
-      select: { id: true, fullName: true, mentor: { select: { fullName: true } } }
+      data: { supervisorId },
+      select: { id: true, fullName: true, supervisor: { select: { fullName: true } } }
     });
-    
     res.json({ user });
   } catch (error) {
-    console.error('assignMentor error:', error);
-    res.status(500).json({ error: 'Failed to assign mentor' });
+    res.status(500).json({ error: 'Failed to assign supervisor' });
   }
 }
+
+export async function assignPeerPartner(req, res) {
+  try {
+    const { id } = req.params;
+    const { peerPartnerId } = req.body;
+    const user = await prisma.user.update({
+      where: { id },
+      data: { peerPartnerId },
+      select: { id: true, fullName: true, peerPartner: { select: { fullName: true } } }
+    });
+    res.json({ user });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to assign peer partner' });
+  }
+}
+
+// =============================================================================
+// Onboarding Kit (Admin → Employee file push)
+// =============================================================================
+
+export async function pushOnboardingKitFile(req, res) {
+  try {
+    const { userId } = req.params;
+    const { title, fileUrl } = req.body;
+
+    const kitFile = await prisma.onboardingKitFile.create({
+      data: { userId, title, fileUrl }
+    });
+    res.status(201).json({ kitFile });
+  } catch (error) {
+    console.error('pushOnboardingKitFile error:', error);
+    res.status(500).json({ error: 'Failed to push onboarding kit file' });
+  }
+}
+
+// =============================================================================
+// Training Records
+// =============================================================================
+
+export async function markTrainingAttended(req, res) {
+  try {
+    const { id } = req.params;
+
+    const record = await prisma.trainingRecord.update({
+      where: { id },
+      data: { status: 'ATTENDED', attendedAt: new Date() }
+    });
+    res.json({ record });
+  } catch (error) {
+    console.error('markTrainingAttended error:', error);
+    res.status(500).json({ error: 'Failed to mark training as attended' });
+  }
+}
+
+// =============================================================================
+// Phases (Dynamic CRUD)
+// =============================================================================
+
+export async function createPhase(req, res) {
+  try {
+    const { name, description, order } = req.body;
+    const phase = await prisma.phase.create({
+      data: { name, description, order }
+    });
+    res.status(201).json({ phase });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to create phase' });
+  }
+}
+
+export async function getPhases(req, res) {
+  try {
+    const phases = await prisma.phase.findMany({
+      where: { isArchived: false },
+      orderBy: { order: 'asc' },
+      include: { criteria: true }
+    });
+    res.json({ phases });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch phases' });
+  }
+}
+
+export async function updatePhase(req, res) {
+  try {
+    const { id } = req.params;
+    const { name, description, order } = req.body;
+    const phase = await prisma.phase.update({
+      where: { id },
+      data: { name, description, order }
+    });
+    res.json({ phase });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update phase' });
+  }
+}
+
+export async function archivePhase(req, res) {
+  try {
+    const { id } = req.params;
+    // Soft-delete only — preserves referential integrity for historical records
+    const phase = await prisma.phase.update({
+      where: { id },
+      data: { isArchived: true }
+    });
+    res.json({ message: 'Phase archived successfully', phase });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to archive phase' });
+  }
+}
+
+// =============================================================================
+// Phase Criteria (Rules Engine CRUD)
+// =============================================================================
+
+export async function getPhaseCriteria(req, res) {
+  try {
+    const { id } = req.params;
+    const criteria = await prisma.phaseCriterion.findMany({
+      where: { phaseId: id }
+    });
+    res.json({ criteria });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch phase criteria' });
+  }
+}
+
+export async function createPhaseCriterion(req, res) {
+  try {
+    const { id } = req.params;
+    const { type, targetRef, minCount } = req.body;
+    const criterion = await prisma.phaseCriterion.create({
+      data: { phaseId: id, type, targetRef, minCount }
+    });
+    res.status(201).json({ criterion });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to create criterion' });
+  }
+}
+
+export async function updatePhaseCriterion(req, res) {
+  try {
+    const { id } = req.params;
+    const { type, targetRef, minCount } = req.body;
+    const criterion = await prisma.phaseCriterion.update({
+      where: { id },
+      data: { type, targetRef, minCount }
+    });
+    res.json({ criterion });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to update criterion' });
+  }
+}
+
+export async function deletePhaseCriterion(req, res) {
+  try {
+    const { id } = req.params;
+    await prisma.phaseCriterion.delete({ where: { id } });
+    res.json({ message: 'Criterion deleted successfully' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete criterion' });
+  }
+}
+
+// =============================================================================
+// Stubs — Not yet implemented
+// =============================================================================
+
+export async function createRequirement(req, res) { res.status(501).json({ error: 'Not implemented' }); }
+export async function getEmployeeChecklist(req, res) { res.status(501).json({ error: 'Not implemented' }); }
+export async function reviewSubmission(req, res) { res.status(501).json({ error: 'Not implemented' }); }
+export async function setMilestone(req, res) { res.status(501).json({ error: 'Not implemented' }); }
+export async function getMetrics(req, res) { res.status(501).json({ error: 'Not implemented' }); }
+export async function getHomepageConfig(req, res) { res.status(501).json({ error: 'Not implemented' }); }
+export async function updateHomepageConfig(req, res) { res.status(501).json({ error: 'Not implemented' }); }

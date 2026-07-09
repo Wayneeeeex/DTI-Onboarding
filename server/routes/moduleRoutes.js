@@ -1,16 +1,19 @@
 import express from 'express';
-import { requireAuth } from '../middlewares/authMiddleware.js';
+import { authenticate } from '../middlewares/authMiddleware.js';
 import { requireRole } from '../middlewares/requireRole.js';
 import * as moduleController from '../controllers/moduleController.js';
 
 const router = express.Router();
 
-router.use(requireAuth);
+router.use(authenticate);
 // Only employees need to access their own modules
 router.use(requireRole('EMPLOYEE'));
 
 router.get('/', moduleController.getMyModules);
-router.post('/:id/start', moduleController.startModule);
-router.post('/:id/complete', moduleController.completeModule);
+
+// VLE Engine Endpoints
+router.post('/:id/progress', moduleController.updateProgress);
+router.post('/:id/upload-url', moduleController.generateUploadUrl);
+router.post('/:id/submit', moduleController.submitModule);
 
 export default router;
