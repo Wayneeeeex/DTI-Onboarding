@@ -117,7 +117,8 @@ export async function getMe(req, res) {
       select: { 
         id: true, fullName: true, email: true, employeeId: true, role: true, settings: true,
         mustChangePassword: true,
-        mentor: { select: { fullName: true, email: true } }
+        supervisor: { select: { id: true, fullName: true, email: true } },
+        peerPartner: { select: { id: true, fullName: true, email: true } }
       }
     });
     if (!user) {
@@ -126,6 +127,35 @@ export async function getMe(req, res) {
     res.json({ user });
   } catch (error) {
     console.error('getMe error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+export async function changePassword(req, res) {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    const userId = req.user.userId;
+
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const isValidPassword = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!isValidPassword) {
+      return res.status(401).json({ error: 'Invalid current password' });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    
+    await prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash, mustChangePassword: false }
+    });
+
+    res.json({ message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('changePassword error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 }
