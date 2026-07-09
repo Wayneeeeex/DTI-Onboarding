@@ -18,15 +18,15 @@ async function main() {
     }
   });
 
-  const mentor = await prisma.user.upsert({
-    where: { email: 'mentor@dev.local' },
+  const supervisor = await prisma.user.upsert({
+    where: { email: 'supervisor@dev.local' },
     update: {},
     create: {
-      fullName: 'Senior Dev Mentor',
-      email: 'mentor@dev.local',
+      fullName: 'Senior Dev Supervisor',
+      email: 'supervisor@dev.local',
       employeeId: 'DEV-M01',
       passwordHash,
-      role: 'MENTOR',
+      role: 'SUPERVISOR',
       mustChangePassword: false
     }
   });
@@ -41,19 +41,66 @@ async function main() {
       passwordHash,
       role: 'EMPLOYEE',
       mustChangePassword: false,
-      mentorId: mentor.id
+      supervisorId: supervisor.id
     }
   });
 
+  // Phases
+  const defaultPhases = [
+    { name: 'PREPARATION', order: 1, description: 'Pre-employment prep' },
+    { name: 'INTRODUCTION', order: 2, description: 'General Orientation' },
+    { name: 'FIRST_MONTH', order: 3, description: 'Target Setting' },
+    { name: 'DISCOVERY', order: 4, description: '3rd-6th Month Coaching' },
+    { name: 'ENGAGEMENT', order: 5, description: '1st Year Coaching' },
+    { name: 'COMPLETED', order: 6, description: 'Onboarding Done' }
+  ];
+
+  const createdPhases = {};
+  for (const phase of defaultPhases) {
+    createdPhases[phase.name] = await prisma.phase.upsert({
+      where: { name: phase.name },
+      update: {},
+      create: phase
+    });
+  }
+
+  // Seed Criteria
+  // Introduction: requires pre-employment reqs
+  await prisma.phaseCriterion.create({
+    data: { phaseId: createdPhases['PREPARATION'].id, type: 'REQUIREMENT_APPROVED', targetRef: 'PRE_EMPLOYMENT_DOCS' }
+  });
+  
+  // First Month: requires orientation meeting
+  await prisma.phaseCriterion.create({
+    data: { phaseId: createdPhases['INTRODUCTION'].id, type: 'MEETING_COMPLETED', targetRef: 'ORIENTATION' }
+  });
+
+  // Discovery: requires target setting meeting
+  await prisma.phaseCriterion.create({
+    data: { phaseId: createdPhases['FIRST_MONTH'].id, type: 'MEETING_COMPLETED', targetRef: 'TARGET_SETTING' }
+  });
+
+  // Engagement: requires 3mo/6mo coaching and 1 journal
+  await prisma.phaseCriterion.create({
+    data: { phaseId: createdPhases['DISCOVERY'].id, type: 'MEETING_COMPLETED', targetRef: 'COACHING_3MO' }
+  });
+  await prisma.phaseCriterion.create({
+    data: { phaseId: createdPhases['DISCOVERY'].id, type: 'MEETING_COMPLETED', targetRef: 'COACHING_6MO' }
+  });
+  await prisma.phaseCriterion.create({
+    data: { phaseId: createdPhases['DISCOVERY'].id, type: 'JOURNAL_MIN_COUNT', minCount: 1 }
+  });
+
+  // Completed: requires 1yr coaching
+  await prisma.phaseCriterion.create({
+    data: { phaseId: createdPhases['ENGAGEMENT'].id, type: 'MEETING_COMPLETED', targetRef: 'COACHING_1YR' }
+  });
   // Modules
   const mod1 = await prisma.onboardingModule.create({
     data: { title: 'Welcome & Orientation', order: 1 }
   });
   const mod2 = await prisma.onboardingModule.create({
     data: { title: 'Data Privacy Act Training', order: 2 }
-  });
-  const mod3 = await prisma.onboardingModule.create({
-    data: { title: 'Future System Walkthrough', order: 3, openAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) } // Opens in 7 days
   });
 
   // Progress
@@ -64,17 +111,7 @@ async function main() {
     data: { userId: employee.id, moduleId: mod2.id, status: 'IN_PROGRESS', startedAt: new Date() }
   });
   
-  // Advice Request
-  await prisma.adviceRequest.create({
-    data: {
-      menteeId: employee.id,
-      mentorId: mentor.id,
-      message: 'I am having trouble with the Data Privacy quiz.',
-      status: 'PENDING'
-    }
-  });
-
-  console.log('Seeded DB with Admin, Mentor, Employee, and Progress.');
+  console.log('Seeded DB with Admin, Supervisor, Employee, Phases, and Modules.');
 }
 
 main()

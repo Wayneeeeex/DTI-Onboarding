@@ -5,12 +5,13 @@ datasource db {
 }
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "linux-musl"]
 }
 
 enum Role {
   EMPLOYEE
-  MENTOR
+  SUPERVISOR
   ADMIN
 }
 
@@ -20,18 +21,45 @@ enum ModuleStatus {
   COMPLETED
 }
 
-enum RequestStatus {
-  PENDING
-  ACKNOWLEDGED
-  RESOLVED
+enum ModuleType {
+  VIDEO
+  DOCUMENT
+  QUIZ
+  FILE_UPLOAD
+  TEXT_CONTENT
+  EXTERNAL_LINK
 }
 
-enum MeetingStatus {
+
+
+enum RequirementType {
+  DOCUMENT_UPLOAD
+  FORM_SUBMISSION
+  MODULE_COMPLETION
+  MEETING_ATTENDANCE
+  EXTERNAL_FORM
+}
+
+enum SubmissionStatus {
   PENDING
-  ACCEPTED
-  DECLINED
-  COMPLETED
-  CANCELLED
+  APPROVED
+  REJECTED_NEEDS_REVISION
+}
+
+enum MeetingType {
+  ORIENTATION
+  TARGET_SETTING
+  COACHING_3MO
+  COACHING_6MO
+  COACHING_1YR
+  OATH_TAKING
+}
+
+enum CriterionType {
+  REQUIREMENT_APPROVED
+  MILESTONE_COMPLETED
+  MEETING_COMPLETED
+  JOURNAL_MIN_COUNT
 }
 
 model User {
@@ -43,19 +71,41 @@ model User {
   mustChangePassword Boolean  @default(true)
   role               Role     @default(EMPLOYEE)
 
-  mentorId           String?
-  mentor             User?    @relation("Mentorship", fields: [mentorId], references: [id], onDelete: SetNull)
-  mentees            User[]   @relation("Mentorship")
+  supervisorId       String?
+  supervisor         User?    @relation("Supervision", fields: [supervisorId], references: [id], onDelete: SetNull)
+  supervisees        User[]   @relation("Supervision")
+
+  peerPartnerId      String?
+  peerPartner        User?    @relation("PeerPartnership", fields: [peerPartnerId], references: [id], onDelete: SetNull)
+  peerPartnerOf      User[]   @relation("PeerPartnership")
+
+  division           String?
 
   settings           UserSettings?
   progress           UserModuleProgress[]
-  menteeRequests     AdviceRequest[] @relation("MenteeRequests")
-  mentorRequests     AdviceRequest[] @relation("MentorRequests")
-  menteeMeetings     MentorshipMeeting[] @relation("MenteeMeetings")
-  mentorMeetings     MentorshipMeeting[] @relation("MentorMeetings")
+  onboardingRecord   OnboardingRecord?
+  submissions        RequirementSubmission[]
+  milestones         Milestone[]
+  meetingsOrganized  Meeting[] @relation("OrganizedMeetings")
+  meetingsAttended   Meeting[] @relation("EmployeeMeetings")
+  journals           JournalEntry[]
+  quizSubmissions    QuizSubmission[]
+  trainingRecords    TrainingRecord[]
+  profile            EmployeeProfile?
+  onboardingKitFiles OnboardingKitFile[]
 
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
+}
+
+model OnboardingKitFile {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  fileUrl   String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model UserSettings {
@@ -72,12 +122,14 @@ model OnboardingModule {
   id          String   @id @default(uuid())
   title       String
   description String?
+  type        ModuleType @default(TEXT_CONTENT)
   content     Json?
   order       Int
   isArchived  Boolean  @default(false)
   openAt      DateTime?
 
   progress    UserModuleProgress[]
+  requirements Requirement[]
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -91,6 +143,8 @@ model UserModuleProgress {
   userId      String
   moduleId    String
   status      ModuleStatus @default(NOT_STARTED)
+  watchTimeSecs Int?
+  submissionData Json?
   startedAt   DateTime?
   completedAt DateTime?
 
@@ -101,31 +155,160 @@ model UserModuleProgress {
   @@index([userId])
 }
 
-model AdviceRequest {
-  id         String        @id @default(uuid())
-  menteeId   String
-  mentorId   String
-  message    String?
-  status     RequestStatus @default(PENDING)
+model Requirement {
+  id           String            @id @default(uuid())
+  title        String
+  type         RequirementType
+  phaseId      String
+  phase        Phase             @relation(fields: [phaseId], references: [id])
+  moduleId     String?
+  module       OnboardingModule? @relation(fields: [moduleId], references: [id])
+  order        Int
+  isArchived   Boolean           @default(false)
 
-  mentee     User @relation("MenteeRequests", fields: [menteeId], references: [id], onDelete: Cascade)
-  mentor     User @relation("MentorRequests", fields: [mentorId], references: [id], onDelete: Cascade)
-
-  createdAt  DateTime  @default(now())
-  resolvedAt DateTime?
+  submissions  RequirementSubmission[]
 }
 
-model MentorshipMeeting {
-  id          String        @id @default(uuid())
-  menteeId    String
-  mentorId    String
-  scheduledAt DateTime
-  topic       String?
-  status      MeetingStatus @default(PENDING)
+model RequirementSubmission {
+  id            String           @id @default(uuid())
+  requirementId String
+  userId        String
+  status        SubmissionStatus @default(PENDING)
+  filePath      String?
+  feedback      String?
+  submittedAt   DateTime?
+  reviewedAt    DateTime?
 
-  mentee      User @relation("MenteeMeetings", fields: [menteeId], references: [id], onDelete: Cascade)
-  mentor      User @relation("MentorMeetings", fields: [mentorId], references: [id], onDelete: Cascade)
+  requirement   Requirement @relation(fields: [requirementId], references: [id])
+  user          User        @relation(fields: [userId], references: [id])
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  @@unique([requirementId, userId])
+}
+
+model OnboardingRecord {
+  id          String          @id @default(uuid())
+  userId      String          @unique
+  phaseId     String?
+  startDate   DateTime
+  completedAt DateTime?
+  isArchived  Boolean         @default(false)
+
+  user        User @relation(fields: [userId], references: [id])
+  phase       Phase? @relation(fields: [phaseId], references: [id])
+}
+
+model Milestone {
+  id                 String   @id @default(uuid())
+  userId             String
+  type               String
+  dueAt              DateTime?
+  completedAt        DateTime?
+  reference          String?
+  lastReminderSentAt DateTime?
+
+  user               User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, type])
+}
+
+model Meeting {
+  id            String      @id @default(uuid())
+  employeeId    String
+  organizerId   String
+  meetingType   MeetingType
+  scheduledAt   DateTime
+  completedAt   DateTime?
+
+  employee      User @relation("EmployeeMeetings", fields: [employeeId], references: [id])
+  organizer     User @relation("OrganizedMeetings", fields: [organizerId], references: [id])
+}
+
+model JournalEntry {
+  id          String          @id @default(uuid())
+  userId      String
+  content     String
+  phaseId     String
+  createdAt   DateTime        @default(now())
+
+  user        User @relation(fields: [userId], references: [id])
+  phase       Phase @relation(fields: [phaseId], references: [id])
+}
+
+model Quiz {
+  id          String           @id @default(uuid())
+  title       String
+  questions   Json
+  submissions QuizSubmission[]
+}
+
+model QuizSubmission {
+  id          String   @id @default(uuid())
+  quizId      String
+  userId      String
+  score       Int
+  passed      Boolean
+  submittedAt DateTime @default(now())
+
+  quiz        Quiz @relation(fields: [quizId], references: [id])
+  user        User @relation(fields: [userId], references: [id])
+}
+
+model EmployeeFeedbackSurvey {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  responses   Json
+  submittedAt DateTime @default(now())
+}
+
+model HomepageConfig {
+  id          String   @id @default(uuid())
+  welcomeVideoUrl String?
+  tourVideoUrl    String?
+  historyVideoUrl String?
+  hrisLink        String?
+}
+
+model TrainingRecord {
+  id          String   @id @default(uuid())
+  userId      String
+  title       String
+  requestedAt DateTime @default(now())
+  attendedAt  DateTime?
+  status      String   @default("REQUESTED")
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model EmployeeProfile {
+  id           String    @id @default(uuid())
+  userId       String    @unique
+  position     String?
+  dateHired    DateTime?
+  salaryGrade  String?
+  bureauOffice String?
+
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Phase {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  order       Int
+  isArchived  Boolean  @default(false)
+
+  requirements Requirement[]
+  records      OnboardingRecord[]
+  journals     JournalEntry[]
+  criteria     PhaseCriterion[]
+}
+
+model PhaseCriterion {
+  id            String        @id @default(uuid())
+  phaseId       String
+  type          CriterionType
+  targetRef     String?
+  minCount      Int?
+
+  phase         Phase         @relation(fields: [phaseId], references: [id], onDelete: Cascade)
 }
