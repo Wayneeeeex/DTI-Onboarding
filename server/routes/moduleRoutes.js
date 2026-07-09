@@ -1,11 +1,11 @@
 import express from 'express';
-import { requireAuth } from '../middlewares/authMiddleware.js';
+import { authenticate } from '../middlewares/authMiddleware.js';
 import { requireRole } from '../middlewares/requireRole.js';
 import * as moduleController from '../controllers/moduleController.js';
 
 const router = express.Router();
 
-router.use(requireAuth);
+router.use(authenticate);
 // Only employees need to access their own modules
 router.use(requireRole('EMPLOYEE'));
 
