@@ -8,7 +8,7 @@ const isProd = process.env.NODE_ENV === 'production';
 export async function login(req, res) {
   try {
     const { email, password } = req.body;
-    
+
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       return res.status(401).json({ error: 'Invalid credentials' });
@@ -56,7 +56,7 @@ export async function refresh(req, res) {
     }
 
     const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
-    
+
     const isValid = await isRefreshTokenValid(decoded.userId, decoded.tokenId);
     if (!isValid) {
       console.warn(`Attempted to use invalid/revoked refresh token: ${decoded.tokenId}`);
@@ -64,7 +64,7 @@ export async function refresh(req, res) {
     }
 
     await revokeRefreshToken(decoded.userId, decoded.tokenId);
-    
+
     const newToken = newTokenId();
     const newRefreshToken = jwt.sign(
       { userId: decoded.userId, tokenId: newToken },
@@ -74,8 +74,13 @@ export async function refresh(req, res) {
 
     await storeRefreshToken(decoded.userId, newToken);
 
+    const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    if (!user) {
+      return res.status(401).json({ error: 'User no longer exists' });
+    }
+
     const newAccessToken = jwt.sign(
-      { userId: decoded.userId },
+      { userId: user.id, role: user.role },
       process.env.JWT_ACCESS_SECRET,
       { expiresIn: '15m' }
     );
@@ -114,7 +119,7 @@ export async function getMe(req, res) {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
-      select: { 
+      select: {
         id: true, fullName: true, email: true, employeeId: true, role: true, settings: true,
         mustChangePassword: true,
         supervisor: { select: { id: true, fullName: true, email: true } },
@@ -147,7 +152,7 @@ export async function changePassword(req, res) {
     }
 
     const passwordHash = await bcrypt.hash(newPassword, 10);
-    
+
     await prisma.user.update({
       where: { id: userId },
       data: { passwordHash, mustChangePassword: false }
