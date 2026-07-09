@@ -12,13 +12,13 @@ if (!process.env.DATABASE_URL) {
   dotenv.config({ path: '.env' });
 }
 
-import { getRedisClient } from './utils/redis.js';
-
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import moduleRoutes from './routes/moduleRoutes.js';
 import supervisorRoutes from './routes/supervisorRoutes.js';
 import employeeRoutes from './routes/employeeRoutes.js';
+import { initCronJobs } from './services/cronService.js';
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -29,12 +29,6 @@ app.use(compression());
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', credentials: true }));
 app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
-
-
-import { initCronJobs } from './services/cronService.js';
-
-// Initialize Redis connection early
-getRedisClient().then(() => console.log('Redis connected via getRedisClient'));
 
 // Initialize Cron Jobs
 initCronJobs();
