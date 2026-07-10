@@ -1,0 +1,39 @@
+// Central definition of sidebar nav items per role.
+// Dashboard / My Profile / Settings are constant across every role;
+// role-specific tabs are inserted between Dashboard and Profile.
+//
+// ADMIN, SUPERVISOR, and EMPLOYEE (Peer Partner is an employee-role
+// variant, not a separate role — see employeeRoutes.js).
+// Supervisor tabs are intentionally left out for now since all
+// supervisorRoutes.js endpoints are still 501 stubs; add a
+// supervisorItems array here once that backend work begins.
+import {
+  LayoutDashboard,
+  LayoutGrid,
+  Calendar,
+  User,
+  Settings,
+  UserPlus,
+  ClipboardList
+} from "lucide-react";
+
+const employeeItems = [
+  { id: "modules", icon: LayoutGrid, label: "Modules" },
+  { id: "calendar", icon: Calendar, label: "Calendar" }
+];
+
+const adminItems = [
+  { id: "users", icon: UserPlus, label: "Users & Assignments" },
+  { id: "phases", icon: ClipboardList, label: "Phases & Criteria" }
+];
+
+export function navItemsForRole(role) {
+  const roleItems = role === "ADMIN" ? adminItems : employeeItems;
+
+  return [
+    { id: "dashboard", icon: LayoutDashboard, label: "Dashboard" },
+    ...roleItems,
+    { id: "profile", icon: User, label: "My Profile" },
+    { id: "settings", icon: Settings, label: "Settings" }
+  ];
+}
