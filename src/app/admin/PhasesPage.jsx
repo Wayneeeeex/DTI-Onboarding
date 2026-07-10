@@ -110,7 +110,7 @@ export default function PhasesPage({ token }) {
     {/* phase list */}
     {loading ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>Loading phases…</div>
     : error ? <div style={{
-        background: "#fdf0f2", border: "1px solid rgba(212,24,61,0.22)", borderRadius: 18,
+        background: C.redTint, border: "1px solid rgba(212,24,61,0.22)", borderRadius: 18,
         padding: "20px 24px", color: C.red, fontSize: 13, fontWeight: 500
       }}>{error}</div>
     : phases.length === 0 ? <div style={{

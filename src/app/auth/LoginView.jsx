@@ -316,7 +316,7 @@ export default function LoginView({
             marginTop: 18,
             padding: "11px 14px",
             borderRadius: 14,
-            background: "#fdf0f2",
+            background: C.redTint,
             border: "1px solid rgba(212,24,61,0.22)",
             color: C.red,
             fontSize: 12,
