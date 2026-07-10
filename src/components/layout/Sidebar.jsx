@@ -194,7 +194,7 @@ export default function Sidebar({
             <span style={{
             fontSize: 28,
             fontWeight: 800,
-            color: C.canvas,
+            color: brand.white,
             letterSpacing: "-0.04em",
             lineHeight: 1
           }}>
