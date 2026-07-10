@@ -28,24 +28,9 @@ export default function LoginView({
       setError("Please fill in your email and password.");
       return;
     }
-    if (mode === "register" && (!name.trim() || !employeeId.trim())) {
-      setError("Full name and Employee ID are required to register.");
-      return;
-    }
     setLoading(true);
     try {
-      let result;
-      if (mode === "login") {
-        result = await api.auth.login(email.trim(), password);
-      } else {
-        // Fallback or admin proxy call if they try to register here
-        result = await api.auth.register({
-          fullName: name.trim(),
-          email: email.trim(),
-          employeeId: employeeId.trim(),
-          password
-        });
-      }
+      const result = await api.auth.login(email.trim(), password);
       onAuthSuccess(result.accessToken || result.token, result.user);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -226,53 +211,31 @@ export default function LoginView({
         width: "100%",
         maxWidth: 420
       }}>
-          {/* mode toggle */}
-          <div style={{
-          display: "flex",
-          background: C.seaFog,
-          borderRadius: 32,
-          padding: 4,
-          marginBottom: 36
-        }}>
-            {["login", "register"].map(m => <button key={m} type="button" onClick={() => switchMode(m)} style={{
-            flex: 1,
-            padding: "10px 0",
-            borderRadius: 28,
-            border: "none",
-            cursor: "pointer",
-            fontFamily: "Figtree, sans-serif",
-            fontSize: 14,
-            fontWeight: 600,
-            transition: "all 0.2s",
-            background: mode === m ? C.canvas : "transparent",
-            color: mode === m ? C.midnight : C.slate,
-            boxShadow: mode === m ? shadow.md : "none"
-          }}>
-                {m === "login" ? "Sign In" : "Create Account"}
-              </button>)}
-          </div>
 
           {/* heading */}
           <div style={{
           marginBottom: 32
         }}>
             <h2 style={{
-            fontSize: 26,
+            textAlign: "center",
+            fontSize: 25,
             fontWeight: 800,
             color: C.midnight,
             letterSpacing: "-0.035em",
-            margin: "0 0 6px"
+            margin: "0 0 1px",
+            whiteSpace: "nowrapp"
           }}>
-              {mode === "login" ? "Welcome back" : "Start your onboarding"}
+              Welcome to the DTI Onboarding Portal
             </h2>
             <p style={{
+            textAlign: "center",
             fontSize: 14,
             color: C.slate,
             margin: 0,
             fontWeight: 400,
             lineHeight: 1.55
           }}>
-              {mode === "login" ? "Sign in with your credentials to access the portal." : "Create your account using your assigned employee ID and work email."}
+              Sign in with your credentials to access the Portal.
             </p>
           </div>
 
@@ -289,9 +252,7 @@ export default function LoginView({
             flexDirection: "column",
             gap: 18
           }}>
-              {mode === "register" && <Input id="name" label="Full Name" placeholder="Your Name" value={name} onChange={setName} focused={focused} setFocused={setFocused} loading={loading} />}
               <Input id="email" label="Government Email" type="email" placeholder="user@dti.gov.ph" value={email} onChange={setEmail} focused={focused} setFocused={setFocused} loading={loading} />
-              {mode === "register" && <Input id="employeeId" label="Employee ID" placeholder="DTI-2024-0471" value={employeeId} onChange={setEmployeeId} focused={focused} setFocused={setFocused} loading={loading} />}
               <Input id="password" label="Password" type={showPassword ? "text" : "password"} placeholder="••••••••••••" value={password} onChange={setPassword} suffix={showPassword ? <EyeOff size={16} /> : <Eye size={16} />} onSuffixClick={() => setShowPassword(v => !v)} focused={focused} setFocused={setFocused} loading={loading} />
             </div>
 
@@ -361,9 +322,9 @@ export default function LoginView({
                   <Loader2 size={16} style={{
                 animation: "spin 0.8s linear infinite"
               }} />
-                  {mode === "login" ? "Signing in…" : "Creating account…"}
+                  Signing In...
                 </> : <>
-                  {mode === "login" ? "Sign In to Portal" : "Create Account"}
+                  Sign In to Portal
                   <ArrowRight size={16} />
                 </>}
             </button>
