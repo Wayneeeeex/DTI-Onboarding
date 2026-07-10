@@ -79,11 +79,7 @@ export default function SettingsPage({
     key: "weekly",
     label: "Weekly Progress Digest",
     sub: "A summary of completed tasks and upcoming deadlines every Monday"
-  }, {
-    key: "darkMode",
-    label: "Dark Mode Interface",
-    sub: "Switch to a dark theme for low-light environments"
-  }];
+  },];
   return <div style={{
     fontFamily: "Figtree, sans-serif"
   }}>
