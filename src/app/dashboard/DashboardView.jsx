@@ -10,10 +10,12 @@ import DashboardPage from "./DashboardPage";
 import ModulesPage from "./ModulesPage";
 import ProfilePage from "./ProfilePage";
 import SettingsPage from "./SettingsPage";
+import SuperviseeProgressPage from "./SuperviseeProgressPage";
 
 const pageNames = {
   dashboard: "Onboarding Dashboard",
   modules: "Onboarding Modules",
+  superviseeProgress: "Supervisee Progress",
   calendar: "Calendar",
   profile: "My Profile",
   settings: "Account Settings"
@@ -105,6 +107,7 @@ export default function DashboardView({
   const content = {
     dashboard: <DashboardPage user={user} modules={modules} loadingModules={loadingModules} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
     modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} />,
+    superviseeProgress: <SuperviseeProgressPage user={user} token={token} />,
     calendar: <CalendarPage modules={modules} />,
     profile: <ProfilePage user={user} />,
     settings: <SettingsPage token={token} />

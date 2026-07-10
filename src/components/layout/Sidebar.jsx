@@ -24,10 +24,14 @@ export default function Sidebar({
     icon: Calendar,
     label:"Calendar"
   }, {
+    id: "superviseeProgress",
+    icon: User,
+    label: "Supervisee Progress"
+  }, {
     id: "profile",
     icon: User,
     label: "My Profile"
-  }, {
+  } ,{
     id: "settings",
     icon: Settings,
     label: "Settings"
