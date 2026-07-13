@@ -40,7 +40,7 @@ initCronJobs();
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
-app.use('/api/onboarding/modules', moduleRoutes);
+app.use('/api/modules', moduleRoutes);
 app.use('/api/supervisor', supervisorRoutes);
 app.use('/api/me', employeeRoutes);
 
