@@ -28,3 +28,5 @@ const disconnectDB = async () => {
 if (process.env.NODE_ENV !== "production") globalThis.prisma = prisma;
 
 export { prisma, connectDB, disconnectDB };
+
+export default prisma;

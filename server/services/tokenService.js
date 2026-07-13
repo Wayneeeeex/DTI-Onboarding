@@ -22,25 +22,25 @@ export function newTokenId() {
 }
 
 export function generateAccessToken(user, res) {
-  const payload = { id: user.id, role: user.role }
-  const token = jwt.sign(payload, process.env.JWT_ACCESS_SECRET, { expiresIn: "7d" });
+  const payload = { userId: user.id, role: user.role }
+  const token = jwt.sign(payload, process.env.JWT_ACCESS_SECRET, { expiresIn: "15m" });
   res.cookie("accessToken", token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
-    maxAge: 7 * 24 * 60 * 60 * 1000
+    maxAge: 15 * 60 * 1000 // 15 minutes
   })
   return token;
 }
 
-export function generateRefreshToken(user, res) {
-  const payload = { id: user.id }
-  const token = jwt.sign(payload, process.env.JWT_REFRESH_SECRET, { expiresIn: "15m" });
+export function generateRefreshToken(userId, tokenId, res) {
+  const payload = { userId, tokenId }
+  const token = jwt.sign(payload, process.env.JWT_REFRESH_SECRET, { expiresIn: "7d" });
   res.cookie("refreshToken", token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
-    maxAge: 1000 * 60 * 15
+    maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
   })
   return token;
 }
