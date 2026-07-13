@@ -113,27 +113,19 @@ export async function getSuperviseeChecklist(req, res) {
       prisma.journalEntry.count({ where: { userId: id } })
     ]);
 
-    const userContext = { 
-      submissions: submissions.filter(s => s.status === 'APPROVED'), 
-      milestones, 
-      meetings: meetings.filter(m => m.completedAt !== null), 
-      journalCount 
+    const userContext = {
+      submissions: submissions.filter(s => s.status === 'APPROVED'),
+      milestones,
+      meetings: meetings.filter(m => m.completedAt !== null),
+      journalCount
     };
 
     // Format checklist data per phase
     const formattedPhases = await Promise.all(phases.map(async phase => {
       const requirementsStatus = await Promise.all(phase.requirements.map(async req => {
         const sub = submissions.find(s => s.requirementId === req.id);
-        
-        let signedUrl = null;
-        if (sub?.filePath && supabaseAdmin) {
-          try {
-            const { data } = await supabaseAdmin.storage.from('onboarding').createSignedUrl(sub.filePath, 3600);
-            signedUrl = data?.signedUrl || null;
-          } catch (err) {
-            console.warn("Failed to generate signed url for path:", sub.filePath, err);
-          }
-        }
+
+        // signedUrl generation moved to on-demand endpoint (/api/files/signed-url)
 
         return {
           id: req.id,
@@ -142,7 +134,6 @@ export async function getSuperviseeChecklist(req, res) {
           status: sub ? sub.status : 'NOT_STARTED',
           feedback: sub?.feedback || null,
           filePath: sub?.filePath || null,
-          signedUrl,
           submittedAt: sub?.submittedAt || null,
           reviewedAt: sub?.reviewedAt || null
         };

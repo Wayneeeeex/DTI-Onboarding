@@ -283,6 +283,12 @@ export const api = {
       headers: authHeader(token),
       body: JSON.stringify({ phaseName })
     })
+  },
+  files: {
+    getSignedUrl: (token, path) => request(`/files/signed-url?path=${encodeURIComponent(path)}`, {
+      method: "GET",
+      headers: authHeader(token)
+    })
   }
 };
 export const TOKEN_STORAGE_KEY = "dti_onboarding_token";

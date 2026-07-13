@@ -219,6 +219,17 @@ export default function ChecklistPage({ token, user, onUpdateUser }) {
     }
   };
 
+  const handleViewFile = async (filePath) => {
+    try {
+      const { signedUrl } = await api.files.getSignedUrl(token, filePath);
+      if (signedUrl) {
+        window.open(signedUrl, "_blank");
+      }
+    } catch (err) {
+      alert("Failed to retrieve file. Please try again.");
+    }
+  };
+
   if (loading) {
     return (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 300, gap: 10, color: C.slate }}>
@@ -394,13 +405,14 @@ export default function ChecklistPage({ token, user, onUpdateUser }) {
 
                               <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                                 {/* File viewer if submitted */}
-                                {req.signedUrl && (
-                                  <a href={req.signedUrl} target="_blank" rel="noopener noreferrer" style={{
+                                {req.filePath && (
+                                  <button onClick={() => handleViewFile(req.filePath)} style={{
                                     display: "flex", alignItems: "center", gap: 4, color: C.signal,
-                                    fontSize: 12, fontWeight: 700, textDecoration: "none"
+                                    fontSize: 12, fontWeight: 700, textDecoration: "none",
+                                    background: "none", border: "none", cursor: "pointer", padding: 0
                                   }}>
                                     View Submission <ExternalLink size={12} />
-                                  </a>
+                                  </button>
                                 )}
 
                                 {/* Status Badge */}
