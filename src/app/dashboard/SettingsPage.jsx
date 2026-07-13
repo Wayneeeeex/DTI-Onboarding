@@ -9,7 +9,6 @@ const defaultSettings = {
   sms: false,
   twofa: false,
   weekly: false,
-  darkMode: false
 };
 export default function SettingsPage({
   token
@@ -79,7 +78,7 @@ export default function SettingsPage({
     key: "weekly",
     label: "Weekly Progress Digest",
     sub: "A summary of completed tasks and upcoming deadlines every Monday"
-  },];
+  }];
   return <div style={{
     fontFamily: "Figtree, sans-serif"
   }}>

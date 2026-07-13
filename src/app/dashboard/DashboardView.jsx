@@ -10,89 +10,79 @@ import DashboardPage from "./DashboardPage";
 import ModulesPage from "./ModulesPage";
 import ProfilePage from "./ProfilePage";
 import SettingsPage from "./SettingsPage";
-import SuperviseeProgressPage from "./SuperviseeProgressPage";
+import ChecklistPage from "./ChecklistPage";
+
+// Admin-only pages
+import AdminDashboardPage from "../admin/AdminDashboardPage";
+import UsersPage from "../admin/UsersPage";
+import PhasesPage from "../admin/PhasesPage";
+
+// Supervisor pages
+import SupervisorDashboardPage from "../supervisor/SupervisorDashboardPage";
+import SuperviseesPage from "../supervisor/SuperviseesPage";
+import MeetingsPage from "../supervisor/MeetingsPage";
+
+// NOTE: role values match the Prisma enum used across the backend
+// (see adminController.js / requireRole calls): "ADMIN", "SUPERVISOR", "EMPLOYEE".
+// Supervisor dashboard is intentionally not wired up yet — see navConfig.js note.
+// Peer Partner is NOT a separate role; it's an employee-role variant
+// (an EMPLOYEE who has progressed further in onboarding), so it uses
+// the same employee dashboard/sidebar as everyone else.
 
 const pageNames = {
   dashboard: "Onboarding Dashboard",
   modules: "Onboarding Modules",
-  superviseeProgress: "Supervisee Progress",
+  checklist: "My Checklist",
   calendar: "Calendar",
   profile: "My Profile",
-  settings: "Account Settings"
+  settings: "Account Settings",
+  // admin
+  users: "Users & Assignments",
+  phases: "Phases & Criteria",
+  // supervisor
+  supervisees: "Supervisee Progress",
+  meetings: "Meetings & Coaching"
 };
 
 export default function DashboardView({
   user,
   token,
-  onLogout
+  onLogout,
+  onUpdateUser
 }) {
-  const [activePage, setActivePage] = useState("dashboard");
+  const [activePage, setActivePage] = useState(() => {
+    return sessionStorage.getItem("dti_onboarding_active_page") || "dashboard";
+  });
 
-  // Shared modules data — fetched once here so the Dashboard and the
-  // Modules page never get out of sync or fetch twice.
+  useEffect(() => {
+    sessionStorage.setItem("dti_onboarding_active_page", activePage);
+  }, [activePage]);
+
+  const role = user.role || "EMPLOYEE";
+  const isAdmin = role === "ADMIN";
+  const isSupervisor = role === "SUPERVISOR";
+
+  // ── Employee-only shared state ──────────────────────────────────────
+  // Modules fetched once here so the employee Dashboard and Modules page
+  // never get out of sync or fetch twice. Admin uses its own dedicated
+  // data fetched inside each admin page instead.
   const [modules, setModules] = useState([]);
-  const [loadingModules, setLoadingModules] = useState(true);
+  const [loadingModules, setLoadingModules] = useState(!isAdmin);
   const [modulesError, setModulesError] = useState(null);
-  const canViewSuperviseeProgress =
-    ["ADMIN", "SUPERVISOR"].includes(user?.role);
-  useEffect(() => {
-    if (
-      activePage === "superviseeProgress" &&
-      !canViewSuperviseeProgress
-    ) {
-      setActivePage("dashboard");
-    }
-  }, [activePage, canViewSuperviseeProgress]);
-
-
-  const DUMMY_MODULES = [
-    {
-      id: "dummy-1",
-      title: "Employee ID Submission",
-      desc: "Upload a valid government ID to complete your identity verification step.",
-      status: "action-required",
-      progress: 20,
-      iconKey: "shield",
-      dueLabel: "Due in 2 days",
-      dueDate: "2026-07-08",
-      tasks: ["Upload front of ID", "Upload back of ID", "Confirm details match records"]
-    },
-    {
-      id: "dummy-2",
-      title: "Company Orientation",
-      desc: "Watch the orientation video series covering DTI Region XI's mission, structure, and policies.",
-      status: "in-progress",
-      progress: 60,
-      iconKey: "building",
-      dueLabel: "Due in 5 days",
-      tasks: ["Watch welcome video", "Watch org structure video", "Take short quiz"]
-    },
-    {
-      id: "dummy-3",
-      title: "Benefits Enrollment",
-      desc: "Review and select your government-mandated and company-provided benefits.",
-      status: "completed",
-      progress: 100,
-      iconKey: "star",
-      dueLabel: "Completed",
-      tasks: ["Review HMO options", "Submit beneficiary form", "Confirm enrollment"]
-    }
-  ];
 
   useEffect(() => {
+    if (isAdmin) return;
     let cancelled = false;
     async function loadModules() {
       setLoadingModules(true);
       setModulesError(null);
       try {
         // Ready to hit: GET /api/onboarding/modules
-        const {
-          modules: fetched
-        } = await api.onboarding.getModules(token);
+        const { modules: fetched } = await api.onboarding.getModules(token);
         if (!cancelled) setModules(fetched || []);
       } catch (err) {
         console.warn("[onboarding] modules endpoint unavailable:", err);
-        if (!cancelled) setModules(DUMMY_MODULES) //setModulesError("We couldn't load your onboarding modules. Please try again shortly.");
+        if (!cancelled) setModulesError("We couldn't load your onboarding modules. Please try again shortly.");
       } finally {
         if (!cancelled) setLoadingModules(false);
       }
@@ -101,12 +91,10 @@ export default function DashboardView({
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, isAdmin]);
 
-  // The bottom sheet — opened from a module card on the Dashboard only.
+  // The bottom sheet — opened from a module card on the employee Dashboard only.
   const [selectedModule, setSelectedModule] = useState(null);
-  // When "View Full Details" is used from the sheet, jump to the Modules
-  // page and land directly on that module's full detail view.
   const [focusModuleId, setFocusModuleId] = useState(null);
 
   function handleViewFullDetails(mod) {
@@ -115,25 +103,42 @@ export default function DashboardView({
     setActivePage("modules");
   }
 
-  const content = {
-    dashboard: <DashboardPage user={user} modules={modules} loadingModules={loadingModules} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
-    modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} />,
-    superviseeProgress: canViewSuperviseeProgress ? (
+  // ── Content map, selected by role ───────────────────────────────────
+  let content;
 
-      <SuperviseeProgressPage
+  if (isAdmin) {
+    content = {
+      dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
+      users: <UsersPage token={token} />,
+      phases: <PhasesPage token={token} />,
+      profile: <ProfilePage user={user} />,
+      settings: <SettingsPage token={token} />
+    };
+  } else if (isSupervisor) {
+    content = {
+      dashboard: <SupervisorDashboardPage user={user} token={token} onNavigate={setActivePage} />,
+      supervisees: <SuperviseesPage token={token} />,
+      meetings: <MeetingsPage token={token} user={user} />,
+      profile: <ProfilePage user={user} />,
+      settings: <SettingsPage token={token} />
+    };
+  } else {
+    // EMPLOYEE (includes Peer Partners — same dashboard, elevated status
+    // is expected to surface as data/flags within these pages, not a
+    // separate route, once the backend exposes that field).
+    content = {
+      dashboard: <DashboardPage user={user} modules={modules} loadingModules={loadingModules} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
+      modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} />,
+      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
+      calendar: <CalendarPage modules={modules} />,
+      profile: <ProfilePage user={user} />,
+      settings: <SettingsPage token={token} />
+    };
+  }
 
-        user={user}
+  // Guard against landing on a tab that doesn't exist for the current role.
+  const resolvedPage = content[activePage] ? activePage : "dashboard";
 
-        token={token}
-
-      />
-
-    ) : null,
-
-    calendar: <CalendarPage modules={modules} />,
-    profile: <ProfilePage user={user} />,
-    settings: <SettingsPage token={token} />
-  };
   return <div style={{
     display: "flex",
     height: "100vh",
@@ -141,7 +146,7 @@ export default function DashboardView({
     fontFamily: "Figtree, sans-serif",
     overflow: "hidden"
   }}>
-      <Sidebar active={activePage} onNav={setActivePage} user={user} />
+      <Sidebar active={resolvedPage} onNav={setActivePage} user={user} onLogout={onLogout} />
 
       <div style={{
       flex: 1,
@@ -149,7 +154,7 @@ export default function DashboardView({
       flexDirection: "column",
       overflow: "hidden"
     }}>
-        <TopNav pageName={pageNames[activePage]} user={user} onLogout={onLogout} />
+        <TopNav pageName={pageNames[resolvedPage]} user={user} onLogout={onLogout} />
         <main style={{
         flex: 1,
         overflowY: "auto",
@@ -159,13 +164,15 @@ export default function DashboardView({
           maxWidth: 1200,
           margin: "0 auto"
         }}>
-            {content[activePage]}
+            {content[resolvedPage]}
           </div>
         </main>
       </div>
 
+      {/* Chat assistant is available to every role */}
       <ChatWidget user={user} token={token} />
 
-      <ModuleDetailSheet module={selectedModule} onClose={() => setSelectedModule(null)} onViewFullDetails={handleViewFullDetails} />
+      {/* Module detail sheet is an employee-only interaction */}
+      {!isAdmin && <ModuleDetailSheet module={selectedModule} onClose={() => setSelectedModule(null)} onViewFullDetails={handleViewFullDetails} />}
     </div>;
 }

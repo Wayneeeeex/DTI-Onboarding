@@ -12,12 +12,18 @@ router.get('/onboarding-kit', employeeController.getOnboardingKit);
 router.get('/checklist-pdf', employeeController.getChecklistPdf);
 router.get('/certificate', employeeController.getCertificatePdf);
 
-router.get('/checklist', (req, res) => res.status(501).json({ error: 'Not implemented' }));
-router.post('/requirements/:id/submit', (req, res) => res.status(501).json({ error: 'Not implemented' }));
-router.get('/peer-partner', (req, res) => res.status(501).json({ error: 'Not implemented' }));
-router.get('/meetings', (req, res) => res.status(501).json({ error: 'Not implemented' }));
-router.post('/journal', (req, res) => res.status(501).json({ error: 'Not implemented' }));
-router.get('/journal', (req, res) => res.status(501).json({ error: 'Not implemented' }));
-router.post('/quiz/:id/submit', (req, res) => res.status(501).json({ error: 'Not implemented' }));
+router.get('/checklist', employeeController.getChecklist);
+router.post('/requirements/:id/upload-url', employeeController.generateRequirementUploadUrl);
+router.post('/requirements/:id/submit', employeeController.submitRequirement);
+router.get('/peer-partner', employeeController.getPeerPartner);
+router.get('/meetings', employeeController.getMeetings);
+router.post('/journal', employeeController.submitJournal);
+router.get('/journal', employeeController.getJournals);
+router.get('/quiz/:id', employeeController.getQuiz);
+router.post('/quiz/:id/submit', employeeController.submitQuiz);
+router.post('/trainings', employeeController.requestTraining);
+router.get('/trainings', employeeController.getTrainings);
+router.post('/qa/reset', employeeController.qaReset);
+router.post('/qa/complete-phase', employeeController.qaCompletePhase);
 
 export default router;

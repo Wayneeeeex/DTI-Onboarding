@@ -307,7 +307,7 @@ export default function DashboardPage({
             <h2 style={{
             fontSize: 22,
             fontWeight: 800,
-            color: C.canvas,
+            color: brand.white,
             letterSpacing: "-0.035em",
             margin: "0 0 8px",
             lineHeight: 1.2
@@ -346,7 +346,7 @@ export default function DashboardPage({
             borderRadius: 24,
             border: `1px solid ${C.seaFog}`,
             background: C.signal,
-            color: C.canvas,
+            color: brand.white,
             fontFamily: "Figtree, sans-serif",
             fontSize: 14,
             fontWeight: 600,
