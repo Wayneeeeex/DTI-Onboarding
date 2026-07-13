@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import prisma from '../utils/db.js';
-import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, newTokenId } from '../services/tokenService.js';
+import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, newTokenId, generateAccessToken, generateRefreshToken } from '../services/tokenService.js';
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -19,18 +19,9 @@ export async function login(req, res) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    const accessToken = jwt.sign(
-      { userId: user.id, role: user.role },
-      process.env.JWT_ACCESS_SECRET,
-      { expiresIn: '15m' }
-    );
-
+    const accessToken = generateAccessToken(user);
     const tokenId = newTokenId();
-    const refreshToken = jwt.sign(
-      { userId: user.id, tokenId },
-      process.env.JWT_REFRESH_SECRET,
-      { expiresIn: '7d' }
-    );
+    const refreshToken = generateRefreshToken(user.id, tokenId);
 
     await storeRefreshToken(user.id, tokenId);
 
@@ -66,11 +57,7 @@ export async function refresh(req, res) {
     await revokeRefreshToken(decoded.userId, decoded.tokenId);
 
     const newToken = newTokenId();
-    const newRefreshToken = jwt.sign(
-      { userId: decoded.userId, tokenId: newToken },
-      process.env.JWT_REFRESH_SECRET,
-      { expiresIn: '7d' }
-    );
+    const newRefreshToken = generateRefreshToken(decoded.userId, newToken);
 
     await storeRefreshToken(decoded.userId, newToken);
 
@@ -79,11 +66,7 @@ export async function refresh(req, res) {
       return res.status(401).json({ error: 'User no longer exists' });
     }
 
-    const newAccessToken = jwt.sign(
-      { userId: user.id, role: user.role },
-      process.env.JWT_ACCESS_SECRET,
-      { expiresIn: '15m' }
-    );
+    const newAccessToken = generateAccessToken(user);
 
     res.cookie('refreshToken', newRefreshToken, {
       httpOnly: true,
