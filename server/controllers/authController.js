@@ -32,7 +32,7 @@ export async function login(req, res) {
       maxAge: 7 * 24 * 60 * 60 * 1000
     });
 
-    res.json({ accessToken, user: { id: user.id, fullName: user.fullName, email: user.email, role: user.role, mustChangePassword: user.mustChangePassword } });
+    res.json({ accessToken, user: { employeeId: user.employeeId, id: user.id, fullName: user.fullName, email: user.email, role: user.role, mustChangePassword: user.mustChangePassword } });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -108,36 +108,12 @@ export async function getMe(req, res) {
         id: true, fullName: true, email: true, employeeId: true, role: true, settings: true,
         mustChangePassword: true,
         supervisor: { select: { id: true, fullName: true, email: true } },
-        peerPartner: { select: { id: true, fullName: true, email: true } },
-        onboardingRecord: { select: { startDate: true } }
+        peerPartner: { select: { id: true, fullName: true, email: true } }
       }
     });
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
-
-    if (user.role === 'EMPLOYEE') {
-      const [allModules, allRequirements, userProgress, submissions, meetings] = await Promise.all([
-        prisma.onboardingModule.findMany({ where: { isArchived: false } }),
-        prisma.requirement.findMany({ where: { isArchived: false } }),
-        prisma.userModuleProgress.findMany({ where: { userId: user.id } }),
-        prisma.requirementSubmission.findMany({ where: { userId: user.id, status: 'APPROVED' } }),
-        prisma.meeting.findMany({ where: { employeeId: user.id } })
-      ]);
-
-      const completedModules = userProgress.filter(p => p.status === 'COMPLETED').length;
-      const completedMeetings = meetings.filter(m => m.completedAt !== null).length;
-      const approvedSubmissions = submissions.length;
-
-      const stepsComplete = completedModules + completedMeetings + approvedSubmissions;
-      const stepsTotal = allModules.length + allRequirements.length + meetings.length;
-
-      user.stepsComplete = stepsComplete;
-      user.stepsTotal = stepsTotal;
-      user.progressPercent = stepsTotal > 0 ? Math.round((stepsComplete / stepsTotal) * 100) : 0;
-      user.startDate = user.onboardingRecord?.startDate ? new Date(user.onboardingRecord.startDate).toLocaleDateString() : null;
-    }
-
     res.json({ user });
   } catch (error) {
     console.error('getMe error:', error);
@@ -173,3 +149,5 @@ export async function changePassword(req, res) {
     res.status(500).json({ error: 'Internal server error' });
   }
 }
+
+
