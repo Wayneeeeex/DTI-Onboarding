@@ -1,5 +1,6 @@
 import prisma from '../utils/db.js';
 import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
+import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 
 export async function getSupervisees(req, res) {
   try {
@@ -120,19 +121,32 @@ export async function getSuperviseeChecklist(req, res) {
     };
 
     // Format checklist data per phase
-    const formattedPhases = phases.map(phase => {
-      const requirementsStatus = phase.requirements.map(req => {
+    const formattedPhases = await Promise.all(phases.map(async phase => {
+      const requirementsStatus = await Promise.all(phase.requirements.map(async req => {
         const sub = submissions.find(s => s.requirementId === req.id);
+        
+        let signedUrl = null;
+        if (sub?.filePath && supabaseAdmin) {
+          try {
+            const { data } = await supabaseAdmin.storage.from('onboarding').createSignedUrl(sub.filePath, 3600);
+            signedUrl = data?.signedUrl || null;
+          } catch (err) {
+            console.warn("Failed to generate signed url for path:", sub.filePath, err);
+          }
+        }
+
         return {
           id: req.id,
           title: req.title,
           type: req.type,
           status: sub ? sub.status : 'NOT_STARTED',
           feedback: sub?.feedback || null,
+          filePath: sub?.filePath || null,
+          signedUrl,
           submittedAt: sub?.submittedAt || null,
           reviewedAt: sub?.reviewedAt || null
         };
-      });
+      }));
 
       const criteriaStatus = phase.criteria.map(crit => {
         let isMet = false;
@@ -180,11 +194,9 @@ export async function getSuperviseeChecklist(req, res) {
         criteria: criteriaStatus,
         completedReqs,
         totalReqs,
-        completedCrits,
-        totalCrits,
-        isCurrent: supervisee.onboardingRecord?.phaseId === phase.id
+        isCurrent: (supervisee.onboardingRecord?.phaseId || phases[0]?.id) === phase.id
       };
-    });
+    }));
 
     res.json({
       supervisee: {

@@ -10,6 +10,7 @@ import DashboardPage from "./DashboardPage";
 import ModulesPage from "./ModulesPage";
 import ProfilePage from "./ProfilePage";
 import SettingsPage from "./SettingsPage";
+import ChecklistPage from "./ChecklistPage";
 
 // Admin-only pages
 import AdminDashboardPage from "../admin/AdminDashboardPage";
@@ -31,6 +32,7 @@ import MeetingsPage from "../supervisor/MeetingsPage";
 const pageNames = {
   dashboard: "Onboarding Dashboard",
   modules: "Onboarding Modules",
+  checklist: "My Checklist",
   calendar: "Calendar",
   profile: "My Profile",
   settings: "Account Settings",
@@ -45,9 +47,17 @@ const pageNames = {
 export default function DashboardView({
   user,
   token,
-  onLogout
+  onLogout,
+  onUpdateUser
 }) {
-  const [activePage, setActivePage] = useState("dashboard");
+  const [activePage, setActivePage] = useState(() => {
+    return sessionStorage.getItem("dti_onboarding_active_page") || "dashboard";
+  });
+
+  useEffect(() => {
+    sessionStorage.setItem("dti_onboarding_active_page", activePage);
+  }, [activePage]);
+
   const role = user.role || "EMPLOYEE";
   const isAdmin = role === "ADMIN";
   const isSupervisor = role === "SUPERVISOR";
@@ -119,6 +129,7 @@ export default function DashboardView({
     content = {
       dashboard: <DashboardPage user={user} modules={modules} loadingModules={loadingModules} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
       modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} />,
+      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
       calendar: <CalendarPage modules={modules} />,
       profile: <ProfilePage user={user} />,
       settings: <SettingsPage token={token} />

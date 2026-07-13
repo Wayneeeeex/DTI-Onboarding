@@ -19,6 +19,7 @@ import {
 
 const employeeItems = [
   { id: "modules", icon: LayoutGrid, label: "Modules" },
+  { id: "checklist", icon: ClipboardList, label: "My Checklist" },
   { id: "calendar", icon: Calendar, label: "Calendar" }
 ];
 

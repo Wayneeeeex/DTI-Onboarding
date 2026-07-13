@@ -56,8 +56,8 @@ export const api = {
     })
   },
   onboarding: {
-    // GET /api/onboarding/modules -> { modules: ModuleItem[] }
-    getModules: token => request("/onboarding/modules", {
+    // GET /api/modules -> { modules: ModuleItem[] }
+    getModules: token => request("/modules", {
       method: "GET",
       headers: authHeader(token)
     })
@@ -222,6 +222,66 @@ export const api = {
     completeMeeting: (token, meetingId) => request(`/supervisor/meetings/${meetingId}/complete`, {
       method: "PATCH",
       headers: authHeader(token)
+    })
+  },
+  employee: {
+    getChecklist: token => request("/me/checklist", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    getUploadUrl: (token, requirementId, fileName) => request(`/me/requirements/${requirementId}/upload-url`, {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify({ fileName })
+    }),
+    submitRequirement: (token, requirementId, filePath) => request(`/me/requirements/${requirementId}/submit`, {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify({ filePath })
+    }),
+    submitJournal: (token, payload) => request("/me/journal", {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    getJournals: token => request("/me/journal", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    getQuiz: (token, quizId) => request(`/me/quiz/${quizId}`, {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    submitQuiz: (token, quizId, payload) => request(`/me/quiz/${quizId}/submit`, {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    requestTraining: (token, title) => request("/me/trainings", {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify({ title })
+    }),
+    getTrainings: token => request("/me/trainings", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    getMeetings: token => request("/me/meetings", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    getPeerPartner: token => request("/me/peer-partner", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    qaReset: token => request("/me/qa/reset", {
+      method: "POST",
+      headers: authHeader(token)
+    }),
+    qaCompletePhase: (token, phaseName) => request("/me/qa/complete-phase", {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify({ phaseName })
     })
   }
 };
