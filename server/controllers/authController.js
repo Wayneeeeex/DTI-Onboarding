@@ -19,9 +19,9 @@ export async function login(req, res) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    const accessToken = generateAccessToken(user);
+    const accessToken = generateAccessToken(user, res);
     const tokenId = newTokenId();
-    const refreshToken = generateRefreshToken(user.id, tokenId);
+    const refreshToken = generateRefreshToken(user.id, tokenId, res);
 
     await storeRefreshToken(user.id, tokenId);
 
@@ -57,7 +57,7 @@ export async function refresh(req, res) {
     await revokeRefreshToken(decoded.userId, decoded.tokenId);
 
     const newToken = newTokenId();
-    const newRefreshToken = generateRefreshToken(decoded.userId, newToken);
+    const newRefreshToken = generateRefreshToken(decoded.userId, newToken, res);
 
     await storeRefreshToken(decoded.userId, newToken);
 
@@ -66,7 +66,7 @@ export async function refresh(req, res) {
       return res.status(401).json({ error: 'User no longer exists' });
     }
 
-    const newAccessToken = generateAccessToken(user);
+    const newAccessToken = generateAccessToken(user, res);
 
     res.cookie('refreshToken', newRefreshToken, {
       httpOnly: true,
@@ -90,10 +90,12 @@ export async function logout(req, res) {
       await revokeRefreshToken(decoded.userId, decoded.tokenId);
     }
     res.clearCookie('refreshToken');
+    res.clearCookie('accessToken');
     res.json({ message: 'Logged out successfully' });
   } catch (error) {
     console.error('Logout error:', error);
     res.clearCookie('refreshToken');
+    res.clearCookie('accessToken');
     res.json({ message: 'Logged out successfully' });
   }
 }
