@@ -16,6 +16,11 @@ import AdminDashboardPage from "../admin/AdminDashboardPage";
 import UsersPage from "../admin/UsersPage";
 import PhasesPage from "../admin/PhasesPage";
 
+// Supervisor pages
+import SupervisorDashboardPage from "../supervisor/SupervisorDashboardPage";
+import SuperviseesPage from "../supervisor/SuperviseesPage";
+import MeetingsPage from "../supervisor/MeetingsPage";
+
 // NOTE: role values match the Prisma enum used across the backend
 // (see adminController.js / requireRole calls): "ADMIN", "SUPERVISOR", "EMPLOYEE".
 // Supervisor dashboard is intentionally not wired up yet — see navConfig.js note.
@@ -31,7 +36,10 @@ const pageNames = {
   settings: "Account Settings",
   // admin
   users: "Users & Assignments",
-  phases: "Phases & Criteria"
+  phases: "Phases & Criteria",
+  // supervisor
+  supervisees: "Supervisee Progress",
+  meetings: "Meetings & Coaching"
 };
 
 export default function DashboardView({
@@ -42,6 +50,7 @@ export default function DashboardView({
   const [activePage, setActivePage] = useState("dashboard");
   const role = user.role || "EMPLOYEE";
   const isAdmin = role === "ADMIN";
+  const isSupervisor = role === "SUPERVISOR";
 
   // ── Employee-only shared state ──────────────────────────────────────
   // Modules fetched once here so the employee Dashboard and Modules page
@@ -92,6 +101,14 @@ export default function DashboardView({
       dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
       users: <UsersPage token={token} />,
       phases: <PhasesPage token={token} />,
+      profile: <ProfilePage user={user} />,
+      settings: <SettingsPage token={token} />
+    };
+  } else if (isSupervisor) {
+    content = {
+      dashboard: <SupervisorDashboardPage user={user} token={token} onNavigate={setActivePage} />,
+      supervisees: <SuperviseesPage token={token} />,
+      meetings: <MeetingsPage token={token} user={user} />,
       profile: <ProfilePage user={user} />,
       settings: <SettingsPage token={token} />
     };

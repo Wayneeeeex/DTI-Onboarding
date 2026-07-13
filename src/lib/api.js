@@ -200,6 +200,29 @@ export const api = {
     updateHomepageConfig: (token, payload) => request("/admin/homepage-config", {
       method: "PATCH", headers: authHeader(token), body: JSON.stringify(payload)
     })
+  },
+  supervisor: {
+    getSupervisees: token => request("/supervisor/supervisees", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    getSuperviseeChecklist: (token, userId) => request(`/supervisor/supervisees/${userId}/checklist`, {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    getMeetings: token => request("/supervisor/meetings", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    scheduleMeeting: (token, payload) => request("/supervisor/meetings", {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    completeMeeting: (token, meetingId) => request(`/supervisor/meetings/${meetingId}/complete`, {
+      method: "PATCH",
+      headers: authHeader(token)
+    })
   }
 };
 export const TOKEN_STORAGE_KEY = "dti_onboarding_token";

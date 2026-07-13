@@ -27,8 +27,18 @@ const adminItems = [
   { id: "phases", icon: ClipboardList, label: "Phases & Criteria" }
 ];
 
+const supervisorItems = [
+  { id: "supervisees", icon: ClipboardList, label: "Supervisee Progress" },
+  { id: "meetings", icon: Calendar, label: "Meetings & Coaching" }
+];
+
 export function navItemsForRole(role) {
-  const roleItems = role === "ADMIN" ? adminItems : employeeItems;
+  let roleItems = employeeItems;
+  if (role === "ADMIN") {
+    roleItems = adminItems;
+  } else if (role === "SUPERVISOR") {
+    roleItems = supervisorItems;
+  }
 
   return [
     { id: "dashboard", icon: LayoutDashboard, label: "Dashboard" },
