@@ -8,6 +8,15 @@ import bcrypt from 'bcryptjs';
 export async function createUser(req, res) {
   try {
     const { fullName, email, employeeId, password, role, supervisorId, division } = req.body;
+
+    const userExist = await prisma.user.findUnique({
+      where: { employeeId: employeeId }
+    })
+
+    if (userExist) {
+      return res.status(400).json({ error: 'User already exists' });
+    }
+
     const passwordHash = await bcrypt.hash(password, 10);
 
     const user = await prisma.user.create({
