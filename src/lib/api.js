@@ -87,6 +87,142 @@ export const api = {
       headers: authHeader(token),
       body: JSON.stringify(settings)
     })
+  },
+  admin: {
+    // Users & Roles
+    // Ready to hit: POST /api/admin/users { fullName, email, employeeId, password, role, supervisorId, division }
+    // -> { user: { id, fullName, email, role } }
+    createUser: (token, payload) => request("/admin/users", {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    // Ready to hit: GET /api/admin/users
+    // -> { users: [{ id, fullName, email, employeeId, role, division, supervisor, peerPartner, onboardingRecord }] }
+    getUsers: token => request("/admin/users", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    // Ready to hit: PATCH /api/admin/users/:id/supervisor { supervisorId } -> { user }
+    assignSupervisor: (token, userId, supervisorId) => request(`/admin/users/${userId}/supervisor`, {
+      method: "PATCH",
+      headers: authHeader(token),
+      body: JSON.stringify({ supervisorId })
+    }),
+    // Ready to hit: POST /api/admin/users/:id/peer-partner { peerPartnerId } -> { user }
+    assignPeerPartner: (token, userId, peerPartnerId) => request(`/admin/users/${userId}/peer-partner`, {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify({ peerPartnerId })
+    }),
+    // Ready to hit: POST /api/admin/users/:userId/onboarding-kit { title, fileUrl } -> { kitFile }
+    pushOnboardingKitFile: (token, userId, payload) => request(`/admin/users/${userId}/onboarding-kit`, {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+
+    // Training Records
+    // Ready to hit: PATCH /api/admin/training-records/:id -> { record }
+    markTrainingAttended: (token, recordId) => request(`/admin/training-records/${recordId}`, {
+      method: "PATCH",
+      headers: authHeader(token)
+    }),
+
+    // Phases (Dynamic CRUD) — fully implemented
+    // Ready to hit: POST /api/admin/phases { name, description, order } -> { phase }
+    createPhase: (token, payload) => request("/admin/phases", {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    // Ready to hit: GET /api/admin/phases -> { phases: [{ id, name, description, order, criteria: [] }] }
+    getPhases: token => request("/admin/phases", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    // Ready to hit: PATCH /api/admin/phases/:id { name, description, order } -> { phase }
+    updatePhase: (token, phaseId, payload) => request(`/admin/phases/${phaseId}`, {
+      method: "PATCH",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    // Ready to hit: DELETE /api/admin/phases/:id -> { message, phase } (soft-delete/archive)
+    archivePhase: (token, phaseId) => request(`/admin/phases/${phaseId}`, {
+      method: "DELETE",
+      headers: authHeader(token)
+    }),
+
+    // Phase Criteria — fully implemented
+    // Ready to hit: GET /api/admin/phases/:id/criteria -> { criteria: [{ id, phaseId, type, targetRef, minCount }] }
+    getPhaseCriteria: (token, phaseId) => request(`/admin/phases/${phaseId}/criteria`, {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    // Ready to hit: POST /api/admin/phases/:id/criteria { type, targetRef, minCount } -> { criterion }
+    createPhaseCriterion: (token, phaseId, payload) => request(`/admin/phases/${phaseId}/criteria`, {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    // Ready to hit: PATCH /api/admin/criteria/:id { type, targetRef, minCount } -> { criterion }
+    updatePhaseCriterion: (token, criterionId, payload) => request(`/admin/criteria/${criterionId}`, {
+      method: "PATCH",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    // Ready to hit: DELETE /api/admin/criteria/:id -> { message }
+    deletePhaseCriterion: (token, criterionId) => request(`/admin/criteria/${criterionId}`, {
+      method: "DELETE",
+      headers: authHeader(token)
+    }),
+
+    // ── Not yet implemented on backend (all return 501) ──
+    // Kept here so the frontend call sites are ready the moment these ship.
+    createRequirement: (token, payload) => request("/admin/requirements", {
+      method: "POST", headers: authHeader(token), body: JSON.stringify(payload)
+    }),
+    getEmployeeChecklist: (token, userId) => request(`/admin/requirements/${userId}`, {
+      method: "GET", headers: authHeader(token)
+    }),
+    reviewSubmission: (token, submissionId, payload) => request(`/admin/submissions/${submissionId}`, {
+      method: "PATCH", headers: authHeader(token), body: JSON.stringify(payload)
+    }),
+    setMilestone: (token, userId, payload) => request(`/admin/milestones/${userId}`, {
+      method: "POST", headers: authHeader(token), body: JSON.stringify(payload)
+    }),
+    getMetrics: token => request("/admin/dashboard/metrics", {
+      method: "GET", headers: authHeader(token)
+    }),
+    getHomepageConfig: token => request("/admin/homepage-config", {
+      method: "GET", headers: authHeader(token)
+    }),
+    updateHomepageConfig: (token, payload) => request("/admin/homepage-config", {
+      method: "PATCH", headers: authHeader(token), body: JSON.stringify(payload)
+    })
+  },
+  supervisor: {
+    getSupervisees: token => request("/supervisor/supervisees", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    getSuperviseeChecklist: (token, userId) => request(`/supervisor/supervisees/${userId}/checklist`, {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    getMeetings: token => request("/supervisor/meetings", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    scheduleMeeting: (token, payload) => request("/supervisor/meetings", {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    completeMeeting: (token, meetingId) => request(`/supervisor/meetings/${meetingId}/complete`, {
+      method: "PATCH",
+      headers: authHeader(token)
+    })
   }
 };
 export const TOKEN_STORAGE_KEY = "dti_onboarding_token";

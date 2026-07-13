@@ -242,7 +242,7 @@ export default function ModulesPage({
       </div>
 
       {modulesError ? <div style={{
-      background: "#fdf0f2",
+      background: C.redTint,
       border: "1px solid rgba(212,24,61,0.22)",
       borderRadius: 18,
       padding: "20px 24px",

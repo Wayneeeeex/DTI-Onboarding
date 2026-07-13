@@ -38,6 +38,41 @@ export async function createUser(req, res) {
   }
 }
 
+export async function getMetrics(req, res) {
+  try {
+    const [totalEmployees, totalSupervisors, totalModules, employeesWithRecord, completedEmployees, pendingTrainings] = await Promise.all([
+      prisma.user.count({ where: { role: 'EMPLOYEE' } }),
+      prisma.user.count({ where: { role: 'SUPERVISOR' } }),
+      prisma.onboardingModule.count({ where: { isArchived: false } }),
+      prisma.onboardingRecord.count({ where: { isArchived: false } }),
+      // TEMPORARY completion proxy — replace once Phase/PhaseCriterion progress
+      // calculation is built. completedAt being non-null just means the record
+      // was marked done, not that criteria were actually satisfied.
+      prisma.onboardingRecord.count({ where: { isArchived: false, completedAt: { not: null } } }),
+      // "Pending" not "overdue" — TrainingRecord has no due date field to compare
+      // against yet. If a due date is added later, this can become a true overdue count.
+      prisma.trainingRecord.count({ where: { status: { not: 'ATTENDED' } } })
+    ]);
+
+    const avgCompletion = employeesWithRecord > 0
+      ? Math.round((completedEmployees / employeesWithRecord) * 100)
+      : 0;
+
+    res.json({
+      metrics: {
+        totalEmployees,
+        totalSupervisors,
+        totalModules,
+        avgCompletion, // TEMPORARY — see note above
+        pendingTrainings
+      }
+    });
+  } catch (error) {
+    console.error('getMetrics error:', error);
+    res.status(500).json({ error: 'Failed to fetch metrics' });
+  }
+}
+
 export async function getUsers(req, res) {
   try {
     const users = await prisma.user.findMany({
@@ -55,6 +90,7 @@ export async function getUsers(req, res) {
     });
     res.json({ users });
   } catch (error) {
+    console.error('getUsers error:', error);
     res.status(500).json({ error: 'Failed to fetch users' });
   }
 }
@@ -245,6 +281,5 @@ export async function createRequirement(req, res) { res.status(501).json({ error
 export async function getEmployeeChecklist(req, res) { res.status(501).json({ error: 'Not implemented' }); }
 export async function reviewSubmission(req, res) { res.status(501).json({ error: 'Not implemented' }); }
 export async function setMilestone(req, res) { res.status(501).json({ error: 'Not implemented' }); }
-export async function getMetrics(req, res) { res.status(501).json({ error: 'Not implemented' }); }
 export async function getHomepageConfig(req, res) { res.status(501).json({ error: 'Not implemented' }); }
 export async function updateHomepageConfig(req, res) { res.status(501).json({ error: 'Not implemented' }); }
