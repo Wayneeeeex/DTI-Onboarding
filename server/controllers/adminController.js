@@ -1,5 +1,7 @@
 import prisma from '../utils/db.js';
 import bcrypt from 'bcryptjs';
+import { supabaseAdmin } from '../utils/supabaseAdmin.js';
+import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
 
 // =============================================================================
 // Users & Roles
@@ -47,6 +49,41 @@ export async function createUser(req, res) {
   }
 }
 
+export async function getMetrics(req, res) {
+  try {
+    const [totalEmployees, totalSupervisors, totalModules, employeesWithRecord, completedEmployees, pendingTrainings] = await Promise.all([
+      prisma.user.count({ where: { role: 'EMPLOYEE' } }),
+      prisma.user.count({ where: { role: 'SUPERVISOR' } }),
+      prisma.onboardingModule.count({ where: { isArchived: false } }),
+      prisma.onboardingRecord.count({ where: { isArchived: false } }),
+      // TEMPORARY completion proxy — replace once Phase/PhaseCriterion progress
+      // calculation is built. completedAt being non-null just means the record
+      // was marked done, not that criteria were actually satisfied.
+      prisma.onboardingRecord.count({ where: { isArchived: false, completedAt: { not: null } } }),
+      // "Pending" not "overdue" — TrainingRecord has no due date field to compare
+      // against yet. If a due date is added later, this can become a true overdue count.
+      prisma.trainingRecord.count({ where: { status: { not: 'ATTENDED' } } })
+    ]);
+
+    const avgCompletion = employeesWithRecord > 0
+      ? Math.round((completedEmployees / employeesWithRecord) * 100)
+      : 0;
+
+    res.json({
+      metrics: {
+        totalEmployees,
+        totalSupervisors,
+        totalModules,
+        avgCompletion, // TEMPORARY — see note above
+        pendingTrainings
+      }
+    });
+  } catch (error) {
+    console.error('getMetrics error:', error);
+    res.status(500).json({ error: 'Failed to fetch metrics' });
+  }
+}
+
 export async function getUsers(req, res) {
   try {
     const users = await prisma.user.findMany({
@@ -64,6 +101,7 @@ export async function getUsers(req, res) {
     });
     res.json({ users });
   } catch (error) {
+    console.error('getUsers error:', error);
     res.status(500).json({ error: 'Failed to fetch users' });
   }
 }
@@ -251,9 +289,173 @@ export async function deletePhaseCriterion(req, res) {
 // =============================================================================
 
 export async function createRequirement(req, res) { res.status(501).json({ error: 'Not implemented' }); }
-export async function getEmployeeChecklist(req, res) { res.status(501).json({ error: 'Not implemented' }); }
-export async function reviewSubmission(req, res) { res.status(501).json({ error: 'Not implemented' }); }
+
+export async function getEmployeeChecklist(req, res) {
+  try {
+    const { userId } = req.params;
+
+    const employee = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        onboardingRecord: {
+          include: { phase: true }
+        }
+      }
+    });
+
+    if (!employee) {
+      return res.status(404).json({ error: 'Employee not found' });
+    }
+
+    const phases = await prisma.phase.findMany({
+      where: { isArchived: false },
+      orderBy: { order: 'asc' },
+      include: {
+        requirements: {
+          where: { isArchived: false },
+          orderBy: { order: 'asc' }
+        },
+        criteria: true
+      }
+    });
+
+    const [submissions, milestones, meetings, journalCount] = await Promise.all([
+      prisma.requirementSubmission.findMany({ where: { userId } }),
+      prisma.milestone.findMany({ where: { userId } }),
+      prisma.meeting.findMany({ where: { employeeId: userId } }),
+      prisma.journalEntry.count({ where: { userId } })
+    ]);
+
+    const userContext = { 
+      submissions: submissions.filter(s => s.status === 'APPROVED'), 
+      milestones, 
+      meetings: meetings.filter(m => m.completedAt !== null), 
+      journalCount 
+    };
+
+    const formattedPhases = await Promise.all(phases.map(async phase => {
+      const requirementsStatus = await Promise.all(phase.requirements.map(async req => {
+        const sub = submissions.find(s => s.requirementId === req.id);
+        
+        let signedUrl = null;
+        if (sub?.filePath && supabaseAdmin) {
+          try {
+            const { data } = await supabaseAdmin.storage.from('onboarding').createSignedUrl(sub.filePath, 3600);
+            signedUrl = data?.signedUrl || null;
+          } catch (err) {
+            console.warn("Failed to generate signed url for path:", sub.filePath, err);
+          }
+        }
+
+        return {
+          id: req.id,
+          title: req.title,
+          type: req.type,
+          status: sub ? sub.status : 'NOT_STARTED',
+          feedback: sub?.feedback || null,
+          filePath: sub?.filePath || null,
+          signedUrl,
+          submittedAt: sub?.submittedAt || null,
+          reviewedAt: sub?.reviewedAt || null
+        };
+      }));
+
+      const criteriaStatus = phase.criteria.map(crit => {
+        let isMet = false;
+        let details = '';
+        switch (crit.type) {
+          case 'REQUIREMENT_APPROVED':
+            isMet = userContext.submissions.some(sub => sub.requirementId === crit.targetRef);
+            details = `Requirement ID: ${crit.targetRef}`;
+            break;
+          case 'MILESTONE_COMPLETED':
+            isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null);
+            details = `Milestone: ${crit.targetRef}`;
+            break;
+          case 'MEETING_COMPLETED':
+            isMet = userContext.meetings.some(m => m.meetingType === crit.targetRef);
+            details = `Meeting: ${crit.targetRef}`;
+            break;
+          case 'JOURNAL_MIN_COUNT':
+            isMet = journalCount >= (crit.minCount || 0);
+            details = `Journals: ${journalCount} / ${crit.minCount}`;
+            break;
+        }
+
+        return {
+          id: crit.id,
+          type: crit.type,
+          targetRef: crit.targetRef,
+          minCount: crit.minCount,
+          isMet,
+          details
+        };
+      });
+
+      const completedReqs = requirementsStatus.filter(r => r.status === 'APPROVED').length;
+      const totalReqs = requirementsStatus.length;
+      const completedCrits = criteriaStatus.filter(c => c.isMet).length;
+      const totalCrits = criteriaStatus.length;
+
+      return {
+        id: phase.id,
+        name: phase.name,
+        description: phase.description,
+        order: phase.order,
+        requirements: requirementsStatus,
+        criteria: criteriaStatus,
+        completedReqs,
+        totalReqs,
+        completedCrits,
+        isCurrent: (employee.onboardingRecord?.phaseId || phases[0]?.id) === phase.id
+      };
+    }));
+
+    res.json({
+      employee: {
+        id: employee.id,
+        fullName: employee.fullName,
+        email: employee.email,
+        employeeId: employee.employeeId,
+        division: employee.division,
+        currentPhase: employee.onboardingRecord?.phase?.name || 'PREPARATION'
+      },
+      checklist: formattedPhases
+    });
+  } catch (error) {
+    console.error('getEmployeeChecklist error:', error);
+    res.status(500).json({ error: 'Failed to fetch employee checklist' });
+  }
+}
+
+export async function reviewSubmission(req, res) {
+  try {
+    const { id } = req.params;
+    const { status, feedback } = req.body;
+
+    if (!status || !['APPROVED', 'REJECTED_NEEDS_REVISION'].includes(status)) {
+      return res.status(400).json({ error: 'Valid status (APPROVED or REJECTED_NEEDS_REVISION) is required' });
+    }
+
+    const submission = await prisma.requirementSubmission.update({
+      where: { id },
+      data: {
+        status,
+        feedback,
+        reviewedAt: new Date()
+      }
+    });
+
+    // Automatically trigger phase evaluation on approval / review completion
+    await checkAndAdvancePhase(submission.userId);
+
+    res.json({ submission });
+  } catch (error) {
+    console.error('reviewSubmission error:', error);
+    res.status(500).json({ error: 'Failed to review requirement submission' });
+  }
+}
+
 export async function setMilestone(req, res) { res.status(501).json({ error: 'Not implemented' }); }
-export async function getMetrics(req, res) { res.status(501).json({ error: 'Not implemented' }); }
 export async function getHomepageConfig(req, res) { res.status(501).json({ error: 'Not implemented' }); }
 export async function updateHomepageConfig(req, res) { res.status(501).json({ error: 'Not implemented' }); }

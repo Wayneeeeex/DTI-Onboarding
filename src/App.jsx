@@ -53,6 +53,7 @@ export default function App() {
     setUser(null);
     try {
       window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+      sessionStorage.removeItem("dti_onboarding_active_page");
     } catch {
       // ignore
     }
@@ -64,7 +65,7 @@ export default function App() {
         {!token || !user ? (
           <LoginView onAuthSuccess={handleAuthSuccess} />
         ) : (
-          <DashboardView user={user} token={token} onLogout={handleLogout} />
+          <DashboardView user={user} token={token} onLogout={handleLogout} onUpdateUser={setUser} />
         )}
       </ThemeProvider>
     );

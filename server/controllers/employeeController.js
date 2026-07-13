@@ -1,4 +1,6 @@
 import prisma from '../utils/db.js';
+import { supabaseAdmin } from '../utils/supabaseAdmin.js';
+import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
 
 export async function getOnboardingKit(req, res) {
   try {
@@ -40,5 +42,552 @@ export async function getCertificatePdf(req, res) {
   } catch (error) {
     console.error('getCertificatePdf error:', error);
     res.status(500).json({ error: 'Failed to generate certificate PDF' });
+  }
+}
+
+export async function getChecklist(req, res) {
+  try {
+    const userId = req.user.userId;
+
+    const employee = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        onboardingRecord: {
+          include: { phase: true }
+        }
+      }
+    });
+
+    if (!employee) {
+      return res.status(404).json({ error: 'Employee not found' });
+    }
+
+    const phases = await prisma.phase.findMany({
+      where: { isArchived: false },
+      orderBy: { order: 'asc' },
+      include: {
+        requirements: {
+          where: { isArchived: false },
+          orderBy: { order: 'asc' }
+        },
+        criteria: true
+      }
+    });
+
+    const [submissions, milestones, meetings, journalCount] = await Promise.all([
+      prisma.requirementSubmission.findMany({ where: { userId } }),
+      prisma.milestone.findMany({ where: { userId } }),
+      prisma.meeting.findMany({ where: { employeeId: userId } }),
+      prisma.journalEntry.count({ where: { userId } })
+    ]);
+
+    const userContext = { 
+      submissions: submissions.filter(s => s.status === 'APPROVED'), 
+      milestones, 
+      meetings: meetings.filter(m => m.completedAt !== null), 
+      journalCount 
+    };
+
+    const formattedPhases = await Promise.all(phases.map(async phase => {
+      const requirementsStatus = await Promise.all(phase.requirements.map(async req => {
+        const sub = submissions.find(s => s.requirementId === req.id);
+        
+        let signedUrl = null;
+        if (sub?.filePath && supabaseAdmin) {
+          try {
+            const { data } = await supabaseAdmin.storage.from('onboarding').createSignedUrl(sub.filePath, 3600);
+            signedUrl = data?.signedUrl || null;
+          } catch (err) {
+            console.warn("Failed to generate signed url for path:", sub.filePath, err);
+          }
+        }
+
+        return {
+          id: req.id,
+          title: req.title,
+          type: req.type,
+          status: sub ? sub.status : 'NOT_STARTED',
+          feedback: sub?.feedback || null,
+          filePath: sub?.filePath || null,
+          signedUrl,
+          submittedAt: sub?.submittedAt || null,
+          reviewedAt: sub?.reviewedAt || null
+        };
+      }));
+
+      const criteriaStatus = phase.criteria.map(crit => {
+        let isMet = false;
+        let details = '';
+        switch (crit.type) {
+          case 'REQUIREMENT_APPROVED':
+            isMet = userContext.submissions.some(sub => sub.requirementId === crit.targetRef);
+            details = `Requirement ID: ${crit.targetRef}`;
+            break;
+          case 'MILESTONE_COMPLETED':
+            isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null);
+            details = `Milestone: ${crit.targetRef}`;
+            break;
+          case 'MEETING_COMPLETED':
+            isMet = userContext.meetings.some(m => m.meetingType === crit.targetRef);
+            details = `Meeting: ${crit.targetRef}`;
+            break;
+          case 'JOURNAL_MIN_COUNT':
+            isMet = journalCount >= (crit.minCount || 0);
+            details = `Journals: ${journalCount} / ${crit.minCount}`;
+            break;
+        }
+
+        return {
+          id: crit.id,
+          type: crit.type,
+          targetRef: crit.targetRef,
+          minCount: crit.minCount,
+          isMet,
+          details
+        };
+      });
+
+      const completedReqs = requirementsStatus.filter(r => r.status === 'APPROVED').length;
+      const totalReqs = requirementsStatus.length;
+      const completedCrits = criteriaStatus.filter(c => c.isMet).length;
+      const totalCrits = criteriaStatus.length;
+
+      return {
+        id: phase.id,
+        name: phase.name,
+        description: phase.description,
+        order: phase.order,
+        requirements: requirementsStatus,
+        criteria: criteriaStatus,
+        completedReqs,
+        totalReqs,
+        isCurrent: (employee.onboardingRecord?.phaseId || phases[0]?.id) === phase.id
+      };
+    }));
+
+    res.json({
+      employee: {
+        id: employee.id,
+        fullName: employee.fullName,
+        email: employee.email,
+        employeeId: employee.employeeId,
+        division: employee.division,
+        currentPhase: employee.onboardingRecord?.phase?.name || 'PREPARATION'
+      },
+      checklist: formattedPhases
+    });
+  } catch (error) {
+    console.error('getChecklist error:', error);
+    res.status(500).json({ error: 'Failed to fetch checklist details' });
+  }
+}
+
+export async function generateRequirementUploadUrl(req, res) {
+  try {
+    const { id } = req.params;
+    const userId = req.user.userId;
+    const { fileName } = req.body;
+
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Supabase storage is not configured.' });
+    }
+
+    if (!fileName) {
+      return res.status(400).json({ error: 'fileName is required' });
+    }
+
+    const filePath = `requirements/${userId}/${id}/${Date.now()}_${fileName}`;
+
+    const { data, error } = await supabaseAdmin
+      .storage
+      .from('onboarding')
+      .createSignedUploadUrl(filePath);
+
+    if (error) {
+      throw error;
+    }
+
+    res.json({ uploadUrl: data.signedUrl, path: filePath });
+  } catch (error) {
+    console.error('generateRequirementUploadUrl error:', error);
+    res.status(500).json({ error: 'Failed to generate upload URL' });
+  }
+}
+
+export async function submitRequirement(req, res) {
+  try {
+    const { id } = req.params;
+    const userId = req.user.userId;
+    const { filePath } = req.body;
+
+    if (!filePath) {
+      return res.status(400).json({ error: 'filePath is required' });
+    }
+
+    const submission = await prisma.requirementSubmission.upsert({
+      where: { requirementId_userId: { requirementId: id, userId } },
+      update: {
+        status: 'PENDING',
+        filePath,
+        feedback: null,
+        submittedAt: new Date()
+      },
+      create: {
+        requirementId: id,
+        userId,
+        status: 'PENDING',
+        filePath,
+        submittedAt: new Date()
+      }
+    });
+
+    // Proactively call phase advancement
+    await checkAndAdvancePhase(userId);
+
+    res.json({ submission });
+  } catch (error) {
+    console.error('submitRequirement error:', error);
+    res.status(500).json({ error: 'Failed to submit requirement' });
+  }
+}
+
+export async function submitJournal(req, res) {
+  try {
+    const userId = req.user.userId;
+    const { content, phaseId } = req.body;
+
+    if (!content) {
+      return res.status(400).json({ error: 'content is required' });
+    }
+
+    let resolvedPhaseId = phaseId;
+    if (!resolvedPhaseId) {
+      const record = await prisma.onboardingRecord.findUnique({ where: { userId } });
+      if (!record || !record.phaseId) {
+        return res.status(400).json({ error: 'Employee is not placed in any phase currently.' });
+      }
+      resolvedPhaseId = record.phaseId;
+    }
+
+    const journal = await prisma.journalEntry.create({
+      data: {
+        userId,
+        content,
+        phaseId: resolvedPhaseId
+      }
+    });
+
+    // Check phase advancement
+    await checkAndAdvancePhase(userId);
+
+    res.status(201).json({ journal });
+  } catch (error) {
+    console.error('submitJournal error:', error);
+    res.status(500).json({ error: 'Failed to submit journal entry' });
+  }
+}
+
+export async function getJournals(req, res) {
+  try {
+    const userId = req.user.userId;
+    const journals = await prisma.journalEntry.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        phase: { select: { name: true } }
+      }
+    });
+    res.json({ journals });
+  } catch (error) {
+    console.error('getJournals error:', error);
+    res.status(500).json({ error: 'Failed to fetch journals' });
+  }
+}
+
+export async function getQuiz(req, res) {
+  try {
+    const { id } = req.params;
+    let quiz = await prisma.quiz.findUnique({
+      where: { id }
+    });
+
+    if (!quiz) {
+      // Mock/Default quiz for safety if database hasn't been seeded with this specific ID
+      quiz = {
+        id,
+        title: "DTI Region XI General Orientation Quiz",
+        questions: [
+          {
+            question: "What is DTI Region XI's primary focus?",
+            options: [
+              "Promoting trade, industry, and investment in Davao Region",
+              "Agricultural exports regulation",
+              "Public works development",
+              "Tourism marketing only"
+            ],
+            answerIndex: 0
+          },
+          {
+            question: "Which office is responsible for processing business name registration certificates?",
+            options: [
+              "DTI Consumer Protection Division",
+              "Securities and Exchange Commission (SEC)",
+              "DTI Provincial Offices / Negosyo Centers",
+              "Bureau of Internal Revenue"
+            ],
+            answerIndex: 2
+          },
+          {
+            question: "What does the 'Kapatid Mentor ME' program aim to accomplish?",
+            options: [
+              "Assist micro and small enterprises scale up through coaching",
+              "Provide agricultural subsidies",
+              "Issue business loans directly",
+              "Provide student grants"
+            ],
+            answerIndex: 0
+          }
+        ]
+      };
+    }
+
+    res.json({ quiz });
+  } catch (error) {
+    console.error('getQuiz error:', error);
+    res.status(500).json({ error: 'Failed to fetch quiz details' });
+  }
+}
+
+export async function submitQuiz(req, res) {
+  try {
+    const { id } = req.params;
+    const userId = req.user.userId;
+    const { score, passed } = req.body;
+
+    if (score === undefined || passed === undefined) {
+      return res.status(400).json({ error: 'score and passed fields are required' });
+    }
+
+    // Upsert or create submission
+    const submission = await prisma.quizSubmission.create({
+      data: {
+        quizId: id,
+        userId,
+        score,
+        passed
+      }
+    });
+
+    // Check phase advancement
+    await checkAndAdvancePhase(userId);
+
+    res.status(201).json({ submission });
+  } catch (error) {
+    console.error('submitQuiz error:', error);
+    res.status(500).json({ error: 'Failed to submit quiz score' });
+  }
+}
+
+export async function requestTraining(req, res) {
+  try {
+    const userId = req.user.userId;
+    const { title } = req.body;
+
+    if (!title) {
+      return res.status(400).json({ error: 'Training title is required' });
+    }
+
+    const training = await prisma.trainingRecord.create({
+      data: {
+        userId,
+        title,
+        status: "REQUESTED"
+      }
+    });
+
+    res.status(201).json({ training });
+  } catch (error) {
+    console.error('requestTraining error:', error);
+    res.status(500).json({ error: 'Failed to request training' });
+  }
+}
+
+export async function getTrainings(req, res) {
+  try {
+    const userId = req.user.userId;
+    const trainings = await prisma.trainingRecord.findMany({
+      where: { userId },
+      orderBy: { requestedAt: 'desc' }
+    });
+    res.json({ trainings });
+  } catch (error) {
+    console.error('getTrainings error:', error);
+    res.status(500).json({ error: 'Failed to fetch requested trainings' });
+  }
+}
+
+export async function getMeetings(req, res) {
+  try {
+    const userId = req.user.userId;
+    const meetings = await prisma.meeting.findMany({
+      where: { employeeId: userId },
+      orderBy: { scheduledAt: 'desc' },
+      include: {
+        organizer: { select: { fullName: true, email: true } }
+      }
+    });
+    res.json({ meetings });
+  } catch (error) {
+    console.error('getMeetings error:', error);
+    res.status(500).json({ error: 'Failed to fetch scheduled meetings' });
+  }
+}
+
+export async function getPeerPartner(req, res) {
+  try {
+    const userId = req.user.userId;
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        peerPartner: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            division: true
+          }
+        }
+      }
+    });
+    res.json({ peerPartner: user?.peerPartner || null });
+  } catch (error) {
+    console.error('getPeerPartner error:', error);
+    res.status(500).json({ error: 'Failed to fetch peer partner details' });
+  }
+}
+
+export async function qaReset(req, res) {
+  try {
+    const userId = req.user.userId;
+    
+    // Clear all onboarding related data
+    await prisma.$transaction([
+      prisma.requirementSubmission.deleteMany({ where: { userId } }),
+      prisma.meeting.deleteMany({ where: { employeeId: userId } }),
+      prisma.journalEntry.deleteMany({ where: { userId } }),
+      prisma.quizSubmission.deleteMany({ where: { userId } }),
+      prisma.trainingRecord.deleteMany({ where: { userId } }),
+      prisma.milestone.deleteMany({ where: { userId } })
+    ]);
+
+    const firstPhase = await prisma.phase.findFirst({
+      where: { isArchived: false },
+      orderBy: { order: 'asc' }
+    });
+
+    if (firstPhase) {
+      await prisma.onboardingRecord.upsert({
+        where: { userId },
+        update: { phaseId: firstPhase.id, completedAt: null },
+        create: { userId, phaseId: firstPhase.id, startDate: new Date() }
+      });
+    }
+
+    res.json({ success: true, message: 'Onboarding progress successfully reset' });
+  } catch (error) {
+    console.error('qaReset error:', error);
+    res.status(500).json({ error: 'Failed to reset progress' });
+  }
+}
+
+export async function qaCompletePhase(req, res) {
+  try {
+    const userId = req.user.userId;
+    const { phaseName } = req.body;
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId }
+    });
+
+    // Fallback supervisor to admin if none assigned
+    let supervisorId = user.supervisorId;
+    if (!supervisorId) {
+      const admin = await prisma.user.findFirst({ where: { role: 'ADMIN' } });
+      supervisorId = admin?.id || userId;
+    }
+
+    if (phaseName === 'PREPARATION') {
+      await prisma.requirementSubmission.upsert({
+        where: { requirementId_userId: { requirementId: 'PRE_EMPLOYMENT_DOCS', userId } },
+        update: { status: 'APPROVED', reviewedAt: new Date() },
+        create: { requirementId: 'PRE_EMPLOYMENT_DOCS', userId, status: 'APPROVED', submittedAt: new Date(), reviewedAt: new Date() }
+      });
+    } else if (phaseName === 'INTRODUCTION') {
+      await prisma.meeting.create({
+        data: {
+          employeeId: userId,
+          organizerId: supervisorId,
+          meetingType: 'ORIENTATION',
+          scheduledAt: new Date(),
+          completedAt: new Date()
+        }
+      });
+    } else if (phaseName === 'FIRST_MONTH') {
+      await prisma.meeting.create({
+        data: {
+          employeeId: userId,
+          organizerId: supervisorId,
+          meetingType: 'TARGET_SETTING',
+          scheduledAt: new Date(),
+          completedAt: new Date()
+        }
+      });
+    } else if (phaseName === 'DISCOVERY') {
+      await prisma.meeting.create({
+        data: {
+          employeeId: userId,
+          organizerId: supervisorId,
+          meetingType: 'COACHING_3MO',
+          scheduledAt: new Date(),
+          completedAt: new Date()
+        }
+      });
+      await prisma.meeting.create({
+        data: {
+          employeeId: userId,
+          organizerId: supervisorId,
+          meetingType: 'COACHING_6MO',
+          scheduledAt: new Date(),
+          completedAt: new Date()
+        }
+      });
+      
+      const phase = await prisma.phase.findFirst({ where: { name: 'DISCOVERY' } });
+      await prisma.journalEntry.create({
+        data: {
+          userId,
+          content: 'QA Automated reflective log entry.',
+          phaseId: phase?.id || ''
+        }
+      });
+    } else if (phaseName === 'ENGAGEMENT') {
+      await prisma.meeting.create({
+        data: {
+          employeeId: userId,
+          organizerId: supervisorId,
+          meetingType: 'COACHING_1YR',
+          scheduledAt: new Date(),
+          completedAt: new Date()
+        }
+      });
+    }
+
+    // Trigger phase advancement evaluation
+    await checkAndAdvancePhase(userId);
+
+    res.json({ success: true, message: `Successfully completed criteria for phase: ${phaseName}` });
+  } catch (error) {
+    console.error('qaCompletePhase error:', error);
+    res.status(500).json({ error: 'Failed to complete phase criteria' });
   }
 }

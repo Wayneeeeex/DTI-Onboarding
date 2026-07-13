@@ -21,7 +21,7 @@ services:
       - .env
     environment:
       - REDIS_URL=redis://redis:6379 # Connect to the redis container, not localhost
-    command: sh -c "npm install && npm run dev:server"
+    command: sh -c "npm install && npx prisma generate && npm run dev:server"
     restart: unless-stopped
     depends_on:
       - redis

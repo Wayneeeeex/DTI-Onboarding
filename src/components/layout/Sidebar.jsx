@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
-import { LayoutDashboard, LayoutGrid, Calendar, User, Settings, Anchor, LogOut, Send, Loader2 } from "lucide-react";
+import { Anchor, LogOut, Send, Loader2 } from "lucide-react";
 import { C, brand } from "../../lib/theme";
+import { navItemsForRole } from "../../lib/navConfig";
 import { api } from "../../lib/api";
 import logo from "../../assets/logo.png";
 
@@ -11,27 +12,8 @@ export default function Sidebar({
   user
 }) {
   const hasProgress = typeof user.progressPercent === "number";
-  const navItems = [{
-    id: "dashboard",
-    icon: LayoutDashboard,
-    label: "Dashboard"
-  }, {
-    id: "modules",
-    icon: LayoutGrid,
-    label: "Modules"
-  }, {
-    id:"calendar",
-    icon: Calendar,
-    label:"Calendar"
-  }, {
-    id: "profile",
-    icon: User,
-    label: "My Profile"
-  }, {
-    id: "settings",
-    icon: Settings,
-    label: "Settings"
-  }];
+  const navItems = navItemsForRole(user.role);
+  
   return <aside style={{
     width: 264,
     minWidth: 264,
@@ -194,7 +176,7 @@ export default function Sidebar({
             <span style={{
             fontSize: 28,
             fontWeight: 800,
-            color: C.canvas,
+            color: brand.white,
             letterSpacing: "-0.04em",
             lineHeight: 1
           }}>

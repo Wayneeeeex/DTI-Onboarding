@@ -1,15 +1,29 @@
 import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
 import "dotenv/config";
 
-const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
-const prisma = globalThis.prisma || new PrismaClient({
+let prisma;
+
+try {
+  const { PrismaPg } = await import("@prisma/adapter-pg");
+  const pg = await import("pg");
+  const pool = new pg.default.Pool({ connectionString: process.env.DATABASE_URL });
+  const adapter = new PrismaPg(pool);
+  prisma = globalThis.prisma || new PrismaClient({ 
     adapter,
     log:
         process.env.NODE_ENV === "development"
             ? ["query", "error", "warn"]
             : ["error"]
-});
+  });
+} catch (err) {
+  console.warn("⚠️ @prisma/adapter-pg is missing or connection failed, falling back to direct Prisma client");
+  prisma = globalThis.prisma || new PrismaClient({
+    log:
+        process.env.NODE_ENV === "development"
+            ? ["query", "error", "warn"]
+            : ["error"]
+  });
+}
 
 const connectDB = async () => {
     try {

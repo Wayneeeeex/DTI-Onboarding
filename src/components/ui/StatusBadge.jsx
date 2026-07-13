@@ -21,7 +21,7 @@ const statusConfig = {
   "action-required": {
     label: "Action Required",
     color: C.red,
-    bg: "#fdf0f2",
+    bg: C.redTint,
     Icon: ({
       size = 11
     }) => <AlertCircle size={size} />
