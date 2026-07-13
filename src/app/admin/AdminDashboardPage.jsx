@@ -1,12 +1,48 @@
-import { UserPlus, ClipboardList, ArrowRight } from "lucide-react";
+import { useState, useEffect } from "react";
+import { UserPlus, ClipboardList, ArrowRight, Users, LayoutGrid, AlertTriangle } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
+import { api, ApiError } from "../../lib/api";
 
 // Admin dashboard landing page.
-// Metrics strip is intentionally omitted for now — GET /api/admin/dashboard/metrics
-// is still a 501 stub on the backend (see adminController.js). Once that endpoint
-// returns real data, add a stat strip here following the same pattern used in
-// the employee DashboardPage.jsx (loading / error / real value, never hardcoded).
-export default function AdminDashboardPage({ user, onNavigate }) {
+// Backend contract:
+//   Ready to hit: GET /api/admin/dashboard/metrics
+//   -> { metrics: { totalEmployees, totalSupervisors, totalModules, avgCompletion, overdueTrainings } }
+// NOTE: avgCompletion is currently a temporary proxy based on
+// OnboardingRecord.completedAt, NOT real Phase/PhaseCriterion progress.
+// Once phase/criterion-based completion calculation is built, this value
+// will become accurate automatically — no frontend change needed.
+export default function AdminDashboardPage({ user, token, onNavigate }) {
+  const [metrics, setMetrics] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadMetrics() {
+      setLoading(true);
+      setError(null);
+      try {
+        const { metrics: fetched } = await api.admin.getMetrics(token);
+        if (!cancelled) setMetrics(fetched || null);
+      } catch (err) {
+        console.warn("[admin] metrics endpoint failed:", err);
+        if (!cancelled) setError(err instanceof ApiError ? err.message : "Dashboard metrics aren't available right now.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadMetrics();
+    return () => { cancelled = true; };
+  }, [token]);
+
+  const statCards = [
+    { label: "Total Employees", value: metrics?.totalEmployees, color: C.signal },
+    { label: "Total Supervisors", value: metrics?.totalSupervisors, color: C.teal },
+    { label: "Onboarding Modules", value: metrics?.totalModules, color: C.midnight },
+    { label: "Avg. Completion", value: metrics?.avgCompletion != null ? `${metrics.avgCompletion}%` : null, color: C.signal, note: "temporary estimate" },
+    { label: "Pending Trainings", value: metrics?.pendingTrainings, color: C.red }
+  ];
+
   const actionCards = [
     {
       id: "users",
@@ -37,14 +73,30 @@ export default function AdminDashboardPage({ user, onNavigate }) {
       </p>
     </div>
 
-    {/* placeholder banner instead of fake metrics */}
-    <div style={{
-      background: C.ice, border: `1px solid ${C.seaFog}`, borderRadius: 16,
-      padding: "14px 18px", fontSize: 12, color: C.slate, marginBottom: 28
+    {error && <div style={{
+      display: "flex", alignItems: "center", gap: 8,
+      background: C.redTint, border: "1px solid rgba(212,24,61,0.22)", borderRadius: 16,
+      padding: "12px 18px", fontSize: 12, color: C.red, marginBottom: 20
     }}>
-      Dashboard metrics aren't available from the backend yet — this section will populate automatically once <code>GET /api/admin/dashboard/metrics</code> is implemented.
+      <AlertTriangle size={14} />
+      {error}
+    </div>}
+
+    {/* metrics strip */}
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 14, marginBottom: 28 }}>
+      {statCards.map(s => <div key={s.label} style={{
+        background: C.canvas, borderRadius: 18, padding: "16px 18px",
+        boxShadow: shadow.card, border: `1px solid ${C.seaFog}`
+      }}>
+        <div style={{ fontSize: 26, fontWeight: 800, color: loading ? C.slate : s.color, letterSpacing: "-0.03em", lineHeight: 1, marginBottom: 4 }}>
+          {loading ? "—" : (s.value ?? "—")}
+        </div>
+        <div style={{ fontSize: 11, fontWeight: 700, color: C.midnight }}>{s.label}</div>
+        {s.note && !loading && metrics && <div style={{ fontSize: 9, color: C.slate, marginTop: 2, fontStyle: "italic" }}>{s.note}</div>}
+      </div>)}
     </div>
 
+    {/* action cards */}
     <h2 style={{ fontSize: 17, fontWeight: 700, color: C.midnight, margin: "0 0 16px", letterSpacing: "-0.02em" }}>
       Admin Tools
     </h2>

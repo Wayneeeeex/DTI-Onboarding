@@ -89,7 +89,7 @@ export default function DashboardView({
 
   if (isAdmin) {
     content = {
-      dashboard: <AdminDashboardPage user={user} onNavigate={setActivePage} />,
+      dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
       users: <UsersPage token={token} />,
       phases: <PhasesPage token={token} />,
       profile: <ProfilePage user={user} />,
