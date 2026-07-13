@@ -337,15 +337,7 @@ export async function getEmployeeChecklist(req, res) {
       const requirementsStatus = await Promise.all(phase.requirements.map(async req => {
         const sub = submissions.find(s => s.requirementId === req.id);
         
-        let signedUrl = null;
-        if (sub?.filePath && supabaseAdmin) {
-          try {
-            const { data } = await supabaseAdmin.storage.from('onboarding').createSignedUrl(sub.filePath, 3600);
-            signedUrl = data?.signedUrl || null;
-          } catch (err) {
-            console.warn("Failed to generate signed url for path:", sub.filePath, err);
-          }
-        }
+        // signedUrl generation moved to on-demand endpoint (/api/files/signed-url)
 
         return {
           id: req.id,
@@ -354,7 +346,6 @@ export async function getEmployeeChecklist(req, res) {
           status: sub ? sub.status : 'NOT_STARTED',
           feedback: sub?.feedback || null,
           filePath: sub?.filePath || null,
-          signedUrl,
           submittedAt: sub?.submittedAt || null,
           reviewedAt: sub?.reviewedAt || null
         };

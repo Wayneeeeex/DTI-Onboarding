@@ -12,5 +12,4 @@ router.get('/supervisees/:id/checklist', supervisorController.getSuperviseeCheck
 router.get('/meetings', supervisorController.getMeetings);
 router.post('/meetings', supervisorController.scheduleMeeting);
 router.patch('/meetings/:id/complete', supervisorController.completeMeeting);
-
 export default router;
