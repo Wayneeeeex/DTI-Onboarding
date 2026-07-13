@@ -33,12 +33,24 @@ export default function ChatWidget({
     try {
       // Ready to hit: POST /api/assistant/chat — backend can later stream
       // tokens from an LLM provider over this same route.
-      const {
-        reply
-      } = await api.assistant.sendMessage(token, msg, nextHistory);
+      const response = await fetch("http://localhost:8000/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          question: msg,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to contact AI server.");
+      }
+
+      const data = await response.json();
       setChatMessages(prev => [...prev, {
         from: "bot",
-        text: reply
+        text: data.answer
       }]);
     } catch (err) {
       console.warn("[assistant] chat endpoint unavailable:", err);

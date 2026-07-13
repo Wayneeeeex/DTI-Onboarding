@@ -10,10 +10,12 @@ import DashboardPage from "./DashboardPage";
 import ModulesPage from "./ModulesPage";
 import ProfilePage from "./ProfilePage";
 import SettingsPage from "./SettingsPage";
+import SuperviseeProgressPage from "./SuperviseeProgressPage";
 
 const pageNames = {
   dashboard: "Onboarding Dashboard",
   modules: "Onboarding Modules",
+  superviseeProgress: "Supervisee Progress",
   calendar: "Calendar",
   profile: "My Profile",
   settings: "Account Settings"
@@ -31,6 +33,17 @@ export default function DashboardView({
   const [modules, setModules] = useState([]);
   const [loadingModules, setLoadingModules] = useState(true);
   const [modulesError, setModulesError] = useState(null);
+  const canViewSuperviseeProgress =
+    ["ADMIN", "SUPERVISOR"].includes(user?.role);
+  useEffect(() => {
+    if (
+      activePage === "superviseeProgress" &&
+      !canViewSuperviseeProgress
+    ) {
+      setActivePage("dashboard");
+    }
+  }, [activePage, canViewSuperviseeProgress]);
+
 
   const DUMMY_MODULES = [
     {
@@ -105,6 +118,18 @@ export default function DashboardView({
   const content = {
     dashboard: <DashboardPage user={user} modules={modules} loadingModules={loadingModules} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
     modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} />,
+    superviseeProgress: canViewSuperviseeProgress ? (
+
+      <SuperviseeProgressPage
+
+        user={user}
+
+        token={token}
+
+      />
+
+    ) : null,
+
     calendar: <CalendarPage modules={modules} />,
     profile: <ProfilePage user={user} />,
     settings: <SettingsPage token={token} />
