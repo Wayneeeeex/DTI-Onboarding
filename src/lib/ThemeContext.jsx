@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
 const ThemeContext = createContext(null);
+const toggleTheme = () => setIsDark(v => !v);
 
 export function ThemeProvider({ children }) {
   const [isDark, setIsDark] = useState(() => {
@@ -14,7 +15,6 @@ export function ThemeProvider({ children }) {
     localStorage.setItem("dti_theme", isDark ? "dark" : "light");
   }, [isDark]);
 
-  const toggleTheme = () => setIsDark(v => !v);
 
   return (
     <ThemeContext.Provider value={{ isDark, toggleTheme }}>
