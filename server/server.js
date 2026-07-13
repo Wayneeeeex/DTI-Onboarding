@@ -6,12 +6,17 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
+import { connectDB, disconnectDB } from './utils/db.js';
+
 
 dotenv.config({ path: `.env.${process.env.NODE_ENV || 'development'}` });
 if (!process.env.DATABASE_URL) {
   dotenv.config({ path: '.env' });
 }
 
+connectDB();
+
+// Import Routes
 import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import moduleRoutes from './routes/moduleRoutes.js';
@@ -44,6 +49,35 @@ app.get('/api/health', (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Dev server running on http://localhost:${PORT}`));
+const server = app.listen(PORT, () => console.log(`Dev server running on http://localhost:${PORT}`));
+
+// Handle promise rejection
+process.on("unhandledRejection", (err) => {
+  console.error("Unhandled Rejection: ", err);
+  server.close(async () => {
+    await disconnectDB();
+    process.exit(1);
+  })
+});
+
+
+// Handle uncaught exception
+process.on("uncaughtException", (err) => {
+  console.error("Uncaught Exception: ", err);
+  server.close(async () => {
+    await disconnectDB();
+    process.exit(1);
+  })
+});
+
+
+// SIGTERM graceful shutdown
+process.on("SIGTERM", async () => {
+  console.log("SIGTERM recieved, shutting down gracefully");
+  server.close(async () => {
+    await disconnectDB();
+    process.exit(0);
+  })
+});
 
 export default app;
