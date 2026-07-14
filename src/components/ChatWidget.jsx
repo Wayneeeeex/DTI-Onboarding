@@ -11,10 +11,17 @@ export default function ChatWidget({
   const [chatInput, setChatInput] = useState("");
   const [chatMessages, setChatMessages] = useState([{
     from: "bot",
-    text: `Hello ${(user.fullName || "there").split(" ")[0]}! I can help you with your onboarding tasks. Ask me anything to get started.`
+    text: `Hello ${(user.fullName || "there").split(" ")[0]}! I am HeRO AI, your onboarding assistant. Ask me anything to get started.`
   }]);
   const [botTyping, setBotTyping] = useState(false);
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    const handleOpen = () => setOpen(true);
+    window.addEventListener("open-hero-ai", handleOpen);
+    return () => window.removeEventListener("open-hero-ai", handleOpen);
+  }, []);
+
   useEffect(() => {
     if (open) messagesEndRef.current?.scrollIntoView({
       behavior: "smooth"
@@ -96,7 +103,7 @@ export default function ChatWidget({
             fontWeight: 700,
             color: C.canvas
           }}>
-                Onboarding Assistant
+                HeRO AI Assistant
               </div>
               <div style={{
             fontSize: 10,
@@ -166,7 +173,7 @@ export default function ChatWidget({
         padding: "10px 12px 12px",
         borderTop: `1px solid ${C.seaFog}`
       }}>
-            <input type="text" placeholder="Ask onboarding assistant..." value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && sendMessage()} disabled={botTyping} style={{
+            <input type="text" placeholder="Ask HeRO AI..." value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && sendMessage()} disabled={botTyping} style={{
           flex: 1,
           padding: "10px 14px",
           borderRadius: 24,

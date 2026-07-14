@@ -16,6 +16,7 @@ import ChecklistPage from "./ChecklistPage";
 import AdminDashboardPage from "../admin/AdminDashboardPage";
 import UsersPage from "../admin/UsersPage";
 import PhasesPage from "../admin/PhasesPage";
+import HomepageConfigPage from "../admin/HomepageConfigPage";
 
 // Supervisor pages
 import SupervisorDashboardPage from "../supervisor/SupervisorDashboardPage";
@@ -39,6 +40,7 @@ const pageNames = {
   // admin
   users: "Users & Assignments",
   phases: "Phases & Criteria",
+  homepageConfig: "Homepage Configuration",
   // supervisor
   supervisees: "Supervisee Progress",
   meetings: "Meetings & Coaching"
@@ -137,6 +139,7 @@ export default function DashboardView({
       dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
       users: <UsersPage token={token} />,
       phases: <PhasesPage token={token} />,
+      homepageConfig: <HomepageConfigPage token={token} onNavigate={setActivePage} />,
       profile: <ProfilePage user={user} />,
       settings: <SettingsPage token={token} />
     };
@@ -153,7 +156,7 @@ export default function DashboardView({
     // is expected to surface as data/flags within these pages, not a
     // separate route, once the backend exposes that field).
     content = {
-      dashboard: <DashboardPage user={user} modules={modules} loadingModules={loadingModules} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
+      dashboard: <DashboardPage user={user} token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
       modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
       calendar: <CalendarPage modules={modules} />,
@@ -166,6 +169,7 @@ export default function DashboardView({
       dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
       users: <UsersPage token={token} />,
       phases: <PhasesPage token={token} />,
+      homepageConfig: <HomepageConfigPage token={token} onNavigate={setActivePage} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
       profile: <ProfilePage user={user} />,
       settings: <SettingsPage token={token} />

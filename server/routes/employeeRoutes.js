@@ -25,5 +25,6 @@ router.post('/trainings', employeeController.requestTraining);
 router.get('/trainings', employeeController.getTrainings);
 router.post('/qa/reset', employeeController.qaReset);
 router.post('/qa/complete-phase', employeeController.qaCompletePhase);
+router.get('/homepage-config', employeeController.getHomepageConfig);
 
 export default router;

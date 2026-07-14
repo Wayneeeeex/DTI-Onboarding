@@ -57,6 +57,13 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
       title: "Phases & Criteria",
       desc: "Build and manage the onboarding phases every employee moves through.",
       accent: C.teal
+    },
+    {
+      id: "homepageConfig",
+      icon: LayoutGrid,
+      title: "Homepage Config",
+      desc: "Configure welcome videos, tour video, DTI history, and HRIS portal links.",
+      accent: C.midnight
     }
   ];
 
@@ -100,7 +107,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
     <h2 style={{ fontSize: 17, fontWeight: 700, color: C.midnight, margin: "0 0 16px", letterSpacing: "-0.02em" }}>
       Admin Tools
     </h2>
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 18 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 18 }}>
       {actionCards.map(({ id, icon: Icon, title, desc, accent }) => (
         <div key={id} onClick={() => onNavigate?.(id)} style={{
           background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,

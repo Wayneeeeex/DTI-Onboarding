@@ -282,6 +282,10 @@ export const api = {
       method: "POST",
       headers: authHeader(token),
       body: JSON.stringify({ phaseName })
+    }),
+    getHomepageConfig: token => request("/me/homepage-config", {
+      method: "GET",
+      headers: authHeader(token)
     })
   },
   files: {

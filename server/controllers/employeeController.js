@@ -582,3 +582,24 @@ export async function qaCompletePhase(req, res) {
     res.status(500).json({ error: 'Failed to complete phase criteria' });
   }
 }
+
+export async function getHomepageConfig(req, res) {
+  try {
+    let config = await prisma.homepageConfig.findFirst();
+    if (!config) {
+      config = await prisma.homepageConfig.create({
+        data: {
+          welcomeVideoUrl: '',
+          tourVideoUrl: '',
+          historyVideoUrl: '',
+          hrisLink: ''
+        }
+      });
+    }
+    res.json({ config });
+  } catch (error) {
+    console.error('employee getHomepageConfig error:', error);
+    res.status(500).json({ error: 'Failed to retrieve homepage config' });
+  }
+}
+
