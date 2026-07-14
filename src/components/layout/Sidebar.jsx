@@ -9,10 +9,13 @@ export default function Sidebar({
   active,
   onNav,
   onLogout,
-  user
+  user,
+  simulatedRole,
+  setSimulatedRole
 }) {
+  const activeRole = (user.role === "DEVELOPER" && simulatedRole && simulatedRole !== "DEVELOPER") ? simulatedRole : user.role;
   const hasProgress = typeof user.progressPercent === "number";
-  const navItems = navItemsForRole(user.role);
+  const navItems = navItemsForRole(activeRole);
 
   return <aside style={{
     width: 264,
@@ -72,6 +75,36 @@ export default function Sidebar({
         </div>
       </div>
     </div>
+
+    {/* Role Switcher for Developer */}
+    {user.role === "DEVELOPER" && (
+      <div style={{
+        padding: "10px 12px 14px",
+        borderBottom: `1px solid ${C.seaFog}`
+      }}>
+        <label style={{ fontSize: 10, fontWeight: 800, color: C.slate, textTransform: "uppercase", display: "block", marginBottom: 6 }}>
+          ⚙️ Simulator Role
+        </label>
+        <select
+          value={simulatedRole}
+          onChange={(e) => {
+            setSimulatedRole(e.target.value);
+            // Reset active page to dashboard to avoid rendering a missing page
+            sessionStorage.setItem("dti_onboarding_active_page", "dashboard");
+            window.location.reload();
+          }}
+          style={{
+            width: "100%", padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.seaFog}`,
+            fontSize: 12, fontWeight: 700, background: C.canvas, color: C.midnight, cursor: "pointer"
+          }}
+        >
+          <option value="DEVELOPER">Developer (All Access)</option>
+          <option value="EMPLOYEE">Simulate: Employee</option>
+          <option value="SUPERVISOR">Simulate: Supervisor</option>
+          <option value="ADMIN">Simulate: Admin</option>
+        </select>
+      </div>
+    )}
 
     {/* nav */}
     <nav style={{
@@ -137,7 +170,7 @@ export default function Sidebar({
     </nav>
 
     {/* progress card */}
-    {user.role?.toUpperCase() === "EMPLOYEE" && (
+    {activeRole?.toUpperCase() === "EMPLOYEE" && (
       <div style={{
         margin: "16px 12px 0"
       }}>

@@ -39,6 +39,8 @@ export function navItemsForRole(role) {
     roleItems = adminItems;
   } else if (role === "SUPERVISOR") {
     roleItems = supervisorItems;
+  } else if (role === "DEVELOPER") {
+    roleItems = [...adminItems, { id: "checklist", icon: ClipboardList, label: "My Checklist" }];
   }
 
   return [

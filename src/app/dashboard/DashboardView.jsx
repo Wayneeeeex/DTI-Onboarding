@@ -54,24 +54,34 @@ export default function DashboardView({
     return sessionStorage.getItem("dti_onboarding_active_page") || "dashboard";
   });
 
+  const [simulatedRole, setSimulatedRole] = useState(() => {
+    return sessionStorage.getItem("dti_onboarding_simulated_role") || "DEVELOPER";
+  });
+
   useEffect(() => {
     sessionStorage.setItem("dti_onboarding_active_page", activePage);
   }, [activePage]);
 
+  useEffect(() => {
+    sessionStorage.setItem("dti_onboarding_simulated_role", simulatedRole);
+  }, [simulatedRole]);
+
   const role = user.role || "EMPLOYEE";
-  const isAdmin = role === "ADMIN";
-  const isSupervisor = role === "SUPERVISOR";
+  const activeRole = (role === "DEVELOPER" && simulatedRole !== "DEVELOPER") ? simulatedRole : role;
+  const isAdmin = activeRole === "ADMIN";
+  const isSupervisor = activeRole === "SUPERVISOR";
+  const isEmployee = activeRole === "EMPLOYEE";
 
   // ── Employee-only shared state ──────────────────────────────────────
   // Modules fetched once here so the employee Dashboard and Modules page
   // never get out of sync or fetch twice. Admin uses its own dedicated
   // data fetched inside each admin page instead.
   const [modules, setModules] = useState([]);
-  const [loadingModules, setLoadingModules] = useState(!isAdmin);
+  const [loadingModules, setLoadingModules] = useState(isEmployee);
   const [modulesError, setModulesError] = useState(null);
 
   useEffect(() => {
-    if (isAdmin) return;
+    if (!isEmployee) return;
     let cancelled = false;
     async function loadModules() {
       setLoadingModules(true);
@@ -91,7 +101,7 @@ export default function DashboardView({
     return () => {
       cancelled = true;
     };
-  }, [token, isAdmin]);
+  }, [token, isEmployee]);
 
   // The bottom sheet — opened from a module card on the employee Dashboard only.
   const [selectedModule, setSelectedModule] = useState(null);
@@ -122,7 +132,7 @@ export default function DashboardView({
       profile: <ProfilePage user={user} />,
       settings: <SettingsPage token={token} />
     };
-  } else {
+  } else if (isEmployee) {
     // EMPLOYEE (includes Peer Partners — same dashboard, elevated status
     // is expected to surface as data/flags within these pages, not a
     // separate route, once the backend exposes that field).
@@ -131,6 +141,16 @@ export default function DashboardView({
       modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
       calendar: <CalendarPage modules={modules} />,
+      profile: <ProfilePage user={user} />,
+      settings: <SettingsPage token={token} />
+    };
+  } else {
+    // Pure DEVELOPER role default layout: shows admin dashboard, user management, phases, and developer's own checklist
+    content = {
+      dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
+      users: <UsersPage token={token} />,
+      phases: <PhasesPage token={token} />,
+      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
       profile: <ProfilePage user={user} />,
       settings: <SettingsPage token={token} />
     };
@@ -146,7 +166,14 @@ export default function DashboardView({
     fontFamily: "Figtree, sans-serif",
     overflow: "hidden"
   }}>
-      <Sidebar active={resolvedPage} onNav={setActivePage} user={user} onLogout={onLogout} />
+      <Sidebar
+        active={resolvedPage}
+        onNav={setActivePage}
+        user={user}
+        onLogout={onLogout}
+        simulatedRole={simulatedRole}
+        setSimulatedRole={setSimulatedRole}
+      />
 
       <div style={{
       flex: 1,
@@ -173,6 +200,6 @@ export default function DashboardView({
       <ChatWidget user={user} token={token} />
 
       {/* Module detail sheet is an employee-only interaction */}
-      {!isAdmin && <ModuleDetailSheet module={selectedModule} onClose={() => setSelectedModule(null)} onViewFullDetails={handleViewFullDetails} />}
+      {isEmployee && <ModuleDetailSheet module={selectedModule} onClose={() => setSelectedModule(null)} onViewFullDetails={handleViewFullDetails} />}
     </div>;
 }
