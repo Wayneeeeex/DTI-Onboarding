@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bell, X, ChevronDown, LogOut, Sun, Moon } from "lucide-react";
+import { Bell, X, ChevronDown, LogOut, Sun, Moon, Menu } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { useTheme } from "../../lib/ThemeContext";
 import { initialsOf } from "../../lib/utils";
@@ -8,7 +8,9 @@ export default function TopNav({
   pageName,
   user,
   notifications = [],
-  onLogout
+  onLogout,
+  onToggleSidebar,
+  isMobile
 }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -20,28 +22,45 @@ export default function TopNav({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: "0 28px",
+    padding: isMobile ? "0 16px" : "0 28px",
     position: "sticky",
     top: 0,
     zIndex: 20,
     fontFamily: "Figtree, sans-serif"
   }}>
-      <div>
-        <div style={{
-        fontSize: 16,
-        fontWeight: 800,
-        color: C.midnight,
-        letterSpacing: "-0.025em",
-        lineHeight: 1.2
-      }}>
-          Department of Trade and Industry Region - XI
-        </div>
-        <div style={{
-        fontSize: 11,
-        color: C.slate,
-        fontWeight: 400
-      }}>
-          {pageName}
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        {isMobile && (
+          <button
+            onClick={onToggleSidebar}
+            style={{
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              display: "flex",
+              color: C.midnight,
+              padding: 0
+            }}
+          >
+            <Menu size={20} />
+          </button>
+        )}
+        <div>
+          <div style={{
+            fontSize: isMobile ? 13 : 16,
+            fontWeight: 800,
+            color: C.midnight,
+            letterSpacing: "-0.025em",
+            lineHeight: 1.2
+          }}>
+            {isMobile ? "DTI Region XI" : "Department of Trade and Industry Region - XI"}
+          </div>
+          <div style={{
+            fontSize: isMobile ? 10 : 11,
+            color: C.slate,
+            fontWeight: 400
+          }}>
+            {pageName}
+          </div>
         </div>
       </div>
 

@@ -58,6 +58,22 @@ export default function DashboardView({
     return sessionStorage.getItem("dti_onboarding_simulated_role") || "DEVELOPER";
   });
 
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const handleResize = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile(mobile);
+      if (!mobile) {
+        setIsSidebarOpen(false);
+      }
+    };
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
   useEffect(() => {
     sessionStorage.setItem("dti_onboarding_active_page", activePage);
   }, [activePage]);
@@ -159,38 +175,77 @@ export default function DashboardView({
   // Guard against landing on a tab that doesn't exist for the current role.
   const resolvedPage = content[activePage] ? activePage : "dashboard";
 
+  const handleNav = (page) => {
+    setActivePage(page);
+    setIsSidebarOpen(false);
+  };
+
+  const sidebarOverlayStyle = isMobile ? {
+    position: "fixed",
+    top: 0,
+    left: isSidebarOpen ? 0 : -264,
+    zIndex: 100,
+    boxShadow: isSidebarOpen ? "4px 0 24px rgba(0,0,0,0.15)" : "none",
+    transition: "left 0.22s ease-out"
+  } : {};
+
   return <div style={{
     display: "flex",
     height: "100vh",
     background: C.bg,
     fontFamily: "Figtree, sans-serif",
-    overflow: "hidden"
+    overflow: "hidden",
+    position: "relative"
   }}>
-      <Sidebar
-        active={resolvedPage}
-        onNav={setActivePage}
-        user={user}
-        onLogout={onLogout}
-        simulatedRole={simulatedRole}
-        setSimulatedRole={setSimulatedRole}
-      />
+      {isMobile && isSidebarOpen && (
+        <div
+          onClick={() => setIsSidebarOpen(false)}
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100vw",
+            height: "100vh",
+            background: "rgba(0,0,0,0.4)",
+            zIndex: 90,
+            backdropFilter: "blur(2px)"
+          }}
+        />
+      )}
+
+      <div style={sidebarOverlayStyle}>
+        <Sidebar
+          active={resolvedPage}
+          onNav={handleNav}
+          user={user}
+          onLogout={onLogout}
+          simulatedRole={simulatedRole}
+          setSimulatedRole={setSimulatedRole}
+        />
+      </div>
 
       <div style={{
-      flex: 1,
-      display: "flex",
-      flexDirection: "column",
-      overflow: "hidden"
-    }}>
-        <TopNav pageName={pageNames[resolvedPage]} user={user} onLogout={onLogout} />
-        <main style={{
         flex: 1,
-        overflowY: "auto",
-        padding: "28px 32px 48px"
+        display: "flex",
+        flexDirection: "column",
+        overflow: "hidden"
       }}>
-          <div style={{
-          maxWidth: 1200,
-          margin: "0 auto"
+        <TopNav
+          pageName={pageNames[resolvedPage]}
+          user={user}
+          onLogout={onLogout}
+          onToggleSidebar={() => setIsSidebarOpen(o => !o)}
+          isMobile={isMobile}
+        />
+        <main style={{
+          flex: 1,
+          overflowY: "auto",
+          padding: isMobile ? "16px 12px 32px" : "28px 32px 48px"
         }}>
+          <div style={{
+            maxWidth: 1200,
+            margin: "0 auto"
+          }}>
             {content[resolvedPage]}
           </div>
         </main>
