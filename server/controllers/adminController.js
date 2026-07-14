@@ -523,5 +523,55 @@ export async function reviewSubmission(req, res) {
 // =============================================================================
 
 export async function setMilestone(req, res) { res.status(501).json({ error: 'Not implemented' }); }
-export async function getHomepageConfig(req, res) { res.status(501).json({ error: 'Not implemented' }); }
-export async function updateHomepageConfig(req, res) { res.status(501).json({ error: 'Not implemented' }); }
+
+export async function getHomepageConfig(req, res) {
+  try {
+    let config = await prisma.homepageConfig.findFirst();
+    if (!config) {
+      config = await prisma.homepageConfig.create({
+        data: {
+          welcomeVideoUrl: '',
+          tourVideoUrl: '',
+          historyVideoUrl: '',
+          hrisLink: ''
+        }
+      });
+    }
+    res.json({ config });
+  } catch (error) {
+    console.error('getHomepageConfig error:', error);
+    res.status(500).json({ error: 'Failed to retrieve homepage config' });
+  }
+}
+
+export async function updateHomepageConfig(req, res) {
+  try {
+    const { welcomeVideoUrl, tourVideoUrl, historyVideoUrl, hrisLink } = req.body;
+    let config = await prisma.homepageConfig.findFirst();
+    if (!config) {
+      config = await prisma.homepageConfig.create({
+        data: {
+          welcomeVideoUrl: welcomeVideoUrl || '',
+          tourVideoUrl: tourVideoUrl || '',
+          historyVideoUrl: historyVideoUrl || '',
+          hrisLink: hrisLink || ''
+        }
+      });
+    } else {
+      config = await prisma.homepageConfig.update({
+        where: { id: config.id },
+        data: {
+          welcomeVideoUrl: welcomeVideoUrl !== undefined ? welcomeVideoUrl : config.welcomeVideoUrl,
+          tourVideoUrl: tourVideoUrl !== undefined ? tourVideoUrl : config.tourVideoUrl,
+          historyVideoUrl: historyVideoUrl !== undefined ? historyVideoUrl : config.historyVideoUrl,
+          hrisLink: hrisLink !== undefined ? hrisLink : config.hrisLink
+        }
+      });
+    }
+    res.json({ config });
+  } catch (error) {
+    console.error('updateHomepageConfig error:', error);
+    res.status(500).json({ error: 'Failed to update homepage config' });
+  }
+}
+

@@ -1,13 +1,41 @@
 import { useState, useEffect } from "react";
-import { Waves, FileText, ChevronRight, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react";
+import {
+  Waves,
+  FileText,
+  ChevronRight,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight,
+  Play,
+  Loader2,
+  Laptop,
+  ExternalLink,
+  Sparkles,
+  MessageSquare,
+  Video
+} from "lucide-react";
 import { C, shadow, brand } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { moduleIconMap, moduleAccent } from "../../lib/utils";
 import StatusBadge from "../../components/ui/StatusBadge";
 import ModuleCard from "../../components/ModuleCard";
 
+function getEmbedUrl(url) {
+  if (!url) return null;
+  const ytMatch = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
+  if (ytMatch && ytMatch[1]) {
+    return `https://www.youtube.com/embed/${ytMatch[1]}`;
+  }
+  const vimeoMatch = url.match(/(?:vimeo\.com\/(?:video\/)?|player\.vimeo\.com\/video\/)(\d+)/i);
+  if (vimeoMatch && vimeoMatch[1]) {
+    return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
+  }
+  return url;
+}
+
 export default function DashboardPage({
   user,
+  token,
   modules,
   loadingModules,
   modulesError,
@@ -19,6 +47,45 @@ export default function DashboardPage({
   const completedCount = modules.filter(m => m.status === "completed").length;
   const firstUrgent = modules.find(m => m.status === "action-required");
   const hasProgress = typeof user.progressPercent === "number";
+
+  const [activeVideoTab, setActiveVideoTab] = useState("welcome");
+  const [isNarrow, setIsNarrow] = useState(window.innerWidth < 992);
+  const [config, setConfig] = useState(null);
+  const [loadingConfig, setLoadingConfig] = useState(true);
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsNarrow(window.innerWidth < 992);
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    async function loadConfig() {
+      try {
+        const { config: fetched } = await api.employee.getHomepageConfig(token);
+        if (!cancelled) setConfig(fetched);
+      } catch (err) {
+        console.warn("Failed to load homepage config on dashboard:", err);
+      } finally {
+        if (!cancelled) setLoadingConfig(false);
+      }
+    }
+    loadConfig();
+    return () => { cancelled = true; };
+  }, [token]);
+
+  const activeVideoUrl = activeVideoTab === "welcome"
+    ? config?.welcomeVideoUrl
+    : activeVideoTab === "tour"
+    ? config?.tourVideoUrl
+    : config?.historyVideoUrl;
+
+  const activeEmbedUrl = getEmbedUrl(activeVideoUrl);
+
   return <div style={{
     fontFamily: "Figtree, sans-serif"
   }}>
@@ -170,6 +237,355 @@ export default function DashboardPage({
             </div>
           </div>)}
       </div>
+
+      {/* ── Welcome Videos & Quick Links Section ── */}
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: isNarrow ? "1fr" : "2.5fr 1.2fr",
+        gap: 20,
+        marginBottom: 28
+      }}>
+        {/* Left Column: Orientation Videos Playlist */}
+        <div style={{
+          background: C.canvas,
+          borderRadius: 20,
+          border: `1px solid ${C.seaFog}`,
+          boxShadow: shadow.card,
+          padding: 24,
+          display: "flex",
+          flexDirection: "column",
+          gap: 16
+        }}>
+          <div>
+            <h2 style={{
+              fontSize: 16,
+              fontWeight: 700,
+              color: C.midnight,
+              margin: 0,
+              letterSpacing: "-0.02em"
+            }}>
+              Orientation & Welcome Videos
+            </h2>
+            <p style={{ fontSize: 12, color: C.slate, margin: "4px 0 0" }}>
+              Watch these videos to get familiar with our team, space, and culture.
+            </p>
+          </div>
+
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: isNarrow ? "1fr" : "1.2fr 2fr",
+            gap: 16,
+            minHeight: 260
+          }}>
+            {/* Playlist Sidebar */}
+            <div style={{
+              display: "flex",
+              flexDirection: isNarrow ? "row" : "column",
+              gap: 8,
+              flexWrap: "wrap",
+              alignContent: "flex-start"
+            }}>
+              {[
+                { id: "welcome", label: "RD Welcome Video", desc: "Regional Director message" },
+                { id: "tour", label: "Tour of DTI 11", desc: "Virtual office walkthrough" },
+                { id: "history", label: "DTI History & Mandate", desc: "Our history and purpose" }
+              ].map(item => {
+                const isActive = activeVideoTab === item.id;
+                const hasUrl = item.id === "welcome" ? config?.welcomeVideoUrl : item.id === "tour" ? config?.tourVideoUrl : config?.historyVideoUrl;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setActiveVideoTab(item.id)}
+                    style={{
+                      flex: isNarrow ? "1 1 120px" : "none",
+                      width: isNarrow ? "auto" : "100%",
+                      textAlign: "left",
+                      padding: "12px 14px",
+                      borderRadius: 12,
+                      border: `1px solid ${isActive ? C.signal : C.seaFog}`,
+                      background: isActive ? C.ice : C.canvas,
+                      cursor: "pointer",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 3,
+                      transition: "all 0.15s",
+                      position: "relative",
+                      boxSizing: "border-box"
+                    }}
+                  >
+                    <span style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: isActive ? C.signal : C.midnight,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6
+                    }}>
+                      <Play size={10} fill={isActive ? C.signal : "none"} />
+                      {item.label}
+                    </span>
+                    <span style={{ fontSize: 10, color: C.slate }}>
+                      {item.desc}
+                    </span>
+                    {!hasUrl && !loadingConfig && (
+                      <span style={{
+                        position: "absolute",
+                        top: 6,
+                        right: 8,
+                        fontSize: 9,
+                        color: C.red,
+                        fontWeight: 600,
+                        background: C.redTint,
+                        padding: "1px 5px",
+                        borderRadius: 4
+                      }}>
+                        Pending
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Video Player Frame */}
+            <div style={{
+              background: C.bg,
+              borderRadius: 14,
+              border: `1px solid ${C.seaFog}`,
+              overflow: "hidden",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              position: "relative",
+              aspectRatio: "16/9"
+            }}>
+              {loadingConfig ? (
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, color: C.slate }}>
+                  <Loader2 size={24} style={{ animation: "spin 1s linear infinite" }} />
+                  <span style={{ fontSize: 11 }}>Loading videos...</span>
+                </div>
+              ) : activeEmbedUrl ? (
+                activeEmbedUrl.includes("://") ? (
+                  <iframe
+                    title={activeVideoTab}
+                    src={activeEmbedUrl}
+                    style={{ border: "none", width: "100%", height: "100%", position: "absolute", top: 0, left: 0 }}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                ) : (
+                  <video
+                    src={activeEmbedUrl}
+                    controls
+                    style={{ width: "100%", height: "100%", objectFit: "contain" }}
+                  />
+                )
+              ) : (
+                <div style={{
+                  padding: 24,
+                  textAlign: "center",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                  height: "100%",
+                  boxSizing: "border-box"
+                }}>
+                  <div style={{
+                    width: 42,
+                    height: 42,
+                    borderRadius: "50%",
+                    background: `${C.slate}15`,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: C.slate
+                  }}>
+                    <Video size={20} />
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight }}>Video not uploaded yet</div>
+                  <div style={{ fontSize: 11, color: C.slate, maxWidth: 220 }}>
+                    Our administrators are preparing this content. Please check back shortly!
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Quick Links & HeRO AI */}
+        <div style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 16
+        }}>
+          {/* HRIS Card */}
+          <div style={{
+            background: C.canvas,
+            borderRadius: 20,
+            border: `1px solid ${C.seaFog}`,
+            boxShadow: shadow.card,
+            padding: 20,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+            flex: 1,
+            position: "relative",
+            overflow: "hidden"
+          }}>
+            {/* Background elements */}
+            <div style={{
+              position: "absolute",
+              right: -10,
+              bottom: -10,
+              width: 90,
+              height: 90,
+              borderRadius: "50%",
+              background: `${C.signal}05`,
+              pointerEvents: "none"
+            }} />
+            
+            <div>
+              <div style={{
+                width: 36,
+                height: 36,
+                borderRadius: 10,
+                background: `${C.signal}18`,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: C.signal,
+                marginBottom: 12
+              }}>
+                <Laptop size={18} />
+              </div>
+              <h3 style={{ fontSize: 14, fontWeight: 700, color: C.midnight, margin: "0 0 4px" }}>
+                HRIS Portal
+              </h3>
+              <p style={{ fontSize: 11, color: C.slate, margin: 0, lineHeight: 1.4 }}>
+                Access your official employee profile, attendance sheets, and benefits portal.
+              </p>
+            </div>
+            
+            <a
+              href={config?.hrisLink || "#"}
+              target={config?.hrisLink ? "_blank" : "_self"}
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                if (!config?.hrisLink) {
+                  e.preventDefault();
+                  alert("HRIS integration link is not configured yet.");
+                }
+              }}
+              style={{
+                marginTop: 14,
+                width: "100%",
+                padding: "10px 0",
+                borderRadius: 10,
+                border: "none",
+                background: config?.hrisLink ? C.signal : C.seaFog,
+                color: config?.hrisLink ? "#fff" : C.slate,
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: config?.hrisLink ? "pointer" : "default",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                textDecoration: "none",
+                textAlign: "center",
+                boxShadow: config?.hrisLink ? "0 4px 12px rgba(78,154,217,0.2)" : "none"
+              }}
+            >
+              Open HRIS Portal <ExternalLink size={12} />
+            </a>
+          </div>
+
+          {/* HeRO AI Card */}
+          <div style={{
+            background: `linear-gradient(135deg, ${C.canvas} 0%, ${C.ice} 100%)`,
+            borderRadius: 20,
+            border: `1px solid ${C.seaFog}`,
+            boxShadow: shadow.card,
+            padding: 20,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+            flex: 1,
+            position: "relative",
+            overflow: "hidden"
+          }}>
+            {/* Sparkles background effect */}
+            <div style={{
+              position: "absolute",
+              right: 12,
+              top: 12,
+              color: `${C.signal}18`,
+              pointerEvents: "none"
+            }}>
+              <Sparkles size={28} />
+            </div>
+
+            <div>
+              <div style={{
+                width: 36,
+                height: 36,
+                borderRadius: 10,
+                background: "rgba(212,24,61,0.1)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: C.red,
+                marginBottom: 12
+              }}>
+                <Sparkles size={18} />
+              </div>
+              <h3 style={{ fontSize: 14, fontWeight: 700, color: C.midnight, margin: "0 0 4px" }}>
+                Ask HeRO AI
+              </h3>
+              <p style={{ fontSize: 11, color: C.slate, margin: 0, lineHeight: 1.4 }}>
+                Get instant answers about requirements, department guides, and onboarding tasks.
+              </p>
+            </div>
+
+            <button
+              onClick={() => window.dispatchEvent(new CustomEvent("open-hero-ai"))}
+              style={{
+                marginTop: 14,
+                width: "100%",
+                padding: "10px 0",
+                borderRadius: 10,
+                border: `1px solid ${C.seaFog}`,
+                background: C.canvas,
+                color: C.midnight,
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 6,
+                transition: "all 0.15s"
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = C.ice;
+                e.currentTarget.style.borderColor = C.signal;
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = C.canvas;
+                e.currentTarget.style.borderColor = C.seaFog;
+              }}
+            >
+              Chat with HeRO AI <MessageSquare size={12} />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <style>{`
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+      `}</style>
 
       {/* module grid heading */}
       <div style={{
