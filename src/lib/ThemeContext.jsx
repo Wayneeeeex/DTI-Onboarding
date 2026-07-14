@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
 const ThemeContext = createContext(null);
-const toggleTheme = () => setIsDark(v => !v);
+
 
 export function ThemeProvider({ children }) {
   const [isDark, setIsDark] = useState(() => {
@@ -9,6 +9,8 @@ export function ThemeProvider({ children }) {
     if (stored) return stored === "dark";
     return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
   });
+
+  const toggleTheme = () => setIsDark(v => !v);
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
