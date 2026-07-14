@@ -14,6 +14,10 @@ export async function login(req, res) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
+    if (user.role === 'DEVELOPER' && process.env.NODE_ENV === 'production') {
+      return res.status(401).json({ error: 'Developer accounts are disabled in production' });
+    }
+
     const isValidPassword = await bcrypt.compare(password, user.passwordHash);
     if (!isValidPassword) {
       return res.status(401).json({ error: 'Invalid credentials' });
@@ -133,6 +137,10 @@ export async function getMe(req, res) {
     });
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (user.role === 'DEVELOPER' && process.env.NODE_ENV === 'production') {
+      return res.status(401).json({ error: 'Developer accounts are disabled in production' });
     }
 
     const userData = { ...user };
