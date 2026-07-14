@@ -177,6 +177,30 @@ export const api = {
       headers: authHeader(token)
     }),
 
+    // Onboarding Modules — Admin CRUD
+    // Ready to hit: POST /api/admin/modules { title, description, type, content, order, openAt } -> { module }
+    createModule: (token, payload) => request("/admin/modules", {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    // Ready to hit: GET /api/admin/modules -> { modules: [{ id, title, description, type, order, openAt, requirements }] }
+    getModules: token => request("/admin/modules", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    // Ready to hit: PATCH /api/admin/modules/:id { ...fields } -> { module }
+    updateModule: (token, moduleId, payload) => request(`/admin/modules/${moduleId}`, {
+      method: "PATCH",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    // Ready to hit: DELETE /api/admin/modules/:id -> { message, module } (soft-delete/archive)
+    archiveModule: (token, moduleId) => request(`/admin/modules/${moduleId}`, {
+      method: "DELETE",
+      headers: authHeader(token)
+    }),
+
     // ── Not yet implemented on backend (all return 501) ──
     // Kept here so the frontend call sites are ready the moment these ship.
     createRequirement: (token, payload) => request("/admin/requirements", {

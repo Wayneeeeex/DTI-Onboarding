@@ -38,6 +38,12 @@ router.post('/phases/:id/criteria', adminController.createPhaseCriterion);
 router.patch('/criteria/:id', adminController.updatePhaseCriterion);
 router.delete('/criteria/:id', adminController.deletePhaseCriterion);
 
+// Onboarding Modules
+router.post('/modules', adminController.createModule);
+router.get('/modules', adminController.getModules);
+router.patch('/modules/:id', adminController.updateModule);
+router.delete('/modules/:id', adminController.archiveModule);
+
 // Dashboard
 router.get('/dashboard/metrics', adminController.getMetrics);
 

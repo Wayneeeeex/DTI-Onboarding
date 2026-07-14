@@ -14,6 +14,7 @@ import ChecklistPage from "./ChecklistPage";
 
 // Admin-only pages
 import AdminDashboardPage from "../admin/AdminDashboardPage";
+import AdminModulesPage from "../admin/AdminModulesPage";
 import UsersPage from "../admin/UsersPage";
 import PhasesPage from "../admin/PhasesPage";
 
@@ -38,6 +39,7 @@ const pageNames = {
   settings: "Account Settings",
   // admin
   users: "Users & Assignments",
+  "admin-modules": "Module Creation",
   phases: "Phases & Criteria",
   // supervisor
   supervisees: "Supervisee Progress",
@@ -136,6 +138,7 @@ export default function DashboardView({
     content = {
       dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
       users: <UsersPage token={token} />,
+      "admin-modules": <AdminModulesPage token={token} />,
       phases: <PhasesPage token={token} />,
       profile: <ProfilePage user={user} />,
       settings: <SettingsPage token={token} />

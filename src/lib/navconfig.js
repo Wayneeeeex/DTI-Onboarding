@@ -25,6 +25,7 @@ const employeeItems = [
 
 const adminItems = [
   { id: "users", icon: UserPlus, label: "Users & Assignments" },
+  { id: "admin-modules", icon: LayoutGrid, label: "Module Creation" },
   { id: "phases", icon: ClipboardList, label: "Phases & Criteria" }
 ];
 

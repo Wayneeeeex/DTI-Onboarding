@@ -137,6 +137,81 @@ export async function assignPeerPartner(req, res) {
 }
 
 // =============================================================================
+// Onboarding Modules (Admin CRUD)
+// =============================================================================
+
+export async function createModule(req, res) {
+  try {
+    const { title, description, type, content, order, openAt } = req.body;
+    const module = await prisma.onboardingModule.create({
+      data: {
+        title,
+        description: description || null,
+        type: type || 'TEXT_CONTENT',
+        content: content || null,
+        order,
+        openAt: openAt ? new Date(openAt) : null
+      }
+    });
+    res.status(201).json({ module });
+  } catch (error) {
+    console.error('createModule error:', error);
+    res.status(500).json({ error: 'Failed to create module' });
+  }
+}
+
+export async function getModules(req, res) {
+  try {
+    const modules = await prisma.onboardingModule.findMany({
+      where: { isArchived: false },
+      orderBy: { order: 'asc' },
+      include: { requirements: { select: { id: true, phaseId: true, phase: { select: { name: true } } } } }
+    });
+    res.json({ modules });
+  } catch (error) {
+    console.error('getModules error:', error);
+    res.status(500).json({ error: 'Failed to fetch modules' });
+  }
+}
+
+export async function updateModule(req, res) {
+  try {
+    const { id } = req.params;
+    const { title, description, type, content, order, openAt } = req.body;
+    const module = await prisma.onboardingModule.update({
+      where: { id },
+      data: {
+        ...(title !== undefined && { title }),
+        ...(description !== undefined && { description }),
+        ...(type !== undefined && { type }),
+        ...(content !== undefined && { content }),
+        ...(order !== undefined && { order }),
+        ...(openAt !== undefined && { openAt: openAt ? new Date(openAt) : null })
+      }
+    });
+    res.json({ module });
+  } catch (error) {
+    console.error('updateModule error:', error);
+    res.status(500).json({ error: 'Failed to update module' });
+  }
+}
+
+export async function archiveModule(req, res) {
+  try {
+    const { id } = req.params;
+    // Soft-delete only — preserves referential integrity for UserModuleProgress history
+    const module = await prisma.onboardingModule.update({
+      where: { id },
+      data: { isArchived: true }
+    });
+    res.json({ message: 'Module archived successfully', module });
+  } catch (error) {
+    console.error('archiveModule error:', error);
+    res.status(500).json({ error: 'Failed to archive module' });
+  }
+}
+
+// =============================================================================
 // Onboarding Kit (Admin → Employee file push)
 // =============================================================================
 
@@ -283,10 +358,6 @@ export async function deletePhaseCriterion(req, res) {
     res.status(500).json({ error: 'Failed to delete criterion' });
   }
 }
-
-// =============================================================================
-// Stubs — Not yet implemented
-// =============================================================================
 
 export async function createRequirement(req, res) { res.status(501).json({ error: 'Not implemented' }); }
 
@@ -446,6 +517,10 @@ export async function reviewSubmission(req, res) {
     res.status(500).json({ error: 'Failed to review requirement submission' });
   }
 }
+
+// =============================================================================
+// Stubs — Not yet implemented
+// =============================================================================
 
 export async function setMilestone(req, res) { res.status(501).json({ error: 'Not implemented' }); }
 export async function getHomepageConfig(req, res) { res.status(501).json({ error: 'Not implemented' }); }
