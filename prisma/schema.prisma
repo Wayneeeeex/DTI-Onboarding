@@ -12,6 +12,7 @@ enum Role {
   EMPLOYEE
   SUPERVISOR
   ADMIN
+  DEVELOPER
 }
 
 enum ModuleStatus {
