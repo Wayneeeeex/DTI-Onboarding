@@ -164,61 +164,6 @@ export default function DashboardPage({
           Start Date: {user.startDate || "—"}
         </div>
       </div>
-
-      {/* meeting notification banner */}
-      {nextMeeting && (
-        <div style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          background: C.ice,
-          borderLeft: `5px solid ${C.signal}`,
-          borderRadius: 12,
-          padding: "16px 20px",
-          marginBottom: 28,
-          boxShadow: shadow.card,
-          gap: 12,
-          flexWrap: "wrap"
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{
-              width: 38,
-              height: 38,
-              borderRadius: "50%",
-              background: "rgba(78,154,217,0.16)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: C.signal
-            }}>
-              <Users size={18} />
-            </div>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight }}>
-                Upcoming Scheduled Onboarding Meeting
-              </div>
-              <div style={{ fontSize: 12, color: C.slate, marginTop: 2 }}>
-                You have an <strong>{nextMeeting.meetingType.replace('_', ' ')}</strong> scheduled with <strong>{nextMeeting.organizer?.fullName || "your Supervisor"}</strong> on <strong>{new Date(nextMeeting.scheduledAt).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong>.
-              </div>
-            </div>
-          </div>
-          <div style={{
-            border: `1px solid ${C.signal}`,
-            color: C.signal,
-            borderRadius: 8,
-            padding: "6px 12px",
-            fontSize: 11,
-            fontWeight: 700,
-            whiteSpace: "nowrap",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 4
-          }}>
-            <MapPin size={12} /> In-Person Meeting
-          </div>
-        </div>
-      )}
-
       {/* stat strip */}
       <div style={{
       display: "grid",

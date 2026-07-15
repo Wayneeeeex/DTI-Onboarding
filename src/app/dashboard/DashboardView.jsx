@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { C } from "../../lib/theme";
 import { api } from "../../lib/api";
 import Sidebar from "../../components/layout/Sidebar";
@@ -211,6 +211,25 @@ export default function DashboardView({
     transition: "left 0.22s ease-out"
   } : {};
 
+  const notifications = useMemo(() => {
+    if (!meetings || meetings.length === 0) return [];
+    return meetings
+      .filter(m => m.completedAt === null)
+      .map(m => {
+        const timeStr = new Date(m.scheduledAt).toLocaleString(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+        return {
+          text: `Upcoming ${m.meetingType.replace('_', ' ')} scheduled with ${m.organizer?.fullName || 'your Supervisor'}`,
+          time: timeStr,
+          urgent: false
+        };
+      });
+  }, [meetings]);
+
   return <div style={{
     display: "flex",
     height: "100vh",
@@ -255,6 +274,7 @@ export default function DashboardView({
         <TopNav
           pageName={pageNames[resolvedPage]}
           user={user}
+          notifications={notifications}
           onLogout={onLogout}
           onToggleSidebar={() => setIsSidebarOpen(o => !o)}
           isMobile={isMobile}
