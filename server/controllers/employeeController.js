@@ -450,6 +450,39 @@ export async function getMeetings(req, res) {
   }
 }
 
+export async function updateMeetingNotes(req, res) {
+  try {
+    const userId = req.user.userId;
+    const { id } = req.params;
+    const { notes } = req.body;
+
+    const meeting = await prisma.meeting.findUnique({
+      where: { id }
+    });
+
+    if (!meeting) {
+      return res.status(404).json({ error: 'Meeting not found' });
+    }
+
+    const isParticipant = meeting.employeeId === userId || meeting.organizerId === userId;
+    const isDeveloper = req.user.role === 'DEVELOPER';
+
+    if (!isParticipant && !isDeveloper) {
+      return res.status(403).json({ error: 'Forbidden: You are not a participant in this meeting' });
+    }
+
+    const updated = await prisma.meeting.update({
+      where: { id },
+      data: { notes }
+    });
+
+    res.json({ meeting: updated });
+  } catch (error) {
+    console.error('updateMeetingNotes error:', error);
+    res.status(500).json({ error: 'Failed to update meeting notes' });
+  }
+}
+
 export async function getPeerPartner(req, res) {
   try {
     const userId = req.user.userId;

@@ -294,6 +294,11 @@ export const api = {
       method: "GET",
       headers: authHeader(token)
     }),
+    updateMeetingNotes: (token, meetingId, notes) => request(`/me/meetings/${meetingId}/notes`, {
+      method: "PATCH",
+      headers: authHeader(token),
+      body: JSON.stringify({ notes })
+    }),
     getPeerPartner: token => request("/me/peer-partner", {
       method: "GET",
       headers: authHeader(token)

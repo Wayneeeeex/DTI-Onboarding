@@ -11,6 +11,7 @@ import ModulesPage from "./ModulesPage";
 import ProfilePage from "./ProfilePage";
 import SettingsPage from "./SettingsPage";
 import ChecklistPage from "./ChecklistPage";
+import EmployeeMeetingsPage from "./EmployeeMeetingsPage";
 
 // Admin-only pages
 import AdminDashboardPage from "../admin/AdminDashboardPage";
@@ -173,6 +174,7 @@ export default function DashboardView({
       dashboard: <DashboardPage user={user} token={token} modules={modules} meetings={meetings} loadingModules={loadingModules || loadingMeetings} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
       modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
+      meetings: <EmployeeMeetingsPage token={token} user={user} />,
       calendar: <CalendarPage modules={modules} meetings={meetings} />,
       profile: <ProfilePage user={user} />,
       settings: <SettingsPage token={token} />
@@ -186,6 +188,7 @@ export default function DashboardView({
       phases: <PhasesPage token={token} />,
       homepageConfig: <HomepageConfigPage token={token} onNavigate={setActivePage} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
+      meetings: <EmployeeMeetingsPage token={token} user={user} />,
       profile: <ProfilePage user={user} />,
       settings: <SettingsPage token={token} />
     };

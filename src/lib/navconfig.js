@@ -14,12 +14,14 @@ import {
   User,
   Settings,
   UserPlus,
-  ClipboardList
+  ClipboardList,
+  Video
 } from "lucide-react";
 
 const employeeItems = [
   { id: "modules", icon: LayoutGrid, label: "Modules" },
   { id: "checklist", icon: ClipboardList, label: "My Checklist" },
+  { id: "meetings", icon: Video, label: "Meetings" },
   { id: "calendar", icon: Calendar, label: "Calendar" }
 ];
 

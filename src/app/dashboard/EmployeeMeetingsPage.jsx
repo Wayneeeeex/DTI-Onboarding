@@ -1,0 +1,262 @@
+import { useState, useEffect } from "react";
+import { Video, Calendar, Clock, Save, User, CheckCircle2, AlertCircle, AlertTriangle } from "lucide-react";
+import { C, shadow, brand } from "../../lib/theme";
+import { api } from "../../lib/api";
+
+export default function EmployeeMeetingsPage({ token, user }) {
+  const [meetings, setMeetings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [notesState, setNotesState] = useState({}); // { [meetingId]: string }
+  const [savingState, setSavingState] = useState({}); // { [meetingId]: boolean }
+  const [saveSuccess, setSaveSuccess] = useState({}); // { [meetingId]: boolean }
+
+  const loadMeetings = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.employee.getMeetings(token);
+      const fetchedMeetings = res.meetings || [];
+      setMeetings(fetchedMeetings);
+
+      // Initialize notes state
+      const initialNotes = {};
+      fetchedMeetings.forEach(m => {
+        initialNotes[m.id] = m.notes || "";
+      });
+      setNotesState(initialNotes);
+    } catch (err) {
+      console.error("Failed to load meetings:", err);
+      setError("Failed to fetch meetings. Please try again later.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (token) {
+      loadMeetings();
+    }
+  }, [token]);
+
+  const handleSaveNotes = async (meetingId) => {
+    const notesText = notesState[meetingId] || "";
+    setSavingState(prev => ({ ...prev, [meetingId]: true }));
+    setSaveSuccess(prev => ({ ...prev, [meetingId]: false }));
+    try {
+      await api.employee.updateMeetingNotes(token, meetingId, notesText);
+      setSaveSuccess(prev => ({ ...prev, [meetingId]: true }));
+      // Hide success message after 3 seconds
+      setTimeout(() => {
+        setSaveSuccess(prev => ({ ...prev, [meetingId]: false }));
+      }, 3000);
+    } catch (err) {
+      alert("Failed to save notes. Please try again.");
+    } finally {
+      setSavingState(prev => ({ ...prev, [meetingId]: false }));
+    }
+  };
+
+  const getMeetingStatus = (m) => {
+    if (m.completedAt) return { key: "completed", label: "Completed", color: C.teal, bg: "#eaf7f6", Icon: CheckCircle2 };
+    const now = new Date();
+    const scheduled = new Date(m.scheduledAt);
+    if (scheduled < now) {
+      return { key: "missed", label: "Missed", color: C.red, bg: "#fdf2f2", Icon: AlertTriangle };
+    }
+    return { key: "scheduled", label: "Upcoming", color: C.signal, bg: C.ice, Icon: Clock };
+  };
+
+  if (loading) {
+    return (
+      <div style={{ padding: 40, textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+        <Clock size={32} className="animate-spin" color={C.signal} style={{ animation: "spin 1.5s linear infinite" }} />
+        <span style={{ fontSize: 14, color: C.slate }}>Loading scheduled meetings...</span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div style={{ padding: 40, textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+        <AlertCircle size={32} color={C.red} />
+        <span style={{ fontSize: 14, color: C.red, fontWeight: 600 }}>{error}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ fontFamily: "Figtree, sans-serif" }}>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ fontSize: 24, fontWeight: 800, color: C.midnight, margin: "0 0 6px", letterSpacing: "-0.03em" }}>
+          Meetings & Onboarding Log
+        </h1>
+        <p style={{ fontSize: 13.5, color: C.slate, margin: 0, fontWeight: 400 }}>
+          Review scheduled orientations, target-settings, and coaching sessions. Add personal reflections or notes to keep track of discussions.
+        </p>
+      </div>
+
+      {meetings.length === 0 ? (
+        <div style={{
+          background: C.canvas,
+          border: `1px dashed ${C.seaFog}`,
+          borderRadius: 18,
+          padding: "48px 24px",
+          textAlign: "center",
+          color: C.slate,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 12
+        }}>
+          <Video size={36} color={C.slate} strokeWidth={1.5} />
+          <div style={{ fontSize: 15, fontWeight: 700, color: C.midnight }}>No meetings scheduled yet</div>
+          <div style={{ fontSize: 12.5 }}>Meetings scheduled by your supervisor or organizer will appear here.</div>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 40 }}>
+          {meetings.map(m => {
+            const status = getMeetingStatus(m);
+            const StatusIcon = status.Icon;
+            const formattedDate = new Date(m.scheduledAt).toLocaleString(undefined, {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+              year: "numeric"
+            });
+            const formattedTime = new Date(m.scheduledAt).toLocaleString(undefined, {
+              hour: "2-digit",
+              minute: "2-digit"
+            });
+
+            return (
+              <div key={m.id} style={{
+                background: C.canvas,
+                border: `1px solid ${C.seaFog}`,
+                borderRadius: 20,
+                boxShadow: shadow.card,
+                padding: 24,
+                display: "flex",
+                flexDirection: "column",
+                gap: 18
+              }}>
+                {/* Header block */}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+                  <div>
+                    <span style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: C.slate,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.06em"
+                    }}>
+                      Onboarding Meeting
+                    </span>
+                    <h2 style={{ fontSize: 17, fontWeight: 800, color: C.midnight, margin: "2px 0 6px" }}>
+                      {m.meetingType.replace('_', ' ')}
+                    </h2>
+                    <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", fontSize: 12.5, color: C.slate }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                        <Calendar size={14} color={C.signal} />
+                        {formattedDate}
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                        <Clock size={14} color={C.signal} />
+                        {formattedTime}
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                        <User size={14} color={C.signal} />
+                        Organizer: {m.organizer?.fullName || "Supervisor"}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Status Badge */}
+                  <span style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                    padding: "6px 12px 6px 10px",
+                    borderRadius: 6,
+                    background: status.bg,
+                    color: status.color,
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    border: `1px solid ${status.color}22`
+                  }}>
+                    <StatusIcon size={12} />
+                    {status.label}
+                  </span>
+                </div>
+
+                {/* Divider */}
+                <div style={{ height: 1, background: C.seaFog }} />
+
+                {/* Notes Editor */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  <label htmlFor={`notes-${m.id}`} style={{ fontSize: 12.5, fontWeight: 700, color: C.midnight }}>
+                    Meeting Reflections & Notes (Post-Meeting Lookback)
+                  </label>
+                  <textarea
+                    id={`notes-${m.id}`}
+                    value={notesState[m.id] || ""}
+                    onChange={(e) => setNotesState(prev => ({ ...prev, [m.id]: e.target.value }))}
+                    placeholder="Write down key takeaways, targets set, questions raised, or feedback received during this meeting..."
+                    style={{
+                      width: "100%",
+                      minHeight: 100,
+                      borderRadius: 12,
+                      border: `1px solid ${C.seaFog}`,
+                      padding: "12px 14px",
+                      fontSize: 13,
+                      fontFamily: "inherit",
+                      background: C.canvas,
+                      color: C.midnight,
+                      resize: "vertical",
+                      outline: "none",
+                      boxSizing: "border-box",
+                      transition: "border-color 0.15s"
+                    }}
+                    onFocus={(e) => e.target.style.borderColor = C.signal}
+                    onBlur={(e) => e.target.style.borderColor = C.seaFog}
+                  />
+
+                  {/* Save action bar */}
+                  <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12 }}>
+                    {saveSuccess[m.id] && (
+                      <span style={{ fontSize: 12, color: C.teal, fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
+                        <CheckCircle2 size={13} /> Notes saved successfully!
+                      </span>
+                    )}
+                    <button
+                      onClick={() => handleSaveNotes(m.id)}
+                      disabled={savingState[m.id]}
+                      style={{
+                        background: C.signal,
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: 8,
+                        padding: "8px 16px",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                        boxShadow: "0 2px 8px rgba(78,154,217,0.18)",
+                        opacity: savingState[m.id] ? 0.7 : 1
+                      }}
+                    >
+                      <Save size={13} />
+                      {savingState[m.id] ? "Saving..." : "Save Notes"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
