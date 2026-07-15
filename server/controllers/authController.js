@@ -23,6 +23,10 @@ export async function login(req, res) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
+    if (user.role === 'DEVELOPER') {
+      await ensureMockEmployeeForDeveloper(user.id);
+    }
+
     const accessToken = generateAccessToken(user, res);
     const tokenId = newTokenId();
     const refreshToken = generateRefreshToken(user.id, tokenId, res);
@@ -156,6 +160,10 @@ export async function getMe(req, res) {
       return res.status(401).json({ error: 'Developer accounts are disabled in production' });
     }
 
+    if (user.role === 'DEVELOPER') {
+      await ensureMockEmployeeForDeveloper(user.id);
+    }
+
     const userData = { ...user };
     if (user.role === 'EMPLOYEE' || user.role === 'DEVELOPER') {
       let record = await prisma.onboardingRecord.findUnique({
@@ -235,6 +243,93 @@ export async function changePassword(req, res) {
   } catch (error) {
     console.error('changePassword error:', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+async function ensureMockEmployeeForDeveloper(developerId) {
+  try {
+    const mockEmail = 'mock.employee@dev.local';
+    let mockEmployee = await prisma.user.findUnique({
+      where: { email: mockEmail }
+    });
+
+    if (!mockEmployee) {
+      const passwordHash = await bcrypt.hash('devpassword123', 10);
+      mockEmployee = await prisma.user.create({
+        data: {
+          fullName: 'Mock Employee (QA)',
+          email: mockEmail,
+          employeeId: 'MOCK-001',
+          passwordHash,
+          role: 'EMPLOYEE',
+          mustChangePassword: false,
+          supervisorId: developerId
+        }
+      });
+    } else {
+      if (mockEmployee.supervisorId !== developerId) {
+        mockEmployee = await prisma.user.update({
+          where: { id: mockEmployee.id },
+          data: { supervisorId: developerId }
+        });
+      }
+    }
+
+    let record = await prisma.onboardingRecord.findUnique({
+      where: { userId: mockEmployee.id }
+    });
+
+    if (!record) {
+      const firstPhase = await prisma.phase.findFirst({
+        where: { isArchived: false },
+        orderBy: { order: 'asc' }
+      });
+      record = await prisma.onboardingRecord.create({
+        data: {
+          userId: mockEmployee.id,
+          phaseId: firstPhase ? firstPhase.id : null,
+          startDate: new Date()
+        }
+      });
+    }
+
+    const firstModule = await prisma.onboardingModule.findFirst({
+      where: { isArchived: false },
+      orderBy: { order: 'asc' }
+    });
+
+    if (firstModule) {
+      await prisma.userModuleProgress.upsert({
+        where: { userId_moduleId: { userId: mockEmployee.id, moduleId: firstModule.id } },
+        update: { status: 'COMPLETED', completedAt: new Date() },
+        create: {
+          userId: mockEmployee.id,
+          moduleId: firstModule.id,
+          status: 'COMPLETED',
+          startedAt: new Date(),
+          completedAt: new Date()
+        }
+      });
+    }
+
+    const existingMeeting = await prisma.meeting.findFirst({
+      where: { employeeId: mockEmployee.id }
+    });
+
+    if (!existingMeeting) {
+      await prisma.meeting.create({
+        data: {
+          employeeId: mockEmployee.id,
+          organizerId: developerId,
+          meetingType: 'ORIENTATION',
+          scheduledAt: new Date(),
+          completedAt: new Date()
+        }
+      });
+    }
+
+  } catch (err) {
+    console.error('Error ensuring mock employee:', err);
   }
 }
 

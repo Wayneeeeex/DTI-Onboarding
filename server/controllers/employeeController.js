@@ -636,10 +636,33 @@ export async function qaCompleteModule(req, res) {
 export async function qaRejectRequirement(req, res) {
   try {
     const userId = req.user.userId;
-    const firstReq = await prisma.requirement.findFirst({
+    let firstReq = await prisma.requirement.findFirst({
       where: { isArchived: false },
       orderBy: { order: 'asc' }
     });
+
+    if (!firstReq) {
+      const firstPhase = await prisma.phase.findFirst({
+        where: { isArchived: false },
+        orderBy: { order: 'asc' }
+      });
+      const firstModule = await prisma.onboardingModule.findFirst({
+        where: { isArchived: false },
+        orderBy: { order: 'asc' }
+      });
+      if (firstPhase) {
+        firstReq = await prisma.requirement.create({
+          data: {
+            id: 'PRE_EMPLOYMENT_DOCS',
+            title: 'Pre-employment Documents',
+            type: 'DOCUMENT_UPLOAD',
+            phaseId: firstPhase.id,
+            moduleId: firstModule ? firstModule.id : null,
+            order: 1
+          }
+        });
+      }
+    }
 
     if (firstReq) {
       await prisma.requirementSubmission.upsert({
