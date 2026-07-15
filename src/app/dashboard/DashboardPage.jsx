@@ -797,5 +797,107 @@ export default function DashboardPage({
           </div>}
         </div>
       </div>
+
+      {/* Developer QA Testing Controls */}
+      {user.role === "DEVELOPER" && (
+        <div style={{
+          marginTop: 28,
+          padding: 24,
+          background: C.canvas,
+          border: `1px dashed ${C.seaFog}`,
+          borderRadius: 18,
+          boxShadow: shadow.card
+        }}>
+          <h4 style={{ fontSize: 14, fontWeight: 800, color: C.midnight, margin: "0 0 4px", display: "flex", alignItems: "center", gap: 6 }}>
+            <AlertCircle size={16} color={C.signal} /> Developer QA Controls (Dashboard Panel)
+          </h4>
+          <p style={{ fontSize: 12, color: C.slate, margin: "0 0 16px" }}>
+            Use these controls to test your progress bars, dashboard metrics, and onboarding flows.
+          </p>
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+            <button
+              onClick={async () => {
+                if (confirm("Reset all onboarding data (submissions, journals, meetings, modules) and start over?")) {
+                  try {
+                    await api.employee.qaReset(token);
+                    alert("Onboarding progress reset successfully!");
+                    window.location.reload();
+                  } catch {
+                    alert("Reset failed.");
+                  }
+                }
+              }}
+              style={{
+                background: C.red, color: "#fff", border: "none", borderRadius: 8,
+                padding: "8px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer",
+                boxShadow: "0 2px 6px rgba(212,24,61,0.2)"
+              }}
+            >
+              Reset All Progress
+            </button>
+
+            <button
+              onClick={async () => {
+                try {
+                  const { checklist: phasesList } = await api.employee.getChecklist(token);
+                  const current = phasesList?.find(p => p.isCurrent);
+                  if (current) {
+                    await api.employee.qaCompletePhase(token, current.name);
+                    alert(`Completed criteria for phase: ${current.name}`);
+                    window.location.reload();
+                  } else {
+                    alert("No active phase found (onboarding may be complete).");
+                  }
+                } catch {
+                  alert("Failed to advance phase.");
+                }
+              }}
+              style={{
+                background: C.canvas, border: `1px solid ${C.seaFog}`, color: C.midnight,
+                borderRadius: 8, padding: "8px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer"
+              }}
+            >
+              Complete Current Phase
+            </button>
+
+            <button
+              onClick={async () => {
+                try {
+                  await api.employee.qaCompleteModule(token);
+                  alert("Completed the next onboarding module!");
+                  window.location.reload();
+                } catch {
+                  alert("Failed to complete module.");
+                }
+              }}
+              style={{
+                background: C.canvas, border: `1px solid ${C.seaFog}`, color: C.midnight,
+                borderRadius: 8, padding: "8px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer"
+              }}
+            >
+              Complete Next Module
+            </button>
+
+            <button
+              onClick={async () => {
+                try {
+                  await api.employee.qaRejectRequirement(token);
+                  alert("Rejected first requirement! The corresponding module will now show 'Action Required' status.");
+                  window.location.reload();
+                } catch {
+                  alert("Failed to reject requirement.");
+                }
+              }}
+              style={{
+                background: C.canvas, border: `1px solid ${C.seaFog}`, color: C.midnight,
+                borderRadius: 8, padding: "8px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer"
+              }}
+            >
+              Reject First Req (Set Urgent)
+            </button>
+          </div>
+        </div>
+      )}
     </div>;
 }

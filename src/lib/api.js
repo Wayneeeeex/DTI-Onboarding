@@ -310,6 +310,14 @@ export const api = {
     getHomepageConfig: token => request("/me/homepage-config", {
       method: "GET",
       headers: authHeader(token)
+    }),
+    qaCompleteModule: token => request("/me/qa/complete-module", {
+      method: "POST",
+      headers: authHeader(token)
+    }),
+    qaRejectRequirement: token => request("/me/qa/reject-requirement", {
+      method: "POST",
+      headers: authHeader(token)
     })
   },
   files: {

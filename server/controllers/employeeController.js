@@ -468,7 +468,8 @@ export async function qaReset(req, res) {
       prisma.journalEntry.deleteMany({ where: { userId } }),
       prisma.quizSubmission.deleteMany({ where: { userId } }),
       prisma.trainingRecord.deleteMany({ where: { userId } }),
-      prisma.milestone.deleteMany({ where: { userId } })
+      prisma.milestone.deleteMany({ where: { userId } }),
+      prisma.userModuleProgress.deleteMany({ where: { userId } })
     ]);
 
     const firstPhase = await prisma.phase.findFirst({
@@ -600,6 +601,59 @@ export async function getHomepageConfig(req, res) {
   } catch (error) {
     console.error('employee getHomepageConfig error:', error);
     res.status(500).json({ error: 'Failed to retrieve homepage config' });
+  }
+}
+
+export async function qaCompleteModule(req, res) {
+  try {
+    const userId = req.user.userId;
+    const allModules = await prisma.onboardingModule.findMany({
+      where: { isArchived: false },
+      orderBy: { order: 'asc' }
+    });
+    const completedProgress = await prisma.userModuleProgress.findMany({
+      where: { userId, status: 'COMPLETED' }
+    });
+    const completedIds = completedProgress.map(p => p.moduleId);
+    const nextModule = allModules.find(m => !completedIds.includes(m.id));
+
+    if (nextModule) {
+      await prisma.userModuleProgress.upsert({
+        where: { userId_moduleId: { userId, moduleId: nextModule.id } },
+        update: { status: 'COMPLETED', completedAt: new Date() },
+        create: { userId, moduleId: nextModule.id, status: 'COMPLETED', startedAt: new Date(), completedAt: new Date() }
+      });
+      res.json({ success: true, message: `Completed module: ${nextModule.title}` });
+    } else {
+      res.json({ success: true, message: 'All modules are already completed!' });
+    }
+  } catch (error) {
+    console.error('qaCompleteModule error:', error);
+    res.status(500).json({ error: 'Failed to complete module' });
+  }
+}
+
+export async function qaRejectRequirement(req, res) {
+  try {
+    const userId = req.user.userId;
+    const firstReq = await prisma.requirement.findFirst({
+      where: { isArchived: false },
+      orderBy: { order: 'asc' }
+    });
+
+    if (firstReq) {
+      await prisma.requirementSubmission.upsert({
+        where: { requirementId_userId: { requirementId: firstReq.id, userId } },
+        update: { status: 'REJECTED_NEEDS_REVISION', feedback: 'QA Testing: Please revise this document.', reviewedAt: new Date() },
+        create: { requirementId: firstReq.id, userId, status: 'REJECTED_NEEDS_REVISION', feedback: 'QA Testing: Please revise this document.', submittedAt: new Date(), reviewedAt: new Date() }
+      });
+      res.json({ success: true, message: `Rejected requirement: ${firstReq.title}` });
+    } else {
+      res.status(400).json({ error: 'No requirement found to reject.' });
+    }
+  } catch (error) {
+    console.error('qaRejectRequirement error:', error);
+    res.status(500).json({ error: 'Failed to reject requirement' });
   }
 }
 

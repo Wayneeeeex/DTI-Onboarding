@@ -45,14 +45,27 @@ export async function login(req, res) {
       mustChangePassword: user.mustChangePassword
     };
 
-    if (user.role === 'EMPLOYEE') {
+    if (user.role === 'EMPLOYEE' || user.role === 'DEVELOPER') {
+      let record = await prisma.onboardingRecord.findUnique({ where: { userId: user.id } });
+      if (!record) {
+        const firstPhase = await prisma.phase.findFirst({
+          where: { isArchived: false },
+          orderBy: { order: 'asc' }
+        });
+        record = await prisma.onboardingRecord.create({
+          data: {
+            userId: user.id,
+            phaseId: firstPhase ? firstPhase.id : null,
+            startDate: new Date()
+          }
+        });
+      }
+
       const progress = await computeEmployeeProgress(user.id);
       userData.stepsComplete = progress.stepsComplete;
       userData.stepsTotal = progress.stepsTotal;
       userData.progressPercent = progress.progressPercent;
-      
-      const record = await prisma.onboardingRecord.findUnique({ where: { userId: user.id } });
-      userData.startDate = record?.startDate ? new Date(record.startDate).toLocaleDateString() : null;
+      userData.startDate = record.startDate ? new Date(record.startDate).toLocaleDateString() : null;
     }
 
     res.json({ accessToken, user: userData });
@@ -144,12 +157,29 @@ export async function getMe(req, res) {
     }
 
     const userData = { ...user };
-    if (user.role === 'EMPLOYEE') {
+    if (user.role === 'EMPLOYEE' || user.role === 'DEVELOPER') {
+      let record = await prisma.onboardingRecord.findUnique({
+        where: { userId: user.id }
+      });
+      if (!record) {
+        const firstPhase = await prisma.phase.findFirst({
+          where: { isArchived: false },
+          orderBy: { order: 'asc' }
+        });
+        record = await prisma.onboardingRecord.create({
+          data: {
+            userId: user.id,
+            phaseId: firstPhase ? firstPhase.id : null,
+            startDate: new Date()
+          }
+        });
+      }
+
       const progress = await computeEmployeeProgress(user.id);
       userData.stepsComplete = progress.stepsComplete;
       userData.stepsTotal = progress.stepsTotal;
       userData.progressPercent = progress.progressPercent;
-      userData.startDate = user.onboardingRecord?.startDate ? new Date(user.onboardingRecord.startDate).toLocaleDateString() : null;
+      userData.startDate = record.startDate ? new Date(record.startDate).toLocaleDateString() : null;
     }
 
     res.json({ user: userData });

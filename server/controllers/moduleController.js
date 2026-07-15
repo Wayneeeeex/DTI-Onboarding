@@ -4,14 +4,21 @@ import { supabaseAdmin } from '../utils/supabaseAdmin.js';export async function 
   try {
     const userId = req.user.userId;
 
-    const allModules = await prisma.onboardingModule.findMany({
-      where: { isArchived: false },
-      orderBy: { order: 'asc' }
-    });
-
-    const userProgress = await prisma.userModuleProgress.findMany({
-      where: { userId }
-    });
+    const [allModules, userProgress, allRequirements, userSubmissions] = await Promise.all([
+      prisma.onboardingModule.findMany({
+        where: { isArchived: false },
+        orderBy: { order: 'asc' }
+      }),
+      prisma.userModuleProgress.findMany({
+        where: { userId }
+      }),
+      prisma.requirement.findMany({
+        where: { isArchived: false }
+      }),
+      prisma.requirementSubmission.findMany({
+        where: { userId }
+      })
+    ]);
 
     const progressMap = {};
     userProgress.forEach(p => {
@@ -25,15 +32,26 @@ import { supabaseAdmin } from '../utils/supabaseAdmin.js';export async function 
       let finalStatus = progressMap[module.id] || 'NOT_STARTED';
       let lockedReason = null;
 
-      // 1. Time-based locking
-      if (module.openAt && now < new Date(module.openAt)) {
-        finalStatus = 'LOCKED';
-        lockedReason = 'SCHEDULED';
-      } 
-      // 2. Sequential locking
-      else if (!previousCompleted) {
-        finalStatus = 'LOCKED';
-        lockedReason = 'PREVIOUS_INCOMPLETE';
+      // Check if any requirement belonging to this module is rejected
+      const moduleReqs = allRequirements.filter(r => r.moduleId === module.id);
+      const hasRejected = moduleReqs.some(r => {
+        const sub = userSubmissions.find(s => s.requirementId === r.id);
+        return sub && sub.status === 'REJECTED_NEEDS_REVISION';
+      });
+
+      if (hasRejected && finalStatus !== 'COMPLETED') {
+        finalStatus = 'action-required';
+      } else {
+        // 1. Time-based locking
+        if (module.openAt && now < new Date(module.openAt)) {
+          finalStatus = 'LOCKED';
+          lockedReason = 'SCHEDULED';
+        } 
+        // 2. Sequential locking
+        else if (!previousCompleted) {
+          finalStatus = 'LOCKED';
+          lockedReason = 'PREVIOUS_INCOMPLETE';
+        }
       }
 
       // Track sequential progress for the next module in the loop
