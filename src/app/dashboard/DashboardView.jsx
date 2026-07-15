@@ -97,27 +97,38 @@ export default function DashboardView({
   // never get out of sync or fetch twice. Admin uses its own dedicated
   // data fetched inside each admin page instead.
   const [modules, setModules] = useState([]);
+  const [meetings, setMeetings] = useState([]);
   const [loadingModules, setLoadingModules] = useState(isEmployee);
+  const [loadingMeetings, setLoadingMeetings] = useState(isEmployee);
   const [modulesError, setModulesError] = useState(null);
 
   useEffect(() => {
     if (!isEmployee) return;
     let cancelled = false;
-    async function loadModules() {
+    async function loadData() {
       setLoadingModules(true);
+      setLoadingMeetings(true);
       setModulesError(null);
       try {
-        // Ready to hit: GET /api/onboarding/modules
-        const { modules: fetched } = await api.onboarding.getModules(token);
-        if (!cancelled) setModules(fetched || []);
+        const [modulesRes, meetingsRes] = await Promise.all([
+          api.onboarding.getModules(token),
+          api.employee.getMeetings(token)
+        ]);
+        if (!cancelled) {
+          setModules(modulesRes.modules || []);
+          setMeetings(meetingsRes.meetings || []);
+        }
       } catch (err) {
-        console.warn("[onboarding] modules endpoint unavailable:", err);
-        if (!cancelled) setModulesError("We couldn't load your onboarding modules. Please try again shortly.");
+        console.warn("[onboarding] data load failed:", err);
+        if (!cancelled) setModulesError("We couldn't load some of your onboarding dashboard details.");
       } finally {
-        if (!cancelled) setLoadingModules(false);
+        if (!cancelled) {
+          setLoadingModules(false);
+          setLoadingMeetings(false);
+        }
       }
     }
-    loadModules();
+    loadData();
     return () => {
       cancelled = true;
     };
@@ -159,7 +170,7 @@ export default function DashboardView({
     // is expected to surface as data/flags within these pages, not a
     // separate route, once the backend exposes that field).
     content = {
-      dashboard: <DashboardPage user={user} token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
+      dashboard: <DashboardPage user={user} token={token} modules={modules} meetings={meetings} loadingModules={loadingModules || loadingMeetings} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
       modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
       calendar: <CalendarPage modules={modules} />,

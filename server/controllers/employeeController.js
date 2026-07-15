@@ -662,6 +662,17 @@ export async function qaRejectRequirement(req, res) {
           }
         });
       }
+    } else if (firstReq && !firstReq.moduleId) {
+      const firstModule = await prisma.onboardingModule.findFirst({
+        where: { isArchived: false },
+        orderBy: { order: 'asc' }
+      });
+      if (firstModule) {
+        firstReq = await prisma.requirement.update({
+          where: { id: firstReq.id },
+          data: { moduleId: firstModule.id }
+        });
+      }
     }
 
     if (firstReq) {

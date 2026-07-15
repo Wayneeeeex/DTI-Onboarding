@@ -37,6 +37,7 @@ export default function DashboardPage({
   user,
   token,
   modules,
+  meetings = [],
   loadingModules,
   modulesError,
   onOpenModule,
@@ -47,6 +48,10 @@ export default function DashboardPage({
   const completedCount = modules.filter(m => m.status === "completed").length;
   const firstUrgent = modules.find(m => m.status === "action-required");
   const hasProgress = typeof user.progressPercent === "number";
+
+  const upcomingMeetings = meetings.filter(m => m.completedAt === null);
+  const sortedUpcoming = [...upcomingMeetings].sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+  const nextMeeting = sortedUpcoming[0];
 
   const [activeVideoTab, setActiveVideoTab] = useState("welcome");
   const [isNarrow, setIsNarrow] = useState(window.innerWidth < 992);
@@ -157,6 +162,69 @@ export default function DashboardPage({
           Start Date: {user.startDate || "—"}
         </div>
       </div>
+
+      {/* meeting notification banner */}
+      {nextMeeting && (
+        <div style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          background: C.ice,
+          borderLeft: `5px solid ${C.signal}`,
+          borderRadius: 12,
+          padding: "16px 20px",
+          marginBottom: 28,
+          boxShadow: shadow.card,
+          gap: 12,
+          flexWrap: "wrap"
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{
+              width: 38,
+              height: 38,
+              borderRadius: "50%",
+              background: "rgba(78,154,217,0.16)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: C.signal
+            }}>
+              <Video size={18} />
+            </div>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight }}>
+                Upcoming Scheduled Onboarding Meeting
+              </div>
+              <div style={{ fontSize: 12, color: C.slate, marginTop: 2 }}>
+                You have an <strong>{nextMeeting.meetingType.replace('_', ' ')}</strong> scheduled with <strong>{nextMeeting.organizer?.fullName || "your Supervisor"}</strong> on <strong>{new Date(nextMeeting.scheduledAt).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</strong>.
+              </div>
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <a 
+              href="https://meet.google.com" 
+              target="_blank" 
+              rel="noreferrer"
+              style={{
+                background: C.signal,
+                color: "#fff",
+                border: "none",
+                borderRadius: 8,
+                padding: "8px 16px",
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: "pointer",
+                textDecoration: "none",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6
+              }}
+            >
+              Join Meeting <ExternalLink size={12} />
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* stat strip */}
       <div style={{
@@ -579,6 +647,82 @@ export default function DashboardPage({
             >
               Chat with HeRO AI <MessageSquare size={12} />
             </button>
+          </div>
+
+          {/* Upcoming Meetings Card */}
+          <div style={{
+            background: C.canvas,
+            borderRadius: 20,
+            border: `1px solid ${C.seaFog}`,
+            boxShadow: shadow.card,
+            padding: 20,
+            display: "flex",
+            flexDirection: "column",
+            gap: 12
+          }}>
+            <h3 style={{
+              fontSize: 14,
+              fontWeight: 800,
+              color: C.midnight,
+              margin: 0,
+              display: "flex",
+              alignItems: "center",
+              gap: 6
+            }}>
+              <Video size={16} color={C.signal} /> Upcoming Meetings
+            </h3>
+
+            {upcomingMeetings.length === 0 ? (
+              <div style={{
+                fontSize: 12,
+                color: C.slate,
+                padding: "8px 0",
+                fontStyle: "italic"
+              }}>
+                No meetings scheduled.
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {sortedUpcoming.slice(0, 3).map(m => (
+                  <div key={m.id} style={{
+                    padding: 12,
+                    borderRadius: 10,
+                    background: C.ice,
+                    border: `1px solid ${C.seaFog}`,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 4
+                  }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: C.midnight }}>
+                        {m.meetingType.replace('_', ' ')}
+                      </span>
+                      <span style={{
+                        fontSize: 10,
+                        background: C.signal,
+                        color: "#fff",
+                        padding: "2px 6px",
+                        borderRadius: 4,
+                        fontWeight: 700
+                      }}>
+                        Scheduled
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11, color: C.slate }}>
+                      Organizer: {m.organizer?.fullName || "Supervisor"}
+                    </div>
+                    <div style={{ fontSize: 11, color: C.midnight, fontWeight: 600 }}>
+                      {new Date(m.scheduledAt).toLocaleString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit"
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
