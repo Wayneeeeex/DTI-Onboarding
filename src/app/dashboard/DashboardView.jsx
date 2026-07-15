@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
-import { C } from "../../lib/theme";
+import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
+import { useTheme } from "../../lib/ThemeContext";
 import Sidebar from "../../components/layout/Sidebar";
 import TopNav from "../../components/layout/TopNav";
 import CalendarPage from "./CalendarPage";
@@ -55,6 +57,7 @@ export default function DashboardView({
   onLogout,
   onUpdateUser
 }) {
+  const { isDark } = useTheme();
   const [activePage, setActivePage] = useState(() => {
     return sessionStorage.getItem("dti_onboarding_active_page") || "dashboard";
   });
@@ -107,6 +110,78 @@ export default function DashboardView({
   
   // Supervisor notification state
   const [supervisorNotifs, setSupervisorNotifs] = useState([]);
+
+  // Unified Quiz answering modal states
+  const [activeQuiz, setActiveQuiz] = useState(null);
+  const [quizQuestions, setQuizQuestions] = useState([]);
+  const [selectedAnswers, setSelectedAnswers] = useState({});
+  const [submittingQuiz, setSubmittingQuiz] = useState(false);
+  const [quizResult, setQuizResult] = useState(null);
+
+  const startQuiz = async (quizId) => {
+    try {
+      const data = await api.employee.getQuiz(token, quizId);
+      setActiveQuiz(data.quiz);
+      setQuizQuestions(data.quiz.questions || []);
+      setSelectedAnswers({});
+      setQuizResult(null);
+    } catch (err) {
+      alert("Failed to fetch quiz details.");
+    }
+  };
+
+  const handleSelectAnswer = (qIndex, oIndex) => {
+    setSelectedAnswers(prev => ({ ...prev, [qIndex]: oIndex }));
+  };
+
+  const submitQuizAnswers = async () => {
+    if (Object.keys(selectedAnswers).length < quizQuestions.length) {
+      alert("Please answer all questions before submitting.");
+      return;
+    }
+
+    setSubmittingQuiz(true);
+    try {
+      const res = await api.employee.submitQuiz(token, activeQuiz.id, { answers: selectedAnswers });
+      const sub = res.submission;
+
+      let correct = 0;
+      quizQuestions.forEach((q, idx) => {
+        const ans = selectedAnswers[idx];
+        if (q.options && q.options.length > 0) {
+          if (Number(ans) === q.answerIndex) correct++;
+        } else {
+          if (ans && q.correctAnswerText && String(ans).trim().toLowerCase() === String(q.correctAnswerText).trim().toLowerCase()) {
+            correct++;
+          }
+        }
+      });
+
+      setQuizResult({
+        score: sub.score,
+        passed: sub.passed,
+        correct,
+        total: quizQuestions.length
+      });
+
+      // Reload all metrics, checklists and modules
+      if (isEmployee) {
+        const [modulesRes, meetingsRes, checklistRes] = await Promise.all([
+          api.onboarding.getModules(token),
+          api.employee.getMeetings(token),
+          api.employee.getChecklist(token)
+        ]);
+        setModules(modulesRes.modules || []);
+        setMeetings(meetingsRes.meetings || []);
+        setChecklist(checklistRes.checklist || []);
+        setCurrentPhase(checklistRes.employee?.currentPhase || "");
+      }
+    } catch (err) {
+      alert("Failed to submit quiz answers.");
+    } finally {
+      setSubmittingQuiz(false);
+    }
+  };
 
   useEffect(() => {
     if (!isEmployee) return;
@@ -201,8 +276,8 @@ export default function DashboardView({
     // separate route, once the backend exposes that field).
     content = {
       dashboard: <DashboardPage user={user} token={token} modules={modules} meetings={meetings} loadingModules={loadingModules || loadingMeetings} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
-      modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} />,
-      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
+      modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} />,
+      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       calendar: <CalendarPage modules={modules} meetings={meetings} />,
       profile: <ProfilePage user={user} />,
@@ -216,7 +291,7 @@ export default function DashboardView({
       "admin-modules": <AdminModulesPage token={token} />,
       phases: <PhasesPage token={token} />,
       homepageConfig: <HomepageConfigPage token={token} onNavigate={setActivePage} />,
-      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
+      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       profile: <ProfilePage user={user} />,
       settings: <SettingsPage token={token} />
@@ -383,6 +458,133 @@ export default function DashboardView({
       <ChatWidget user={user} token={token} />
 
       {/* Module detail sheet is an employee-only interaction */}
-      {isEmployee && <ModuleDetailSheet module={selectedModule} onClose={() => setSelectedModule(null)} onViewFullDetails={handleViewFullDetails} />}
+      {isEmployee && (
+        <ModuleDetailSheet 
+          module={selectedModule} 
+          onClose={() => setSelectedModule(null)} 
+          onViewFullDetails={handleViewFullDetails}
+          onStartQuiz={(quizId) => {
+            setSelectedModule(null);
+            startQuiz(quizId);
+          }}
+        />
+      )}
+
+      {/* Unified Quiz Modal */}
+      {activeQuiz && (
+        <div style={{
+          position: "fixed", top: 0, left: 0, width: "100%", height: "100%",
+          background: "rgba(0,0,0,0.4)", backdropFilter: "blur(4px)", zIndex: 1300,
+          display: "flex", alignItems: "center", justifyContent: "center"
+        }}>
+          <div style={{
+            background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
+            boxShadow: shadow.md, width: "100%", maxWidth: 500, padding: 24,
+            fontFamily: "Figtree, sans-serif"
+          }}>
+            <h3 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, marginTop: 0, marginBottom: 12 }}>
+              {activeQuiz.title}
+            </h3>
+
+            {!quizResult ? (
+              <div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 24, maxHeight: 320, overflowY: "auto" }}>
+                  {quizQuestions.map((q, qIdx) => (
+                    <div key={qIdx} style={{ padding: 12, border: `1px solid ${C.seaFog}`, borderRadius: 10, background: isDark ? "#1e293b" : "#f8f9fa" }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, marginBottom: 8 }}>
+                        {qIdx + 1}. {q.question}
+                      </div>
+                      {q.options && q.options.length > 0 ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          {q.options.map((opt, oIdx) => {
+                            const isSelected = selectedAnswers[qIdx] === oIdx;
+                            return (
+                              <button
+                                key={oIdx}
+                                onClick={() => handleSelectAnswer(qIdx, oIdx)}
+                                style={{
+                                  textAlign: "left", padding: "8px 12px", fontSize: 12, borderRadius: 8,
+                                  border: `1px solid ${isSelected ? C.signal : C.seaFog}`,
+                                  background: isSelected ? `${C.signal}12` : C.canvas,
+                                  color: C.midnight, cursor: "pointer", transition: "all 0.1s ease"
+                                }}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <input
+                          type="text"
+                          value={selectedAnswers[qIdx] || ""}
+                          onChange={(e) => handleSelectAnswer(qIdx, e.target.value)}
+                          placeholder="Type your answer here..."
+                          style={{
+                            width: "100%", padding: "10px 12px", fontSize: 12, borderRadius: 8,
+                            border: `1px solid ${C.seaFog}`, background: C.canvas, color: C.midnight,
+                            outline: "none", boxSizing: "border-box"
+                          }}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ display: "flex", gap: 12 }}>
+                  <button 
+                    onClick={() => setActiveQuiz(null)}
+                    style={{
+                      flex: 1, padding: 10, borderRadius: 8, border: `1px solid ${C.seaFog}`,
+                      background: "none", color: C.slate, fontWeight: 700, fontSize: 13, cursor: "pointer"
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    onClick={submitQuizAnswers}
+                    disabled={submittingQuiz}
+                    style={{
+                      flex: 1, padding: 10, borderRadius: 8, border: "none",
+                      background: C.signal, color: C.white, fontWeight: 700, fontSize: 13, cursor: "pointer",
+                      display: "flex", alignItems: "center", justifyContent: "center"
+                    }}
+                  >
+                    {submittingQuiz ? <Loader2 className="animate-spin" size={14} /> : "Submit Quiz"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div style={{ textAlign: "center", padding: "12px 0" }}>
+                <div style={{
+                  width: 60, height: 60, borderRadius: "50%", background: quizResult.passed ? `${C.teal}14` : `${C.red}14`,
+                  color: quizResult.passed ? C.teal : C.red, display: "flex", alignItems: "center", justifyContent: "center",
+                  margin: "0 auto 16px"
+                }}>
+                  {quizResult.passed ? <CheckCircle2 size={32} /> : <AlertCircle size={32} />}
+                </div>
+
+                <h4 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, margin: "0 0 4px" }}>
+                  {quizResult.passed ? "Congratulations! You Passed" : "Keep Learning & Try Again"}
+                </h4>
+                <p style={{ fontSize: 13, color: C.slate, margin: "0 0 20px" }}>
+                  You scored {quizResult.score}% ({quizResult.correct} out of {quizResult.total} questions correct).
+                  The passing grade is 70%.
+                </p>
+
+                <button
+                  onClick={() => setActiveQuiz(null)}
+                  style={{
+                    width: "100%", padding: 10, borderRadius: 8, border: "none",
+                    background: C.signal, color: C.white, fontWeight: 700, fontSize: 13, cursor: "pointer"
+                  }}
+                >
+                  Close Quiz
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>;
 }

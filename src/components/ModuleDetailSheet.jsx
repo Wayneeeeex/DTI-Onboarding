@@ -6,7 +6,8 @@ import StatusBadge from "./ui/StatusBadge";
 export default function ModuleDetailSheet({
   module,
   onClose,
-  onViewFullDetails
+  onViewFullDetails,
+  onStartQuiz
 }) {
   if (!module) return null;
   const Icon = moduleIconMap[module.iconKey] || FileText;
@@ -242,20 +243,30 @@ export default function ModuleDetailSheet({
               View Full Details
               <ChevronRight size={14} />
             </button>
-            {module.status !== "completed" && <button style={{
-            flex: 1,
-            padding: "13px 20px",
-            borderRadius: 24,
-            border: "none",
-            background: module.status === "action-required" ? C.red : C.signal,
-            color: C.canvas,
-            fontFamily: "Figtree, sans-serif",
-            fontSize: 13.5,
-            fontWeight: 600,
-            cursor: "pointer"
-          }}>
-                {module.status === "action-required" ? "Take Action" : "Continue"}
-              </button>}
+            {module.status !== "completed" && (
+              <button 
+                onClick={() => {
+                  if (module.type === "QUIZ") {
+                    onStartQuiz?.(module.id);
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  padding: "13px 20px",
+                  borderRadius: 24,
+                  border: "none",
+                  background: module.status === "action-required" ? C.red : C.signal,
+                  color: C.canvas,
+                  fontFamily: "Figtree, sans-serif",
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  textAlign: "center"
+                }}
+              >
+                {module.type === "QUIZ" ? "Take Quiz" : (module.status === "action-required" ? "Take Action" : "Continue")}
+              </button>
+            )}
           </div>
         </div>
       </div>

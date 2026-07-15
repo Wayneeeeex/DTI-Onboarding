@@ -10,7 +10,8 @@ export default function ModulesPage({
   loadingModules,
   modulesError,
   initialSelectedId,
-  onFocusHandled
+  onFocusHandled,
+  onStartQuiz
 }) {
   const [selected, setSelected] = useState(null);
 
@@ -196,23 +197,32 @@ export default function ModulesPage({
             </div>}
         </div>
 
-        {selected.status !== "completed" && <button style={{
-        padding: "13px 28px",
-        borderRadius: 24,
-        border: "none",
-        background: selected.status === "action-required" ? C.red : C.signal,
-        color: C.canvas,
-        fontFamily: "Figtree, sans-serif",
-        fontSize: 13.5,
-        fontWeight: 600,
-        cursor: "pointer",
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6
-      }}>
-            {selected.status === "action-required" ? "Take Action" : "Continue"}
+        {selected.status !== "completed" && (
+          <button 
+            onClick={() => {
+              if (selected.type === "QUIZ") {
+                onStartQuiz?.(selected.id);
+              }
+            }}
+            style={{
+              padding: "13px 28px",
+              borderRadius: 24,
+              border: "none",
+              background: selected.status === "action-required" ? C.red : C.signal,
+              color: C.canvas,
+              fontFamily: "Figtree, sans-serif",
+              fontSize: 13.5,
+              fontWeight: 600,
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6
+            }}
+          >
+            {selected.type === "QUIZ" ? "Take Quiz" : (selected.status === "action-required" ? "Take Action" : "Continue")}
             <ChevronRight size={14} />
-          </button>}
+          </button>
+        )}
       </div>;
   }
 

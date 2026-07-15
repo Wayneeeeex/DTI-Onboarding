@@ -20,7 +20,7 @@ import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 
-export default function ChecklistPage({ token, user, onUpdateUser }) {
+export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz }) {
   const { isDark } = useTheme();
   const [loading, setLoading] = useState(true);
   const [checklist, setChecklist] = useState([]);
@@ -42,13 +42,6 @@ export default function ChecklistPage({ token, user, onUpdateUser }) {
 
   // Uploading state
   const [uploadingReqId, setUploadingReqId] = useState(null);
-
-  // Quiz Modal state
-  const [activeQuiz, setActiveQuiz] = useState(null);
-  const [quizQuestions, setQuizQuestions] = useState([]);
-  const [selectedAnswers, setSelectedAnswers] = useState({});
-  const [submittingQuiz, setSubmittingQuiz] = useState(false);
-  const [quizResult, setQuizResult] = useState(null);
 
   async function loadAllData() {
     try {
@@ -175,56 +168,7 @@ export default function ChecklistPage({ token, user, onUpdateUser }) {
   };
 
   const startQuiz = async (quizId) => {
-    try {
-      const data = await api.employee.getQuiz(token, quizId);
-      setActiveQuiz(data.quiz);
-      setQuizQuestions(data.quiz.questions || []);
-      setSelectedAnswers({});
-      setQuizResult(null);
-    } catch (err) {
-      alert("Failed to fetch quiz details.");
-    }
-  };
-
-  const handleSelectAnswer = (qIndex, oIndex) => {
-    setSelectedAnswers(prev => ({ ...prev, [qIndex]: oIndex }));
-  };
-
-  const submitQuizAnswers = async () => {
-    if (Object.keys(selectedAnswers).length < quizQuestions.length) {
-      alert("Please answer all questions before submitting.");
-      return;
-    }
-
-    setSubmittingQuiz(true);
-    try {
-      const res = await api.employee.submitQuiz(token, activeQuiz.id, { answers: selectedAnswers });
-      const sub = res.submission;
-
-      let correct = 0;
-      quizQuestions.forEach((q, idx) => {
-        const ans = selectedAnswers[idx];
-        if (q.options && q.options.length > 0) {
-          if (Number(ans) === q.answerIndex) correct++;
-        } else {
-          if (ans && q.correctAnswerText && String(ans).trim().toLowerCase() === String(q.correctAnswerText).trim().toLowerCase()) {
-            correct++;
-          }
-        }
-      });
-
-      setQuizResult({
-        score: sub.score,
-        passed: sub.passed,
-        correct,
-        total: quizQuestions.length
-      });
-      await loadAllData();
-    } catch (err) {
-      alert("Failed to submit quiz scores.");
-    } finally {
-      setSubmittingQuiz(false);
-    }
+    onStartQuiz?.(quizId);
   };
 
   const handleViewFile = async (filePath) => {
@@ -785,122 +729,6 @@ export default function ChecklistPage({ token, user, onUpdateUser }) {
                 </button>
               );
             })}
-          </div>
-        </div>
-      )}
-
-      {/* Quiz Modal */}
-      {activeQuiz && (
-        <div style={{
-          position: "fixed", top: 0, left: 0, width: "100%", height: "100%",
-          background: "rgba(0,0,0,0.4)", backdropFilter: "blur(4px)", zIndex: 120,
-          display: "flex", alignItems: "center", justifyContent: "center"
-        }}>
-          <div style={{
-            background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
-            boxShadow: shadow.md, width: "100%", maxWidth: 500, padding: 24
-          }}>
-            <h3 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, marginTop: 0, marginBottom: 12 }}>
-              {activeQuiz.title}
-            </h3>
-
-            {!quizResult ? (
-              <div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 24, maxHeight: 320, overflowY: "auto" }}>
-                  {quizQuestions.map((q, qIdx) => (
-                    <div key={qIdx} style={{ padding: 12, border: `1px solid ${C.seaFog}`, borderRadius: 10, background: isDark ? "#1e293b" : "#f8f9fa" }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, marginBottom: 8 }}>
-                        {qIdx + 1}. {q.question}
-                      </div>
-                      {q.options && q.options.length > 0 ? (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                          {q.options.map((opt, oIdx) => {
-                            const isSelected = selectedAnswers[qIdx] === oIdx;
-                            return (
-                              <button
-                                key={oIdx}
-                                onClick={() => handleSelectAnswer(qIdx, oIdx)}
-                                style={{
-                                  textAlign: "left", padding: "8px 12px", fontSize: 12, borderRadius: 8,
-                                  border: `1px solid ${isSelected ? C.signal : C.seaFog}`,
-                                  background: isSelected ? `${C.signal}12` : C.canvas,
-                                  color: C.midnight, cursor: "pointer", transition: "all 0.1s ease"
-                                }}
-                              >
-                                {opt}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <input
-                          type="text"
-                          value={selectedAnswers[qIdx] || ""}
-                          onChange={(e) => setSelectedAnswers(prev => ({ ...prev, [qIdx]: e.target.value }))}
-                          placeholder="Type your answer here..."
-                          style={{
-                            width: "100%", padding: "10px 12px", fontSize: 12, borderRadius: 8,
-                            border: `1px solid ${C.seaFog}`, background: C.canvas, color: C.midnight,
-                            outline: "none", boxSizing: "border-box"
-                          }}
-                        />
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <div style={{ display: "flex", gap: 12 }}>
-                  <button 
-                    onClick={() => setActiveQuiz(null)}
-                    style={{
-                      flex: 1, padding: 10, borderRadius: 8, border: `1px solid ${C.seaFog}`,
-                      background: "none", color: C.slate, fontWeight: 700, fontSize: 13, cursor: "pointer"
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button 
-                    onClick={submitQuizAnswers}
-                    disabled={submittingQuiz}
-                    style={{
-                      flex: 1, padding: 10, borderRadius: 8, border: "none",
-                      background: C.signal, color: C.white, fontWeight: 700, fontSize: 13, cursor: "pointer",
-                      display: "flex", alignItems: "center", justifyContent: "center"
-                    }}
-                  >
-                    {submittingQuiz ? <Loader2 className="animate-spin" size={14} /> : "Submit Quiz"}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div style={{ textAlign: "center", padding: "12px 0" }}>
-                <div style={{
-                  width: 60, height: 60, borderRadius: "50%", background: quizResult.passed ? `${C.teal}14` : `${C.red}14`,
-                  color: quizResult.passed ? C.teal : C.red, display: "flex", alignItems: "center", justifyContent: "center",
-                  margin: "0 auto 16px"
-                }}>
-                  {quizResult.passed ? <CheckCircle2 size={32} /> : <AlertCircle size={32} />}
-                </div>
-
-                <h4 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, margin: "0 0 4px" }}>
-                  {quizResult.passed ? "Congratulations! You Passed" : "Keep Learning & Try Again"}
-                </h4>
-                <p style={{ fontSize: 13, color: C.slate, margin: "0 0 20px" }}>
-                  You scored {quizResult.score}% ({quizResult.correct} out of {quizResult.total} questions correct).
-                  The passing grade is 70%.
-                </p>
-
-                <button
-                  onClick={() => setActiveQuiz(null)}
-                  style={{
-                    width: "100%", padding: 10, borderRadius: 8, border: "none",
-                    background: C.signal, color: C.white, fontWeight: 700, fontSize: 13, cursor: "pointer"
-                  }}
-                >
-                  Close Quiz
-                </button>
-              </div>
-            )}
           </div>
         </div>
       )}
