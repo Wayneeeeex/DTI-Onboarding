@@ -65,7 +65,7 @@ import { supabaseAdmin } from '../utils/supabaseAdmin.js';export async function 
         description: module.description,
         order: module.order,
         openAt: module.openAt,
-        status: finalStatus,
+        status: finalStatus.toLowerCase().replace('_', '-'),
         lockedReason
       };
     });

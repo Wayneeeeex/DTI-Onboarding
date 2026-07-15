@@ -171,6 +171,7 @@ export default function DashboardView({
     content = {
       dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
       users: <UsersPage token={token} />,
+      "admin-modules": <AdminModulesPage token={token} />,
       phases: <PhasesPage token={token} />,
       homepageConfig: <HomepageConfigPage token={token} onNavigate={setActivePage} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
