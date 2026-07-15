@@ -432,32 +432,45 @@ export default function ChecklistPage({ token, user, onUpdateUser }) {
                                   {req.status === "NOT_STARTED" ? "Not Submitted" : req.status.replace("_", " ")}
                                 </span>
 
-                                {/* File Input if uploadable */}
+                                {/* File Input / Take Quiz Button if incomplete */}
                                 {!isApproved && phase.isCurrent && (
-                                  <label style={{
-                                    background: C.white, border: `1px solid ${C.seaFog}`, color: C.midnight,
-                                    padding: "6px 12px", borderRadius: 8, fontSize: 12, fontWeight: 700,
-                                    cursor: uploadingReqId === req.id ? "not-allowed" : "pointer",
-                                    display: "flex", alignItems: "center", gap: 6, transition: "all 0.1s ease"
-                                  }}>
-                                    {uploadingReqId === req.id ? (
-                                      <>
-                                        <Loader2 className="animate-spin" size={12} />
-                                        Uploading...
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Upload size={12} />
-                                        Upload File
-                                      </>
-                                    )}
-                                    <input 
-                                      type="file" 
-                                      disabled={uploadingReqId === req.id}
-                                      onChange={(e) => handleFileUpload(req.id, e)} 
-                                      style={{ display: "none" }} 
-                                    />
-                                  </label>
+                                  req.type === "MODULE_COMPLETION" && req.moduleType === "QUIZ" ? (
+                                    <button
+                                      onClick={() => startQuiz(req.moduleId)}
+                                      style={{
+                                        background: C.signal, color: C.white, border: "none",
+                                        borderRadius: 8, padding: "8px 16px", fontSize: 12, fontWeight: 700,
+                                        cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6
+                                      }}
+                                    >
+                                      Take Quiz
+                                    </button>
+                                  ) : (
+                                    <label style={{
+                                      background: C.white, border: `1px solid ${C.seaFog}`, color: C.midnight,
+                                      padding: "6px 12px", borderRadius: 8, fontSize: 12, fontWeight: 700,
+                                      cursor: uploadingReqId === req.id ? "not-allowed" : "pointer",
+                                      display: "flex", alignItems: "center", gap: 6, transition: "all 0.1s ease"
+                                    }}>
+                                      {uploadingReqId === req.id ? (
+                                        <>
+                                          <Loader2 className="animate-spin" size={12} />
+                                          Uploading...
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Upload size={12} />
+                                          Upload File
+                                        </>
+                                      )}
+                                      <input 
+                                        type="file" 
+                                        disabled={uploadingReqId === req.id}
+                                        onChange={(e) => handleFileUpload(req.id, e)} 
+                                        style={{ display: "none" }} 
+                                      />
+                                    </label>
+                                  )
                                 )}
                               </div>
                             </div>

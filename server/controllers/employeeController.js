@@ -68,7 +68,8 @@ export async function getChecklist(req, res) {
       include: {
         requirements: {
           where: { isArchived: false },
-          orderBy: { order: 'asc' }
+          orderBy: { order: 'asc' },
+          include: { module: { select: { id: true, type: true } } }
         },
         criteria: true
       }
@@ -106,6 +107,8 @@ export async function getChecklist(req, res) {
           id: req.id,
           title: req.title,
           type: req.type,
+          moduleId: req.moduleId,
+          moduleType: req.module?.type || null,
           status: sub ? sub.status : 'NOT_STARTED',
           feedback: sub?.feedback || null,
           filePath: sub?.filePath || null,
@@ -449,6 +452,28 @@ export async function submitQuiz(req, res) {
         answers: answers
       }
     });
+
+    if (passed) {
+      // Update module progress to COMPLETED
+      await prisma.userModuleProgress.upsert({
+        where: { userId_moduleId: { userId, moduleId: id } },
+        update: { status: 'COMPLETED', completedAt: new Date() },
+        create: { userId, moduleId: id, status: 'COMPLETED', completedAt: new Date() }
+      });
+
+      // Find the requirement of type MODULE_COMPLETION linked to this module
+      const reqLink = await prisma.requirement.findFirst({
+        where: { moduleId: id, type: 'MODULE_COMPLETION', isArchived: false }
+      });
+
+      if (reqLink) {
+        await prisma.requirementSubmission.upsert({
+          where: { requirementId_userId: { requirementId: reqLink.id, userId } },
+          update: { status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon quiz completion' },
+          create: { requirementId: reqLink.id, userId, status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon quiz completion' }
+        });
+      }
+    }
 
     // Check phase advancement
     await checkAndAdvancePhase(userId);

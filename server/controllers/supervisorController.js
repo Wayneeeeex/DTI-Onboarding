@@ -99,7 +99,8 @@ export async function getSuperviseeChecklist(req, res) {
       include: {
         requirements: {
           where: { isArchived: false },
-          orderBy: { order: 'asc' }
+          orderBy: { order: 'asc' },
+          include: { module: { select: { id: true, type: true } } }
         },
         criteria: true
       }
@@ -135,6 +136,8 @@ export async function getSuperviseeChecklist(req, res) {
           id: req.id,
           title: req.title,
           type: req.type,
+          moduleId: req.moduleId,
+          moduleType: req.module?.type || null,
           status: sub ? sub.status : 'NOT_STARTED',
           feedback: sub?.feedback || null,
           filePath: sub?.filePath || null,
