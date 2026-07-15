@@ -212,23 +212,43 @@ export default function DashboardView({
   } : {};
 
   const notifications = useMemo(() => {
-    if (!meetings || meetings.length === 0) return [];
-    return meetings
-      .filter(m => m.completedAt === null)
-      .map(m => {
-        const timeStr = new Date(m.scheduledAt).toLocaleString(undefined, {
-          month: "short",
-          day: "numeric",
-          hour: "2-digit",
-          minute: "2-digit"
+    const list = [];
+
+    // 1. Add upcoming meetings (completedAt === null)
+    if (meetings && meetings.length > 0) {
+      meetings
+        .filter(m => m.completedAt === null)
+        .forEach(m => {
+          const timeStr = new Date(m.scheduledAt).toLocaleString(undefined, {
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit"
+          });
+          list.push({
+            text: `Upcoming ${m.meetingType.replace('_', ' ')} scheduled with ${m.organizer?.fullName || 'your Supervisor'}`,
+            time: timeStr,
+            urgent: false
+          });
         });
-        return {
-          text: `Upcoming ${m.meetingType.replace('_', ' ')} scheduled with ${m.organizer?.fullName || 'your Supervisor'}`,
-          time: timeStr,
-          urgent: false
-        };
-      });
-  }, [meetings]);
+    }
+
+    // 2. Add modules requiring urgent action (status === 'action-required')
+    if (modules && modules.length > 0) {
+      modules
+        .filter(m => m.status === 'action-required')
+        .forEach(m => {
+          list.push({
+            text: `Urgent: Onboarding module "${m.title}" requires your attention (revision needed).`,
+            time: "Action required",
+            urgent: true
+          });
+        });
+    }
+
+    // Sort notifications: put urgent ones at the top
+    return list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
+  }, [meetings, modules]);
 
   return <div style={{
     display: "flex",
