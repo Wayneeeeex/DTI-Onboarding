@@ -173,7 +173,7 @@ export default function DashboardView({
       dashboard: <DashboardPage user={user} token={token} modules={modules} meetings={meetings} loadingModules={loadingModules || loadingMeetings} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
       modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} />,
-      calendar: <CalendarPage modules={modules} />,
+      calendar: <CalendarPage modules={modules} meetings={meetings} />,
       profile: <ProfilePage user={user} />,
       settings: <SettingsPage token={token} />
     };

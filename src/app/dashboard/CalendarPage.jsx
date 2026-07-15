@@ -7,14 +7,20 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 // Groups modules by their dueDate (expects "YYYY-MM-DD"). Modules without
 // a dueDate are collected separately and listed under "No date set".
-function groupByDate(modules) {
+function groupByDate(modules, meetings = []) {
   const map = {};
   const undated = [];
   for (const mod of modules) {
     if (mod.dueDate) {
-      (map[mod.dueDate] ||= []).push(mod);
+      (map[mod.dueDate] ||= []).push({ type: 'module', item: mod });
     } else {
       undated.push(mod);
+    }
+  }
+  for (const meet of meetings) {
+    if (meet.scheduledAt) {
+      const dateKey = new Date(meet.scheduledAt).toISOString().slice(0, 10);
+      (map[dateKey] ||= []).push({ type: 'meeting', item: meet });
     }
   }
   return {
@@ -24,7 +30,8 @@ function groupByDate(modules) {
 }
 
 export default function CalendarPage({
-  modules
+  modules,
+  meetings = []
 }) {
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
@@ -32,9 +39,9 @@ export default function CalendarPage({
   });
 
   const {
-    map: modulesByDate,
+    map: eventsByDate,
     undated
-  } = useMemo(() => groupByDate(modules), [modules]);
+  } = useMemo(() => groupByDate(modules, meetings), [modules, meetings]);
 
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
@@ -85,7 +92,7 @@ export default function CalendarPage({
         margin: 0,
         fontWeight: 400
       }}>
-          Deadlines for your onboarding modules, laid out by day.
+          Deadlines for your onboarding modules and scheduled meetings, laid out by day.
         </p>
       </div>
 
@@ -169,7 +176,7 @@ export default function CalendarPage({
         {cells.map((day, i) => {
         if (day === null) return <div key={i} />;
         const key = dateKey(day);
-        const dayModules = modulesByDate[key] || [];
+        const dayEvents = eventsByDate[key] || [];
         const isToday = key === todayKey;
         return <div key={i} style={{
           minHeight: 88,
@@ -188,22 +195,42 @@ export default function CalendarPage({
           }}>
                 {day}
               </span>
-              {dayModules.map(mod => {
-            const accent = moduleAccent(mod.status);
-            return <div key={mod.id} title={mod.title} style={{
-              fontSize: 10.5,
-              fontWeight: 600,
-              color: accent.color,
-              background: accent.bg,
-              borderRadius: 6,
-              padding: "3px 6px",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap"
-            }}>
+              {dayEvents.map(event => {
+                if (event.type === 'module') {
+                  const mod = event.item;
+                  const accent = moduleAccent(mod.status);
+                  return <div key={mod.id} title={mod.title} style={{
+                    fontSize: 10.5,
+                    fontWeight: 600,
+                    color: accent.color,
+                    background: accent.bg,
+                    borderRadius: 6,
+                    padding: "3px 6px",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap"
+                  }}>
                     {mod.title}
                   </div>;
-          })}
+                } else {
+                  const meet = event.item;
+                  const isCompleted = meet.completedAt !== null;
+                  return <div key={meet.id} title={`Meeting: ${meet.meetingType}`} style={{
+                    fontSize: 10.5,
+                    fontWeight: 600,
+                    color: isCompleted ? C.teal : C.signal,
+                    background: isCompleted ? "#eaf7f6" : C.ice,
+                    borderRadius: 6,
+                    padding: "3px 6px",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    border: `1px solid ${isCompleted ? C.teal : C.signal}33`
+                  }}>
+                    📅 {meet.meetingType.replace('_', ' ')}
+                  </div>;
+                }
+              })}
             </div>;
       })}
       </div>
