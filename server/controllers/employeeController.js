@@ -480,8 +480,8 @@ export async function submitQuiz(req, res) {
 
     res.status(201).json({ submission });
   } catch (error) {
-    console.error('submitQuiz error:', error);
-    res.status(500).json({ error: 'Failed to submit quiz score' });
+    console.error('submitQuiz error:', error.message, '| code:', error.code);
+    res.status(500).json({ error: 'Failed to submit quiz score', detail: error.message });
   }
 }
 
