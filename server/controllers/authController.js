@@ -198,12 +198,21 @@ export async function getMe(req, res) {
 }
 
 async function computeEmployeeProgress(userId) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  const targetIds = [userId];
+  if (user && user.role === 'DEVELOPER') {
+    const mockEmployee = await prisma.user.findUnique({ where: { email: 'mock.employee@dev.local' } });
+    if (mockEmployee) {
+      targetIds.push(mockEmployee.id);
+    }
+  }
+
   const [allModules, allRequirements, userProgress, submissions, meetings] = await Promise.all([
     prisma.onboardingModule.findMany({ where: { isArchived: false } }),
     prisma.requirement.findMany({ where: { isArchived: false } }),
-    prisma.userModuleProgress.findMany({ where: { userId, status: 'COMPLETED' } }),
-    prisma.requirementSubmission.findMany({ where: { userId, status: 'APPROVED' } }),
-    prisma.meeting.findMany({ where: { employeeId: userId } })
+    prisma.userModuleProgress.findMany({ where: { userId: { in: targetIds }, status: 'COMPLETED' } }),
+    prisma.requirementSubmission.findMany({ where: { userId: { in: targetIds }, status: 'APPROVED' } }),
+    prisma.meeting.findMany({ where: { employeeId: { in: targetIds } } })
   ]);
 
   const completedModules = userProgress.length;

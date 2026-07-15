@@ -74,11 +74,19 @@ export async function getChecklist(req, res) {
       }
     });
 
+    const targetIds = [userId];
+    if (req.user.role === 'DEVELOPER') {
+      const mockEmployee = await prisma.user.findUnique({ where: { email: 'mock.employee@dev.local' } });
+      if (mockEmployee) {
+        targetIds.push(mockEmployee.id);
+      }
+    }
+
     const [submissions, milestones, meetings, journalCount] = await Promise.all([
-      prisma.requirementSubmission.findMany({ where: { userId } }),
-      prisma.milestone.findMany({ where: { userId } }),
-      prisma.meeting.findMany({ where: { employeeId: userId } }),
-      prisma.journalEntry.count({ where: { userId } })
+      prisma.requirementSubmission.findMany({ where: { userId: { in: targetIds } } }),
+      prisma.milestone.findMany({ where: { userId: { in: targetIds } } }),
+      prisma.meeting.findMany({ where: { employeeId: { in: targetIds } } }),
+      prisma.journalEntry.count({ where: { userId: { in: targetIds } } })
     ]);
 
     const userContext = { 
@@ -420,8 +428,16 @@ export async function getTrainings(req, res) {
 export async function getMeetings(req, res) {
   try {
     const userId = req.user.userId;
+    const targetIds = [userId];
+    if (req.user.role === 'DEVELOPER') {
+      const mockEmployee = await prisma.user.findUnique({ where: { email: 'mock.employee@dev.local' } });
+      if (mockEmployee) {
+        targetIds.push(mockEmployee.id);
+      }
+    }
+
     const meetings = await prisma.meeting.findMany({
-      where: { employeeId: userId },
+      where: { employeeId: { in: targetIds } },
       orderBy: { scheduledAt: 'desc' },
       include: {
         organizer: { select: { fullName: true, email: true } }
