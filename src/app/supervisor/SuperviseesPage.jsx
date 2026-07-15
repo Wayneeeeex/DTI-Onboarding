@@ -15,6 +15,13 @@ export default function SuperviseesPage({ token }) {
   const [checklistData, setChecklistData] = useState(null);
   const [loadingChecklist, setLoadingChecklist] = useState(false);
 
+  // Quiz Review Modal state
+  const [selectedSubmission, setSelectedSubmission] = useState(null);
+
+  const handleOpenQuizReview = (sub) => {
+    setSelectedSubmission(sub);
+  };
+
   useEffect(() => {
     let cancelled = false;
     async function loadSupervisees() {
@@ -324,8 +331,156 @@ export default function SuperviseesPage({ token }) {
                     </div>
                   </div>
                 ))}
+
+                {/* Quiz Submissions Review */}
+                {checklistData.quizSubmissions && checklistData.quizSubmissions.length > 0 && (
+                  <div style={{
+                    border: `1px solid ${C.seaFog}`, borderRadius: 16, overflow: "hidden", background: C.canvas
+                  }}>
+                    <div style={{
+                      padding: "16px 20px", borderBottom: `1px solid ${C.seaFog}`, background: isDark ? "#142436" : "#fafbfc"
+                    }}>
+                      <h3 style={{ fontSize: 14, fontWeight: 800, color: C.midnight, margin: 0 }}>
+                        Quiz Submissions & Grades
+                      </h3>
+                      <p style={{ fontSize: 11, color: C.slate, margin: "2px 0 0" }}>
+                        Review details and double-check answers submitted by the employee.
+                      </p>
+                    </div>
+                    <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
+                      {checklistData.quizSubmissions.map(sub => (
+                        <div key={sub.id} style={{
+                          border: `1px solid ${C.seaFog}`, borderRadius: 12, padding: 14, display: "flex", flexDirection: "column", gap: 10
+                        }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                            <div>
+                              <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight }}>
+                                {sub.quiz?.title || "Orientation Quiz"}
+                              </div>
+                              <div style={{ fontSize: 11, color: C.slate, marginTop: 2 }}>
+                                Completed on: {new Date(sub.submittedAt).toLocaleDateString()}
+                              </div>
+                            </div>
+                            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                              <span style={{
+                                fontSize: 12, fontWeight: 800, color: sub.passed ? C.teal : C.red
+                              }}>
+                                Score: {sub.score}% ({sub.passed ? "PASSED" : "FAILED"})
+                              </span>
+                              <button
+                                onClick={() => handleOpenQuizReview(sub)}
+                                style={{
+                                  padding: "5px 10px", borderRadius: 6, border: `1px solid ${C.signal}`,
+                                  background: "none", color: C.signal, fontSize: 11, fontWeight: 700, cursor: "pointer"
+                                }}
+                              >
+                                Review Answers
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Quiz Answers Review Modal */}
+      {selectedSubmission && (
+        <div style={{
+          position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)",
+          display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100,
+          fontFamily: "Figtree, sans-serif"
+        }}>
+          <div style={{
+            background: C.canvas, borderRadius: 20, boxShadow: shadow.xl,
+            width: "100%", maxWidth: 600, maxHeight: "80vh", display: "flex", flexDirection: "column",
+            overflow: "hidden"
+          }}>
+            {/* Header */}
+            <div style={{ padding: "18px 24px", borderBottom: `1px solid ${C.seaFog}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <h3 style={{ fontSize: 16, fontWeight: 800, color: C.midnight, margin: 0 }}>
+                  Review Quiz Submission
+                </h3>
+                <p style={{ fontSize: 11, color: C.slate, margin: "2px 0 0" }}>
+                  {selectedSubmission.quiz?.title || "Orientation Quiz"} — Score: {selectedSubmission.score}%
+                </p>
+              </div>
+              <button onClick={() => setSelectedSubmission(null)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate }}>
+                ✕
+              </button>
+            </div>
+
+            {/* Questions Review list */}
+            <div style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
+              {(selectedSubmission.quiz?.questions || []).map((q, qIdx) => {
+                const employeeAns = selectedSubmission.answers?.[qIdx];
+                let isCorrect = false;
+                
+                if (q.type === 'multiple-choice' || !q.type) {
+                  isCorrect = Number(employeeAns) === Number(q.answerIndex);
+                } else {
+                  isCorrect = employeeAns && q.correctAnswerText && String(employeeAns).trim().toLowerCase() === String(q.correctAnswerText).trim().toLowerCase();
+                }
+
+                return (
+                  <div key={qIdx} style={{
+                    padding: 14, border: `1px solid ${isCorrect ? C.teal : C.red}44`,
+                    borderRadius: 12, background: isCorrect ? "#f4fbfb" : "#fef8f8"
+                  }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
+                      <span style={{ color: isCorrect ? C.teal : C.red, fontWeight: 800 }}>
+                        {isCorrect ? "✓" : "✗"}
+                      </span>
+                      {qIdx + 1}. {q.question}
+                    </div>
+
+                    {q.options && q.options.length > 0 ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingLeft: 18 }}>
+                        {q.options.map((opt, oIdx) => {
+                          const isEmployeeSelected = Number(employeeAns) === oIdx;
+                          const isAnswerKey = Number(q.answerIndex) === oIdx;
+                          return (
+                            <div key={oIdx} style={{
+                              fontSize: 12, padding: "4px 8px", borderRadius: 6,
+                              color: isAnswerKey ? C.teal : isEmployeeSelected ? C.red : C.slate,
+                              background: isAnswerKey ? "#eaf7f6" : isEmployeeSelected ? "#fdf2f2" : "none",
+                              fontWeight: (isAnswerKey || isEmployeeSelected) ? 700 : 400
+                            }}>
+                              {opt} {isAnswerKey && " (Correct Key)"} {isEmployeeSelected && !isAnswerKey && " (Employee Selected)"}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div style={{ paddingLeft: 18, fontSize: 12 }}>
+                        <div style={{ color: C.midnight }}>
+                          <strong>Employee Answer:</strong> <span style={{ color: isCorrect ? C.teal : C.red }}>{employeeAns || "(No Answer)"}</span>
+                        </div>
+                        <div style={{ color: C.slate, marginTop: 4 }}>
+                          <strong>Answer Key:</strong> <span style={{ color: C.teal }}>{q.correctAnswerText}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Footer */}
+            <div style={{ padding: "16px 24px", borderTop: `1px solid ${C.seaFog}` }}>
+              <button onClick={() => setSelectedSubmission(null)} style={{
+                width: "100%", padding: 10, borderRadius: 10, border: "none",
+                background: C.signal, color: C.canvas, fontWeight: 700, fontSize: 13, cursor: "pointer"
+              }}>
+                Close Review
+              </button>
+            </div>
           </div>
         </div>
       )}

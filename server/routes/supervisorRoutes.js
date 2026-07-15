@@ -8,6 +8,7 @@ router.use(authenticate);
 router.use(requireRole('SUPERVISOR'));
 
 router.get('/supervisees', supervisorController.getSupervisees);
+router.get('/notifications', supervisorController.getSupervisorNotifications);
 router.get('/supervisees/:id/checklist', supervisorController.getSuperviseeChecklist);
 router.get('/meetings', supervisorController.getMeetings);
 router.post('/meetings', supervisorController.scheduleMeeting);

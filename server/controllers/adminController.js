@@ -575,3 +575,21 @@ export async function updateHomepageConfig(req, res) {
   }
 }
 
+export async function upsertQuiz(req, res) {
+  try {
+    const { id } = req.params;
+    const { title, questions } = req.body;
+
+    const quiz = await prisma.quiz.upsert({
+      where: { id },
+      update: { title, questions },
+      create: { id, title, questions }
+    });
+
+    res.json({ quiz });
+  } catch (error) {
+    console.error('upsertQuiz error:', error);
+    res.status(500).json({ error: 'Failed to save quiz details' });
+  }
+}
+

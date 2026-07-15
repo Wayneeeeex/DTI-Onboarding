@@ -198,19 +198,27 @@ export default function ChecklistPage({ token, user, onUpdateUser }) {
 
     setSubmittingQuiz(true);
     try {
+      const res = await api.employee.submitQuiz(token, activeQuiz.id, { answers: selectedAnswers });
+      const sub = res.submission;
+
       let correct = 0;
       quizQuestions.forEach((q, idx) => {
-        if (selectedAnswers[idx] === q.answerIndex) {
-          correct++;
+        const ans = selectedAnswers[idx];
+        if (q.options && q.options.length > 0) {
+          if (Number(ans) === q.answerIndex) correct++;
+        } else {
+          if (ans && q.correctAnswerText && String(ans).trim().toLowerCase() === String(q.correctAnswerText).trim().toLowerCase()) {
+            correct++;
+          }
         }
       });
 
-      const score = Math.round((correct / quizQuestions.length) * 100);
-      const passed = score >= 70; // 70% passing grade
-
-      await api.employee.submitQuiz(token, activeQuiz.id, { score, passed });
-
-      setQuizResult({ score, passed, correct, total: quizQuestions.length });
+      setQuizResult({
+        score: sub.score,
+        passed: sub.passed,
+        correct,
+        total: quizQuestions.length
+      });
       await loadAllData();
     } catch (err) {
       alert("Failed to submit quiz scores.");
@@ -791,25 +799,39 @@ export default function ChecklistPage({ token, user, onUpdateUser }) {
                       <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, marginBottom: 8 }}>
                         {qIdx + 1}. {q.question}
                       </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                        {q.options.map((opt, oIdx) => {
-                          const isSelected = selectedAnswers[qIdx] === oIdx;
-                          return (
-                            <button
-                              key={oIdx}
-                              onClick={() => handleSelectAnswer(qIdx, oIdx)}
-                              style={{
-                                textAlign: "left", padding: "8px 12px", fontSize: 12, borderRadius: 8,
-                                border: `1px solid ${isSelected ? C.signal : C.seaFog}`,
-                                background: isSelected ? `${C.signal}12` : C.canvas,
-                                color: C.midnight, cursor: "pointer", transition: "all 0.1s ease"
-                              }}
-                            >
-                              {opt}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      {q.options && q.options.length > 0 ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          {q.options.map((opt, oIdx) => {
+                            const isSelected = selectedAnswers[qIdx] === oIdx;
+                            return (
+                              <button
+                                key={oIdx}
+                                onClick={() => handleSelectAnswer(qIdx, oIdx)}
+                                style={{
+                                  textAlign: "left", padding: "8px 12px", fontSize: 12, borderRadius: 8,
+                                  border: `1px solid ${isSelected ? C.signal : C.seaFog}`,
+                                  background: isSelected ? `${C.signal}12` : C.canvas,
+                                  color: C.midnight, cursor: "pointer", transition: "all 0.1s ease"
+                                }}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <input
+                          type="text"
+                          value={selectedAnswers[qIdx] || ""}
+                          onChange={(e) => setSelectedAnswers(prev => ({ ...prev, [qIdx]: e.target.value }))}
+                          placeholder="Type your answer here..."
+                          style={{
+                            width: "100%", padding: "10px 12px", fontSize: 12, borderRadius: 8,
+                            border: `1px solid ${C.seaFog}`, background: C.canvas, color: C.midnight,
+                            outline: "none", boxSizing: "border-box"
+                          }}
+                        />
+                      )}
                     </div>
                   ))}
                 </div>

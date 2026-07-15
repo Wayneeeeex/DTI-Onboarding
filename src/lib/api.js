@@ -223,6 +223,11 @@ export const api = {
     }),
     updateHomepageConfig: (token, payload) => request("/admin/homepage-config", {
       method: "PATCH", headers: authHeader(token), body: JSON.stringify(payload)
+    }),
+    saveQuiz: (token, moduleId, title, questions) => request(`/admin/modules/${moduleId}/quiz`, {
+      method: "PUT",
+      headers: authHeader(token),
+      body: JSON.stringify({ title, questions })
     })
   },
   supervisor: {
@@ -245,6 +250,10 @@ export const api = {
     }),
     completeMeeting: (token, meetingId) => request(`/supervisor/meetings/${meetingId}/complete`, {
       method: "PATCH",
+      headers: authHeader(token)
+    }),
+    getNotifications: token => request("/supervisor/notifications", {
+      method: "GET",
       headers: authHeader(token)
     })
   },

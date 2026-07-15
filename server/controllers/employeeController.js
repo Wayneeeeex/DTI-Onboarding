@@ -361,10 +361,82 @@ export async function submitQuiz(req, res) {
   try {
     const { id } = req.params;
     const userId = req.user.userId;
-    const { score, passed } = req.body;
+    const { answers } = req.body;
 
-    if (score === undefined || passed === undefined) {
-      return res.status(400).json({ error: 'score and passed fields are required' });
+    if (!answers) {
+      return res.status(400).json({ error: 'answers field is required' });
+    }
+
+    let quiz = await prisma.quiz.findUnique({
+      where: { id }
+    });
+
+    let questions = [];
+    if (quiz) {
+      questions = quiz.questions || [];
+    } else {
+      // Default fallback quiz questions
+      questions = [
+        {
+          question: "What is DTI Region XI's primary focus?",
+          options: [
+            "Promoting trade, industry, and investment in Davao Region",
+            "Agricultural exports regulation",
+            "Public works development",
+            "Tourism marketing only"
+          ],
+          answerIndex: 0
+        },
+        {
+          question: "Which office is responsible for processing business name registration certificates?",
+          options: [
+            "DTI Consumer Protection Division",
+            "Securities and Exchange Commission (SEC)",
+            "DTI Provincial Offices / Negosyo Centers",
+            "Bureau of Internal Revenue"
+          ],
+          answerIndex: 2
+        },
+        {
+          question: "What does the 'Kapatid Mentor ME' program aim to accomplish?",
+          options: [
+            "Assist micro and small enterprises scale up through coaching",
+            "Provide agricultural subsidies",
+            "Issue business loans directly",
+            "Provide student grants"
+          ],
+          answerIndex: 0
+        }
+      ];
+    }
+
+    let correct = 0;
+    questions.forEach((q, idx) => {
+      const employeeAns = answers[idx];
+      if (q.type === 'multiple-choice' || !q.type) {
+        if (Number(employeeAns) === Number(q.answerIndex)) {
+          correct++;
+        }
+      } else {
+        // text question: check value
+        if (employeeAns && q.correctAnswerText && String(employeeAns).trim().toLowerCase() === String(q.correctAnswerText).trim().toLowerCase()) {
+          correct++;
+        }
+      }
+    });
+
+    const score = questions.length > 0 ? Math.round((correct / questions.length) * 100) : 100;
+    const passed = score >= 70;
+
+    // Create the Quiz record if it didn't exist to make foreign key relation succeed
+    if (!quiz) {
+      quiz = await prisma.quiz.create({
+        data: {
+          id,
+          title: "DTI Region XI General Orientation Quiz",
+          questions: questions
+        }
+      });
     }
 
     // Upsert or create submission
@@ -373,7 +445,8 @@ export async function submitQuiz(req, res) {
         quizId: id,
         userId,
         score,
-        passed
+        passed,
+        answers: answers
       }
     });
 

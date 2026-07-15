@@ -106,11 +106,15 @@ export async function getSuperviseeChecklist(req, res) {
     });
 
     // Fetch all user context data
-    const [submissions, milestones, meetings, journalCount] = await Promise.all([
+    const [submissions, milestones, meetings, journalCount, quizSubmissions] = await Promise.all([
       prisma.requirementSubmission.findMany({ where: { userId: id } }),
       prisma.milestone.findMany({ where: { userId: id } }),
       prisma.meeting.findMany({ where: { employeeId: id } }),
-      prisma.journalEntry.count({ where: { userId: id } })
+      prisma.journalEntry.count({ where: { userId: id } }),
+      prisma.quizSubmission.findMany({
+        where: { userId: id },
+        include: { quiz: true }
+      })
     ]);
 
     const userContext = {
@@ -198,7 +202,8 @@ export async function getSuperviseeChecklist(req, res) {
         division: supervisee.division,
         currentPhase: supervisee.onboardingRecord?.phase?.name || 'PREPARATION'
       },
-      checklist: formattedPhases
+      checklist: formattedPhases,
+      quizSubmissions
     });
   } catch (error) {
     console.error('getSuperviseeChecklist error:', error);
@@ -290,5 +295,101 @@ export async function completeMeeting(req, res) {
   } catch (error) {
     console.error('completeMeeting error:', error);
     res.status(500).json({ error: 'Failed to complete meeting' });
+  }
+}
+
+export async function getSupervisorNotifications(req, res) {
+  try {
+    const supervisorId = req.user.userId;
+
+    // Find all supervisees
+    const supervisees = await prisma.user.findMany({
+      where: { supervisorId, role: 'EMPLOYEE' },
+      select: { id: true, fullName: true }
+    });
+
+    if (supervisees.length === 0) {
+      return res.json({ notifications: [] });
+    }
+
+    const superviseeIds = supervisees.map(s => s.id);
+    const superviseeMap = {};
+    supervisees.forEach(s => {
+      superviseeMap[s.id] = s.fullName;
+    });
+
+    // Fetch submissions, quiz submissions, and module completions
+    const [submissions, quizSubmissions, moduleProgress] = await Promise.all([
+      // requirement submissions
+      prisma.requirementSubmission.findMany({
+        where: { userId: { in: superviseeIds } },
+        orderBy: { submittedAt: 'desc' },
+        take: 15,
+        include: { requirement: { select: { title: true } } }
+      }),
+      // quiz submissions
+      prisma.quizSubmission.findMany({
+        where: { userId: { in: superviseeIds } },
+        orderBy: { submittedAt: 'desc' },
+        take: 15,
+        include: { quiz: { select: { title: true } } }
+      }),
+      // completed modules
+      prisma.userModuleProgress.findMany({
+        where: { userId: { in: superviseeIds }, status: 'COMPLETED' },
+        orderBy: { completedAt: 'desc' },
+        take: 15,
+        include: { module: { select: { title: true } } }
+      })
+    ]);
+
+    const list = [];
+
+    // Format requirement submissions
+    submissions.forEach(sub => {
+      if (sub.submittedAt) {
+        list.push({
+          text: `${superviseeMap[sub.userId]} uploaded a document: "${sub.requirement?.title || 'Requirement'}"`,
+          time: new Date(sub.submittedAt).toLocaleString(),
+          rawTime: new Date(sub.submittedAt),
+          urgent: sub.status === 'PENDING'
+        });
+      }
+    });
+
+    // Format quiz submissions
+    quizSubmissions.forEach(sub => {
+      if (sub.submittedAt) {
+        list.push({
+          text: `${superviseeMap[sub.userId]} completed the quiz: "${sub.quiz?.title || 'Orientation Quiz'}" (Score: ${sub.score}%, ${sub.passed ? 'PASSED' : 'FAILED'})`,
+          time: new Date(sub.submittedAt).toLocaleString(),
+          rawTime: new Date(sub.submittedAt),
+          urgent: false
+        });
+      }
+    });
+
+    // Format module completions
+    moduleProgress.forEach(prog => {
+      if (prog.completedAt) {
+        list.push({
+          text: `${superviseeMap[prog.userId]} completed onboarding module: "${prog.module?.title || 'Module'}"`,
+          time: new Date(prog.completedAt).toLocaleString(),
+          rawTime: new Date(prog.completedAt),
+          urgent: false
+        });
+      }
+    });
+
+    // Sort by rawTime descending
+    const sorted = list
+      .sort((a, b) => b.rawTime - a.rawTime)
+      .slice(0, 20)
+      .map(n => ({ text: n.text, time: n.time, urgent: n.urgent }));
+
+    res.json({ notifications: sorted });
+  } catch (error) {
+    console.error('getSupervisorNotifications error:', error);
+    res.status(500).json({ error: 'Failed to fetch supervisor notifications' });
   }
 }

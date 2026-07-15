@@ -32,6 +32,124 @@ export default function AdminModulesPage({ token }) {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState(null);
 
+  // Quiz Builder state
+  const [quizModalOpen, setQuizModalOpen] = useState(false);
+  const [quizModuleId, setQuizModuleId] = useState("");
+  const [quizQuestions, setQuizQuestions] = useState([]);
+  const [savingQuiz, setSavingQuiz] = useState(false);
+
+  const handleOpenQuizBuilder = async (mod) => {
+    setQuizModuleId(mod.id);
+    setSavingQuiz(false);
+    try {
+      const res = await api.employee.getQuiz(token, mod.id);
+      setQuizQuestions(res.quiz.questions || []);
+    } catch (err) {
+      setQuizQuestions([]);
+    }
+    setQuizModalOpen(true);
+  };
+
+  const handleAddQuestion = () => {
+    setQuizQuestions(prev => [...prev, {
+      question: "",
+      type: "multiple-choice",
+      options: ["Option 1", "Option 2"],
+      answerIndex: 0,
+      correctAnswerText: ""
+    }]);
+  };
+
+  const handleRemoveQuestion = (idx) => {
+    setQuizQuestions(prev => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleQuestionChange = (idx, field, value) => {
+    setQuizQuestions(prev => prev.map((q, i) => {
+      if (i === idx) {
+        return { ...q, [field]: value };
+      }
+      return q;
+    }));
+  };
+
+  const handleAddOption = (qIdx) => {
+    setQuizQuestions(prev => prev.map((q, i) => {
+      if (i === qIdx) {
+        return { ...q, options: [...q.options, `Option ${q.options.length + 1}`] };
+      }
+      return q;
+    }));
+  };
+
+  const handleRemoveOption = (qIdx, optIdx) => {
+    setQuizQuestions(prev => prev.map((q, i) => {
+      if (i === qIdx) {
+        const newOptions = q.options.filter((_, oi) => oi !== optIdx);
+        let newAns = q.answerIndex;
+        if (q.answerIndex >= newOptions.length) {
+          newAns = Math.max(0, newOptions.length - 1);
+        }
+        return { ...q, options: newOptions, answerIndex: newAns };
+      }
+      return q;
+    }));
+  };
+
+  const handleOptionChange = (qIdx, optIdx, val) => {
+    setQuizQuestions(prev => prev.map((q, i) => {
+      if (i === qIdx) {
+        const newOptions = [...q.options];
+        newOptions[optIdx] = val;
+        return { ...q, options: newOptions };
+      }
+      return q;
+    }));
+  };
+
+  const handleSaveQuiz = async () => {
+    if (quizQuestions.length === 0) {
+      alert("Please add at least one question.");
+      return;
+    }
+    for (let i = 0; i < quizQuestions.length; i++) {
+      const q = quizQuestions[i];
+      if (!q.question.trim()) {
+        alert(`Question ${i + 1} cannot be blank.`);
+        return;
+      }
+      if (q.type === 'multiple-choice' || !q.type) {
+        if (q.options.length < 2) {
+          alert(`Question ${i + 1} must have at least 2 choices.`);
+          return;
+        }
+        for (let j = 0; j < q.options.length; j++) {
+          if (!q.options[j].trim()) {
+            alert(`Choice ${j + 1} of Question ${i + 1} cannot be blank.`);
+            return;
+          }
+        }
+      } else {
+        if (!q.correctAnswerText.trim()) {
+          alert(`Question ${i + 1} must have a correct answer key.`);
+          return;
+        }
+      }
+    }
+
+    setSavingQuiz(true);
+    try {
+      const mod = modules.find(m => m.id === quizModuleId);
+      await api.admin.saveQuiz(token, quizModuleId, mod.title, quizQuestions);
+      setQuizModalOpen(false);
+      alert("Quiz saved successfully!");
+    } catch (err) {
+      alert("Failed to save quiz questions.");
+    } finally {
+      setSavingQuiz(false);
+    }
+  };
+
   async function loadModules() {
     setLoading(true);
     setError(null);
@@ -174,6 +292,18 @@ export default function AdminModulesPage({ token }) {
             }}>
               {mod.type?.replace("_", " ")}
             </span>
+            {mod.type === "QUIZ" && (
+              <button 
+                onClick={() => handleOpenQuizBuilder(mod)}
+                style={{
+                  padding: "6px 12px", borderRadius: 8, border: `1px solid ${C.signal}`,
+                  background: "none", color: C.signal, fontFamily: "Figtree, sans-serif",
+                  fontSize: 11, fontWeight: 700, cursor: "pointer", marginRight: 8
+                }}
+              >
+                Setup Quiz
+              </button>
+            )}
             <button onClick={() => handleArchive(mod.id)} style={{
               border: "none", background: "none", cursor: "pointer", color: C.slate, display: "flex", padding: 4
             }} title="Archive module">
@@ -182,5 +312,174 @@ export default function AdminModulesPage({ token }) {
           </div>
         ))}
       </div>}
-  </div>;
+
+      {/* Quiz Builder Modal */}
+      {quizModalOpen && (
+        <div style={{
+          position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)",
+          display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000,
+          fontFamily: "Figtree, sans-serif"
+        }}>
+          <div style={{
+            background: C.canvas, borderRadius: 20, boxShadow: shadow.xl,
+            width: "100%", maxWidth: 650, maxHeight: "85vh", display: "flex", flexDirection: "column",
+            overflow: "hidden"
+          }}>
+            {/* Header */}
+            <div style={{ padding: "18px 24px", borderBottom: `1px solid ${C.seaFog}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ fontSize: 16, fontWeight: 800, color: C.midnight }}>
+                Setup Quiz Questions
+              </div>
+              <button onClick={() => setQuizModalOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate }}>
+                ✕
+              </button>
+            </div>
+
+            {/* Questions List */}
+            <div style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
+              {quizQuestions.length === 0 ? (
+                <div style={{ textAlign: "center", padding: 24, color: C.slate, fontSize: 13 }}>
+                  No questions built yet. Click "Add Question" to start.
+                </div>
+              ) : (
+                quizQuestions.map((q, qIdx) => (
+                  <div key={qIdx} style={{
+                    padding: 16, border: `1px solid ${C.seaFog}`, borderRadius: 14,
+                    background: C.canvas, position: "relative", display: "flex", flexDirection: "column", gap: 12
+                  }}>
+                    <button onClick={() => handleRemoveQuestion(qIdx)} style={{
+                      position: "absolute", top: 12, right: 12, border: "none", background: "none",
+                      color: C.red, cursor: "pointer", fontSize: 11, fontWeight: 700
+                    }}>
+                      Remove
+                    </button>
+
+                    <div style={{ fontSize: 12, fontWeight: 700, color: C.signal }}>
+                      Question #{qIdx + 1}
+                    </div>
+
+                    <div>
+                      <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase" }}>Question Text</label>
+                      <input
+                        type="text"
+                        value={q.question}
+                        onChange={(e) => handleQuestionChange(qIdx, "question", e.target.value)}
+                        placeholder="e.g. What does DTI stand for?"
+                        style={{
+                          width: "100%", marginTop: 6, padding: "10px 12px", borderRadius: 10,
+                          border: `1px solid ${C.seaFog}`, fontSize: 13, color: C.midnight,
+                          background: C.canvas, outline: "none", boxSizing: "border-box"
+                        }}
+                      />
+                    </div>
+
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                      <div>
+                        <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase" }}>Question Type</label>
+                        <select
+                          value={q.type || "multiple-choice"}
+                          onChange={(e) => handleQuestionChange(qIdx, "type", e.target.value)}
+                          style={{
+                            width: "100%", marginTop: 6, padding: "10px 12px", borderRadius: 10,
+                            border: `1px solid ${C.seaFog}`, fontSize: 13, color: C.midnight,
+                            background: C.canvas, outline: "none"
+                          }}
+                        >
+                          <option value="multiple-choice">Multiple Choice</option>
+                          <option value="short-text">Short Text Answer</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {(q.type === "multiple-choice" || !q.type) ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                        <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase" }}>Options & Correct Answer Key</label>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          {q.options.map((opt, oIdx) => (
+                            <div key={oIdx} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              <input
+                                type="radio"
+                                name={`correct-${qIdx}`}
+                                checked={q.answerIndex === oIdx}
+                                onChange={() => handleQuestionChange(qIdx, "answerIndex", oIdx)}
+                                title="Mark as correct answer"
+                              />
+                              <input
+                                type="text"
+                                value={opt}
+                                onChange={(e) => handleOptionChange(qIdx, oIdx, e.target.value)}
+                                style={{
+                                  flex: 1, padding: "8px 10px", borderRadius: 8,
+                                  border: `1px solid ${C.seaFog}`, fontSize: 12, color: C.midnight,
+                                  background: C.canvas, outline: "none"
+                                }}
+                              />
+                              {q.options.length > 2 && (
+                                <button onClick={() => handleRemoveOption(qIdx, oIdx)} style={{
+                                  border: "none", background: "none", color: C.red, cursor: "pointer", fontSize: 14
+                                }}>
+                                  ✕
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                        <button type="button" onClick={() => handleAddOption(qIdx)} style={{
+                          alignSelf: "flex-start", background: "none", border: `1px dashed ${C.signal}`,
+                          color: C.signal, padding: "5px 10px", borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: "pointer"
+                        }}>
+                          + Add Choice Option
+                        </button>
+                      </div>
+                    ) : (
+                      <div>
+                        <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase" }}>Correct Answer Key Text</label>
+                        <input
+                          type="text"
+                          value={q.correctAnswerText || ""}
+                          onChange={(e) => handleQuestionChange(qIdx, "correctAnswerText", e.target.value)}
+                          placeholder="e.g. Department of Trade and Industry"
+                          style={{
+                            width: "100%", marginTop: 6, padding: "10px 12px", borderRadius: 10,
+                            border: `1px solid ${C.seaFog}`, fontSize: 13, color: C.midnight,
+                            background: C.canvas, outline: "none", boxSizing: "border-box"
+                          }}
+                        />
+                        <span style={{ fontSize: 11, color: C.slate, marginTop: 4, display: "block" }}>
+                          Employee's input will be automatically compared case-insensitively.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+
+              <button onClick={handleAddQuestion} style={{
+                background: "none", border: `1px dashed ${C.signal}`, color: C.signal,
+                padding: "12px", borderRadius: 12, fontSize: 13, fontWeight: 700, cursor: "pointer",
+                textAlign: "center"
+              }}>
+                + Add Question Card
+              </button>
+            </div>
+
+            {/* Footer */}
+            <div style={{ padding: "16px 24px", borderTop: `1px solid ${C.seaFog}`, display: "flex", gap: 12 }}>
+              <button onClick={() => setQuizModalOpen(false)} style={{
+                flex: 1, padding: 10, borderRadius: 10, border: `1px solid ${C.seaFog}`,
+                background: "none", color: C.slate, fontWeight: 700, fontSize: 13, cursor: "pointer"
+              }}>
+                Cancel
+              </button>
+              <button onClick={handleSaveQuiz} disabled={savingQuiz} style={{
+                flex: 1, padding: 10, borderRadius: 10, border: "none",
+                background: C.signal, color: C.canvas, fontWeight: 700, fontSize: 13, cursor: "pointer"
+              }}>
+                {savingQuiz ? "Saving..." : "Save Quiz Details"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>;
 }

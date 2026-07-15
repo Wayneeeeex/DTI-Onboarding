@@ -249,6 +249,7 @@ model QuizSubmission {
   userId      String
   score       Int
   passed      Boolean
+  answers     Json?
   submittedAt DateTime @default(now())
 
   quiz        Quiz @relation(fields: [quizId], references: [id])

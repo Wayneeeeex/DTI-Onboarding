@@ -104,6 +104,9 @@ export default function DashboardView({
   const [loadingModules, setLoadingModules] = useState(isEmployee);
   const [loadingMeetings, setLoadingMeetings] = useState(isEmployee);
   const [modulesError, setModulesError] = useState(null);
+  
+  // Supervisor notification state
+  const [supervisorNotifs, setSupervisorNotifs] = useState([]);
 
   useEffect(() => {
     if (!isEmployee) return;
@@ -139,6 +142,27 @@ export default function DashboardView({
       cancelled = true;
     };
   }, [token, isEmployee]);
+
+  useEffect(() => {
+    if (!isSupervisor) return;
+    let cancelled = false;
+    async function loadSupervisorNotifs() {
+      try {
+        const res = await api.supervisor.getNotifications(token);
+        if (!cancelled) {
+          setSupervisorNotifs(res.notifications || []);
+        }
+      } catch (err) {
+        console.warn("[supervisor] notifications load failed:", err);
+      }
+    }
+    loadSupervisorNotifs();
+    const timer = setInterval(loadSupervisorNotifs, 15000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [token, isSupervisor]);
 
   // The bottom sheet — opened from a module card on the employee Dashboard only.
   const [selectedModule, setSelectedModule] = useState(null);
@@ -217,6 +241,10 @@ export default function DashboardView({
   } : {};
 
   const notifications = useMemo(() => {
+    if (isSupervisor) {
+      return supervisorNotifs;
+    }
+
     const list = [];
 
     // 1. Add upcoming meetings (completedAt === null)
