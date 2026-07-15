@@ -63,6 +63,7 @@ import { supabaseAdmin } from '../utils/supabaseAdmin.js';export async function 
         id: module.id,
         title: module.title,
         description: module.description,
+        type: module.type,
         order: module.order,
         openAt: module.openAt,
         status: finalStatus.toLowerCase().replace('_', '-'),

@@ -7,7 +7,7 @@ const router = express.Router();
 
 router.use(authenticate);
 // Only employees need to access their own modules
-router.use(requireRole('EMPLOYEE'));
+router.use(requireRole('EMPLOYEE', 'DEVELOPER', 'SUPERVISOR', 'PEER_PARTNER'));
 
 router.get('/', moduleController.getMyModules);
 

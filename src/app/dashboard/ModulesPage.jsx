@@ -155,68 +155,75 @@ export default function ModulesPage({
         </div>
 
         {/* contents */}
-        <div style={{
-        maxWidth: 720,
-        marginBottom: 28
-      }}>
-          <div style={{
-          fontSize: 11,
-          fontWeight: 700,
-          color: C.slate,
-          letterSpacing: "0.06em",
-          textTransform: "uppercase",
-          marginBottom: 12
-        }}>
-            Module Contents
+        {selected.type === "QUIZ" ? (
+          <div style={{ maxWidth: 720, marginBottom: 28 }}>
+            <div style={{
+              padding: "20px 24px", borderRadius: 16,
+              border: `1px solid ${C.signal}33`, background: `${C.signal}08`,
+              display: "flex", alignItems: "center", gap: 16, marginBottom: 20
+            }}>
+              <div style={{
+                width: 44, height: 44, borderRadius: 12, background: C.signal,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                flexShrink: 0, fontSize: 20
+              }}>
+                📝
+              </div>
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight, marginBottom: 4 }}>
+                  This module includes a quiz
+                </div>
+                <div style={{ fontSize: 12, color: C.slate }}>
+                  Click "Take Quiz" below to start. Your answers will be auto-graded and your supervisor will be notified.
+                </div>
+              </div>
+            </div>
           </div>
-          {Array.isArray(selected.tasks) && selected.tasks.length > 0 ? <div style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 8
-        }}>
-              {selected.tasks.map((task, i) => <div key={i} style={{
-            padding: "12px 16px",
-            borderRadius: 12,
-            border: `1px solid ${C.seaFog}`,
-            background: C.canvas,
-            fontSize: 13.5,
-            color: C.midnight,
-            fontWeight: 500
-          }}>
-                  {typeof task === "string" ? task : task.title}
-                </div>)}
-            </div> : <div style={{
-          padding: "20px 18px",
-          borderRadius: 14,
-          border: `1px dashed ${C.seaFog}`,
-          textAlign: "center",
-          fontSize: 12,
-          color: C.slate
-        }}>
-              No individual lessons have been listed for this module yet.
-            </div>}
-        </div>
+        ) : (
+          <div style={{ maxWidth: 720, marginBottom: 28 }}>
+            <div style={{
+              fontSize: 11, fontWeight: 700, color: C.slate,
+              letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 12
+            }}>
+              Module Contents
+            </div>
+            {Array.isArray(selected.tasks) && selected.tasks.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {selected.tasks.map((task, i) => (
+                  <div key={i} style={{
+                    padding: "12px 16px", borderRadius: 12,
+                    border: `1px solid ${C.seaFog}`, background: C.canvas,
+                    fontSize: 13.5, color: C.midnight, fontWeight: 500
+                  }}>
+                    {typeof task === "string" ? task : task.title}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{
+                padding: "20px 18px", borderRadius: 14,
+                border: `1px dashed ${C.seaFog}`,
+                textAlign: "center", fontSize: 12, color: C.slate
+              }}>
+                No individual lessons have been listed for this module yet.
+              </div>
+            )}
+          </div>
+        )}
 
         {selected.status !== "completed" && (
-          <button 
+          <button
             onClick={() => {
               if (selected.type === "QUIZ") {
                 onStartQuiz?.(selected.id);
               }
             }}
             style={{
-              padding: "13px 28px",
-              borderRadius: 24,
-              border: "none",
+              padding: "13px 28px", borderRadius: 24, border: "none",
               background: selected.status === "action-required" ? C.red : C.signal,
-              color: C.canvas,
-              fontFamily: "Figtree, sans-serif",
-              fontSize: 13.5,
-              fontWeight: 600,
-              cursor: "pointer",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6
+              color: C.canvas, fontFamily: "Figtree, sans-serif",
+              fontSize: 13.5, fontWeight: 600, cursor: "pointer",
+              display: "inline-flex", alignItems: "center", gap: 6
             }}
           >
             {selected.type === "QUIZ" ? "Take Quiz" : (selected.status === "action-required" ? "Take Action" : "Continue")}
