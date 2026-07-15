@@ -67,7 +67,20 @@ export default function AdminModulesPage({ token }) {
   const handleQuestionChange = (idx, field, value) => {
     setQuizQuestions(prev => prev.map((q, i) => {
       if (i === idx) {
-        return { ...q, [field]: value };
+        const updated = { ...q, [field]: value };
+        // When switching type, reset the type-specific fields
+        if (field === 'type') {
+          if (value === 'short-text') {
+            // Clear options so they don't bleed into the short-text question
+            updated.options = [];
+            updated.answerIndex = 0;
+          } else if (value === 'multiple-choice') {
+            // Restore default options and clear text answer key
+            updated.options = updated.options.length > 0 ? updated.options : ['Option 1', 'Option 2'];
+            updated.correctAnswerText = '';
+          }
+        }
+        return updated;
       }
       return q;
     }));

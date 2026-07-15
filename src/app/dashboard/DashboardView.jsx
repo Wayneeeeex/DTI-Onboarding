@@ -494,7 +494,19 @@ export default function DashboardView({
                       <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, marginBottom: 8 }}>
                         {qIdx + 1}. {q.question}
                       </div>
-                      {q.options && q.options.length > 0 ? (
+                      {q.type === "short-text" ? (
+                        <input
+                          type="text"
+                          value={selectedAnswers[qIdx] || ""}
+                          onChange={(e) => handleSelectAnswer(qIdx, e.target.value)}
+                          placeholder="Type your answer here..."
+                          style={{
+                            width: "100%", padding: "10px 12px", fontSize: 12, borderRadius: 8,
+                            border: `1px solid ${C.seaFog}`, background: C.canvas, color: C.midnight,
+                            outline: "none", boxSizing: "border-box"
+                          }}
+                        />
+                      ) : (q.options && q.options.length > 0) ? (
                         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                           {q.options.map((opt, oIdx) => {
                             const isSelected = selectedAnswers[qIdx] === oIdx;
