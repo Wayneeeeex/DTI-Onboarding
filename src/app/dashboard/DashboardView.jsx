@@ -99,6 +99,8 @@ export default function DashboardView({
   // data fetched inside each admin page instead.
   const [modules, setModules] = useState([]);
   const [meetings, setMeetings] = useState([]);
+  const [checklist, setChecklist] = useState([]);
+  const [currentPhase, setCurrentPhase] = useState("");
   const [loadingModules, setLoadingModules] = useState(isEmployee);
   const [loadingMeetings, setLoadingMeetings] = useState(isEmployee);
   const [modulesError, setModulesError] = useState(null);
@@ -111,13 +113,16 @@ export default function DashboardView({
       setLoadingMeetings(true);
       setModulesError(null);
       try {
-        const [modulesRes, meetingsRes] = await Promise.all([
+        const [modulesRes, meetingsRes, checklistRes] = await Promise.all([
           api.onboarding.getModules(token),
-          api.employee.getMeetings(token)
+          api.employee.getMeetings(token),
+          api.employee.getChecklist(token)
         ]);
         if (!cancelled) {
           setModules(modulesRes.modules || []);
           setMeetings(meetingsRes.meetings || []);
+          setChecklist(checklistRes.checklist || []);
+          setCurrentPhase(checklistRes.employee?.currentPhase || "");
         }
       } catch (err) {
         console.warn("[onboarding] data load failed:", err);
@@ -246,9 +251,42 @@ export default function DashboardView({
         });
     }
 
+    // 3. Add approved requirements from checklist
+    if (checklist && checklist.length > 0) {
+      checklist.forEach(phase => {
+        phase.requirements
+          .filter(r => r.status === 'APPROVED')
+          .forEach(r => {
+            const timeStr = r.reviewedAt 
+              ? new Date(r.reviewedAt).toLocaleString(undefined, { month: "short", day: "numeric" })
+              : "Approved";
+            list.push({
+              text: `Approved: Your submission for "${r.title}" has been approved!`,
+              time: timeStr,
+              urgent: false
+            });
+          });
+      });
+    }
+
+    // 4. Add phase completion notification
+    if (checklist && checklist.length > 0 && currentPhase) {
+      const currentIdx = checklist.findIndex(p => p.name === currentPhase);
+      const activeIdx = currentIdx !== -1 ? currentIdx : 0;
+      checklist.forEach((phase, idx) => {
+        if (idx < activeIdx) {
+          list.push({
+            text: `Phase Completed: You have successfully completed the ${phase.name.replace('_', ' ')} phase!`,
+            time: "Completed",
+            urgent: false
+          });
+        }
+      });
+    }
+
     // Sort notifications: put urgent ones at the top
     return list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
-  }, [meetings, modules]);
+  }, [meetings, modules, checklist, currentPhase]);
 
   return <div style={{
     display: "flex",
