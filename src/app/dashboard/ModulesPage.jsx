@@ -13,16 +13,13 @@ export default function ModulesPage({
   onFocusHandled,
   onStartQuiz
 }) {
-  const [selected, setSelected] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const selected = modules.find(m => m.id === selectedId) || null;
 
-  // If we arrived here from "View Full Details" on the Dashboard's sheet,
-  // jump straight into that module's detail view, then let the parent
-  // know so it can clear the handoff (otherwise a later sidebar click
-  // into Modules would re-open this same module).
   useEffect(() => {
     if (!initialSelectedId) return;
     const match = modules.find(m => m.id === initialSelectedId);
-    if (match) setSelected(match);
+    if (match) setSelectedId(match.id);
     onFocusHandled?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -35,7 +32,7 @@ export default function ModulesPage({
     return <div style={{
       fontFamily: "Figtree, sans-serif"
     }}>
-        <button onClick={() => setSelected(null)} style={{
+        <button onClick={() => setSelectedId(null)} style={{
         display: "inline-flex",
         alignItems: "center",
         gap: 6,
@@ -296,7 +293,7 @@ export default function ModulesPage({
       opacity: loadingModules ? 0.6 : 1,
       transition: "opacity 0.2s"
     }}>
-          {modules.map(mod => <ModuleCard key={mod.id} mod={mod} onOpen={setSelected} />)}
+          {modules.map(mod => <ModuleCard key={mod.id} mod={mod} onOpen={(mod) => setSelectedId(mod.id)} />)}
         </div>}
     </div>;
 }

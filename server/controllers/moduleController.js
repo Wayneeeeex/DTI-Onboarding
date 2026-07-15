@@ -41,13 +41,11 @@ import { supabaseAdmin } from '../utils/supabaseAdmin.js';export async function 
 
       if (hasRejected && finalStatus !== 'COMPLETED') {
         finalStatus = 'action-required';
-      } else {
-        // 1. Time-based locking
+      } else if (finalStatus !== 'COMPLETED') {
         if (module.openAt && now < new Date(module.openAt)) {
           finalStatus = 'LOCKED';
           lockedReason = 'SCHEDULED';
         } 
-        // 2. Sequential locking
         else if (!previousCompleted) {
           finalStatus = 'LOCKED';
           lockedReason = 'PREVIOUS_INCOMPLETE';
@@ -67,6 +65,7 @@ import { supabaseAdmin } from '../utils/supabaseAdmin.js';export async function 
         order: module.order,
         openAt: module.openAt,
         status: finalStatus.toLowerCase().replace('_', '-'),
+        progress: finalStatus === 'COMPLETED' ? 100 : 0,
         lockedReason
       };
     });

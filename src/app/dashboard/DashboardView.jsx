@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
@@ -164,6 +164,8 @@ export default function DashboardView({
         total: quizQuestions.length
       });
 
+      loadData();
+
       // Reload all metrics, checklists and modules
       if (isEmployee) {
         const [modulesRes, meetingsRes, checklistRes] = await Promise.all([
@@ -183,40 +185,33 @@ export default function DashboardView({
     }
   };
 
-  useEffect(() => {
+  const loadData = useCallback(async () => {
     if (!isEmployee) return;
-    let cancelled = false;
-    async function loadData() {
-      setLoadingModules(true);
-      setLoadingMeetings(true);
-      setModulesError(null);
-      try {
-        const [modulesRes, meetingsRes, checklistRes] = await Promise.all([
-          api.onboarding.getModules(token),
-          api.employee.getMeetings(token),
-          api.employee.getChecklist(token)
-        ]);
-        if (!cancelled) {
-          setModules(modulesRes.modules || []);
-          setMeetings(meetingsRes.meetings || []);
-          setChecklist(checklistRes.checklist || []);
-          setCurrentPhase(checklistRes.employee?.currentPhase || "");
-        }
-      } catch (err) {
-        console.warn("[onboarding] data load failed:", err);
-        if (!cancelled) setModulesError("We couldn't load some of your onboarding dashboard details.");
-      } finally {
-        if (!cancelled) {
-          setLoadingModules(false);
-          setLoadingMeetings(false);
-        }
-      }
+    setLoadingModules(true);
+    setLoadingMeetings(true);
+    setModulesError(null);
+    try {
+      const [modulesRes, meetingsRes, checklistRes] = await Promise.all([
+        api.onboarding.getModules(token),
+        api.employee.getMeetings(token),
+        api.employee.getChecklist(token)
+      ]);
+      setModules(modulesRes.modules || []);
+      setMeetings(meetingsRes.meetings || []);
+      setChecklist(checklistRes.checklist || []);
+      setCurrentPhase(checklistRes.employee?.currentPhase || "");
+    } catch (err) {
+      console.warn("[onboarding] data load failed:", err);
+      setModulesError("We couldn't load some of your onboarding dashboard details.");
+    } finally {
+      setLoadingModules(false);
+      setLoadingMeetings(false);
     }
-    loadData();
-    return () => {
-      cancelled = true;
-    };
   }, [token, isEmployee]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   useEffect(() => {
     if (!isSupervisor) return;
@@ -585,7 +580,10 @@ export default function DashboardView({
                 </p>
 
                 <button
-                  onClick={() => setActiveQuiz(null)}
+                  onClick={() => {
+                    setActiveQuiz(null);
+                    loadData();
+                  }}
                   style={{
                     width: "100%", padding: 10, borderRadius: 8, border: "none",
                     background: C.signal, color: C.white, fontWeight: 700, fontSize: 13, cursor: "pointer"
