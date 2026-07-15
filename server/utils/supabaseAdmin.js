@@ -12,4 +12,6 @@ if (!supabaseUrl || !supabaseServiceKey) {
 
 // Initialize the Supabase Admin client with the Service Role key
 // This bypasses RLS and allows us to securely generate signed upload URLs on behalf of users.
-export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+export const supabaseAdmin = (supabaseUrl && supabaseServiceKey)
+  ? createClient(supabaseUrl, supabaseServiceKey)
+  : null;

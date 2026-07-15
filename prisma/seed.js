@@ -1,6 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../server/utils/db.js';
 import bcrypt from 'bcryptjs';
-const prisma = new PrismaClient();
 
 async function main() {
   const passwordHash = await bcrypt.hash('devpassword123', 10);
