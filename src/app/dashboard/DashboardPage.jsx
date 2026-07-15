@@ -12,7 +12,9 @@ import {
   ExternalLink,
   Sparkles,
   MessageSquare,
-  Video
+  Video,
+  MapPin,
+  Users
 } from "lucide-react";
 import { C, shadow, brand } from "../../lib/theme";
 import { api } from "../../lib/api";
@@ -189,7 +191,7 @@ export default function DashboardPage({
               justifyContent: "center",
               color: C.signal
             }}>
-              <Video size={18} />
+              <Users size={18} />
             </div>
             <div>
               <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight }}>
@@ -200,28 +202,19 @@ export default function DashboardPage({
               </div>
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <a 
-              href="https://meet.google.com" 
-              target="_blank" 
-              rel="noreferrer"
-              style={{
-                background: C.signal,
-                color: "#fff",
-                border: "none",
-                borderRadius: 8,
-                padding: "8px 16px",
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: "pointer",
-                textDecoration: "none",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6
-              }}
-            >
-              Join Meeting <ExternalLink size={12} />
-            </a>
+          <div style={{
+            border: `1px solid ${C.signal}`,
+            color: C.signal,
+            borderRadius: 8,
+            padding: "6px 12px",
+            fontSize: 11,
+            fontWeight: 700,
+            whiteSpace: "nowrap",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 4
+          }}>
+            <MapPin size={12} /> In-Person Meeting
           </div>
         </div>
       )}
