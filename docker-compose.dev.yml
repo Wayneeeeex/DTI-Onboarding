@@ -34,13 +34,10 @@ services:
       - .env
     environment:
       - REDIS_URL=redis://redis:6379 # Connect to the redis container, not localhost
-      - DATABASE_URL=postgresql://postgres:mysecretpassword@db:5432/dti11_dev
-      - DIRECT_URL=postgresql://postgres:mysecretpassword@db:5432/dti11_dev
     command: sh -c "npm install && npx prisma generate && npm run dev:server"
     restart: unless-stopped
     depends_on:
       - redis
-      - db
 
 
 
