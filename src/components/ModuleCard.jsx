@@ -9,24 +9,12 @@ export default function ModuleCard({
 }) {
   const Icon = moduleIconMap[mod.iconKey] || FileText;
   const accent = moduleAccent(mod.status);
-  return <div onClick={() => onOpen(mod)} style={{
-    background: C.canvas,
+  return <div onClick={() => onOpen(mod)} className="glass-card-elevated" style={{
     borderRadius: 20,
-    border: `1px solid ${C.seaFog}`,
-    boxShadow: shadow.card,
     overflow: "hidden",
-    transition: "box-shadow 0.2s, transform 0.2s",
     cursor: "pointer",
     display: "flex",
     flexDirection: "column"
-  }} onMouseEnter={e => {
-    const el = e.currentTarget;
-    el.style.boxShadow = shadow.md;
-    el.style.transform = "translateY(-2px)";
-  }} onMouseLeave={e => {
-    const el = e.currentTarget;
-    el.style.boxShadow = shadow.card;
-    el.style.transform = "translateY(0)";
   }}>
       {/* header band */}
       <div style={{

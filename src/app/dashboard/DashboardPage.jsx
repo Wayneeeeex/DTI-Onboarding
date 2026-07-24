@@ -14,7 +14,9 @@ import {
   MessageSquare,
   Video,
   MapPin,
-  Users
+  Users,
+  TrendingUp,
+  Layers
 } from "lucide-react";
 import { C, shadow, brand } from "../../lib/theme";
 import { api } from "../../lib/api";
@@ -167,8 +169,8 @@ export default function DashboardPage({
       {/* stat strip */}
       <div style={{
       display: "grid",
-      gridTemplateColumns: "repeat(4, 1fr)",
-      gap: 14,
+      gridTemplateColumns: isNarrow ? "repeat(2, 1fr)" : "repeat(4, 1fr)",
+      gap: 16,
       marginBottom: 28
     }}>
         {[{
@@ -176,72 +178,100 @@ export default function DashboardPage({
         value: hasModules ? `${completedCount}` : "—",
         sub: hasModules ? `of ${modules.length} modules` : "no modules yet",
         color: C.teal,
-        bar: hasModules ? completedCount / modules.length * 100 : 0
+        bar: hasModules ? completedCount / modules.length * 100 : 0,
+        icon: CheckCircle2
       }, {
         label: "Urgent Actions",
         value: hasModules ? `${urgentCount}` : "—",
         sub: hasModules ? "need attention" : "no modules yet",
         color: C.red,
-        bar: hasModules ? urgentCount / modules.length * 100 : 0
+        bar: hasModules ? urgentCount / modules.length * 100 : 0,
+        icon: AlertCircle
       }, {
         label: "Completion Rate",
         value: hasProgress ? `${user.progressPercent}%` : "—",
         sub: hasProgress ? "above cohort avg." : "not available yet",
-        color: C.midnight,
-        bar: hasProgress ? user.progressPercent : 0
+        color: C.signal,
+        bar: hasProgress ? user.progressPercent : 0,
+        icon: TrendingUp
       }, {
         label: "Steps Complete",
         value: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? `${user.stepsComplete}/${user.stepsTotal}` : "—",
         sub: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? "overall onboarding" : "not available yet",
-        color: C.signal,
-        bar: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? user.stepsComplete / Math.max(user.stepsTotal, 1) * 100 : 0
-      }].map(s => <div key={s.label} style={{
-        background: C.canvas,
-        borderRadius: 18,
-        padding: "18px 20px",
-        boxShadow: shadow.card,
-        border: `1px solid ${C.seaFog}`
-      }}>
-            <div style={{
-          fontSize: 30,
-          fontWeight: 800,
-          color: loadingModules ? C.slate : s.color,
-          letterSpacing: "-0.04em",
-          lineHeight: 1,
-          marginBottom: 4
-        }}>
-              {loadingModules ? "—" : s.value}
-            </div>
-            <div style={{
-          fontSize: 12,
-          fontWeight: 700,
-          color: C.midnight
-        }}>
-              {s.label}
-            </div>
-            <div style={{
-          fontSize: 11,
-          color: C.slate,
-          marginTop: 1,
-          marginBottom: 10
-        }}>
-              {loadingModules ? "loading…" : s.sub}
-            </div>
-            <div style={{
-          height: 3,
-          background: C.seaFog,
-          borderRadius: 99,
-          overflow: "hidden"
-        }}>
+        color: C.teal,
+        bar: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? user.stepsComplete / Math.max(user.stepsTotal, 1) * 100 : 0,
+        icon: Layers
+      }].map(s => {
+        const StatIcon = s.icon;
+        return (
+          <div key={s.label} className="glass-card-elevated" style={{
+            padding: "20px 22px",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between"
+          }}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+                <div style={{
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: C.slate,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em"
+                }}>
+                  {s.label}
+                </div>
+                <div style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 9,
+                  background: `${s.color}15`,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center"
+                }}>
+                  <StatIcon size={16} color={s.color} />
+                </div>
+              </div>
+
               <div style={{
-            width: `${loadingModules ? 0 : s.bar}%`,
-            height: "100%",
-            background: s.color,
-            borderRadius: 99,
-            transition: "width 0.5s ease"
-          }} />
+                fontSize: 32,
+                fontWeight: 800,
+                color: loadingModules ? C.slate : s.color,
+                letterSpacing: "-0.04em",
+                lineHeight: 1,
+                marginBottom: 6
+              }}>
+                {loadingModules ? "—" : s.value}
+              </div>
+
+              <div style={{
+                fontSize: 11,
+                color: C.slate,
+                marginBottom: 14,
+                fontWeight: 500
+              }}>
+                {loadingModules ? "loading…" : s.sub}
+              </div>
             </div>
-          </div>)}
+
+            <div style={{
+              height: 4,
+              background: C.seaFog,
+              borderRadius: 99,
+              overflow: "hidden"
+            }}>
+              <div style={{
+                width: `${loadingModules ? 0 : s.bar}%`,
+                height: "100%",
+                background: s.color,
+                borderRadius: 99,
+                transition: "width 0.5s ease"
+              }} />
+            </div>
+          </div>
+        );
+      })}
       </div>
 
       {/* ── Welcome Videos & Quick Links Section ── */}
@@ -252,11 +282,7 @@ export default function DashboardPage({
         marginBottom: 28
       }}>
         {/* Left Column: Orientation Videos Playlist */}
-        <div style={{
-          background: C.canvas,
-          borderRadius: 20,
-          border: `1px solid ${C.seaFog}`,
-          boxShadow: shadow.card,
+        <div className="glass-card-elevated" style={{
           padding: 24,
           display: "flex",
           flexDirection: "column",
@@ -427,11 +453,7 @@ export default function DashboardPage({
           gap: 16
         }}>
           {/* HRIS Card */}
-          <div style={{
-            background: C.canvas,
-            borderRadius: 20,
-            border: `1px solid ${C.seaFog}`,
-            boxShadow: shadow.card,
+          <div className="glass-card-elevated" style={{
             padding: 20,
             display: "flex",
             flexDirection: "column",
@@ -509,11 +531,7 @@ export default function DashboardPage({
           </div>
 
           {/* HeRO AI Card */}
-          <div style={{
-            background: `linear-gradient(135deg, ${C.canvas} 0%, ${C.ice} 100%)`,
-            borderRadius: 20,
-            border: `1px solid ${C.seaFog}`,
-            boxShadow: shadow.card,
+          <div className="glass-card-elevated" style={{
             padding: 20,
             display: "flex",
             flexDirection: "column",
@@ -588,11 +606,7 @@ export default function DashboardPage({
           </div>
 
           {/* Upcoming Meetings Card */}
-          <div style={{
-            background: C.canvas,
-            borderRadius: 20,
-            border: `1px solid ${C.seaFog}`,
-            boxShadow: shadow.card,
+          <div className="glass-card-elevated" style={{
             padding: 20,
             display: "flex",
             flexDirection: "column",

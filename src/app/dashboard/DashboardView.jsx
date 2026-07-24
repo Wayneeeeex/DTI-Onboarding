@@ -386,14 +386,15 @@ export default function DashboardView({
     return list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
   }, [meetings, modules, checklist, currentPhase]);
 
-  return <div style={{
-    display: "flex",
-    height: "100vh",
-    background: C.bg,
-    fontFamily: "Figtree, sans-serif",
-    overflow: "hidden",
-    position: "relative"
-  }}>
+  return <div 
+    className="dashboard-ambient-bg"
+    style={{
+      display: "flex",
+      height: "100vh",
+      fontFamily: "Figtree, sans-serif",
+      overflow: "hidden",
+      position: "relative"
+    }}>
       {isMobile && isSidebarOpen && (
         <div
           onClick={() => setIsSidebarOpen(false)}

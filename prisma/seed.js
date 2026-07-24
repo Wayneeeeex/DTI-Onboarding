@@ -44,6 +44,19 @@ async function main() {
     }
   });
 
+  const developer = await prisma.user.upsert({
+    where: { email: 'developer@dev.local' },
+    update: {},
+    create: {
+      fullName: 'Developer Account',
+      email: 'developer@dev.local',
+      employeeId: 'DEV-000',
+      passwordHash,
+      role: 'DEVELOPER',
+      mustChangePassword: false
+    }
+  });
+
   // Phases
   const defaultPhases = [
     { name: 'PREPARATION', order: 1, description: 'Pre-employment prep' },

@@ -7,6 +7,7 @@ export default function Input({
   placeholder,
   value,
   onChange,
+  icon: Icon,
   suffix,
   onSuffixClick,
   focused,
@@ -14,51 +15,100 @@ export default function Input({
   loading
 }) {
   const active = focused === id;
-  return <div>
-      <label style={{
-      display: "block",
-      fontSize: 12,
-      fontWeight: 700,
-      color: active ? C.midnight : C.slate,
-      marginBottom: 6,
-      letterSpacing: "0.04em",
-      textTransform: "uppercase",
-      transition: "color 0.15s"
-    }}>
-        {label}
-      </label>
-      <div style={{
-      position: "relative"
-    }}>
-        <input type={type} placeholder={placeholder} value={value} onChange={e => onChange(e.target.value)} onFocus={() => setFocused(id)} onBlur={() => setFocused(null)} disabled={loading} style={{
-        width: "100%",
-        padding: "14px 20px",
-        paddingRight: suffix ? 48 : 20,
-        borderRadius: 24,
-        border: `1.5px solid ${active ? C.teal : C.seaFog}`,
-        outline: "none",
-        fontSize: 14,
-        fontFamily: "Figtree, sans-serif",
-        fontWeight: 400,
-        color: C.midnight,
-        background: loading ? C.bg : C.canvas,
-        transition: "border-color 0.18s, box-shadow 0.18s",
-        boxShadow: active ? `0 0 0 3px rgba(66,179,177,0.14)` : "none",
-        boxSizing: "border-box"
-      }} />
-        {suffix && <div style={{
-        position: "absolute",
-        right: 16,
-        top: "50%",
-        transform: "translateY(-50%)",
-        color: C.slate,
-        display: "flex",
-        alignItems: "center",
-        cursor: "pointer"
-      }} onClick={onSuffixClick}>
+  return (
+    <div>
+      {label && (
+        <label
+          htmlFor={id}
+          style={{
+            display: "block",
+            fontSize: 12,
+            fontWeight: 700,
+            color: active ? C.signal : C.slate,
+            marginBottom: 7,
+            letterSpacing: "0.05em",
+            textTransform: "uppercase",
+            transition: "color 0.2s ease"
+          }}
+        >
+          {label}
+        </label>
+      )}
+      <div style={{ position: "relative" }}>
+        {Icon && (
+          <div
+            style={{
+              position: "absolute",
+              left: 16,
+              top: "50%",
+              transform: "translateY(-50%)",
+              color: active ? C.signal : C.slate,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              pointerEvents: "none",
+              transition: "color 0.2s ease",
+              zIndex: 2
+            }}
+          >
+            <Icon size={18} strokeWidth={2} />
+          </div>
+        )}
+        <input
+          id={id}
+          type={type}
+          placeholder={placeholder}
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          onFocus={() => setFocused && setFocused(id)}
+          onBlur={() => setFocused && setFocused(null)}
+          disabled={loading}
+          style={{
+            width: "100%",
+            padding: "14px 20px",
+            paddingLeft: Icon ? 46 : 20,
+            paddingRight: suffix ? 46 : 20,
+            borderRadius: 16,
+            border: `1.5px solid ${active ? C.signal : C.seaFog}`,
+            outline: "none",
+            fontSize: 14,
+            fontFamily: "Figtree, sans-serif",
+            fontWeight: 500,
+            color: C.midnight,
+            background: loading ? C.bg : C.canvas,
+            transition: "all 0.2s ease",
+            boxShadow: active
+              ? `0 0 0 4px rgba(78, 154, 217, 0.18)`
+              : "0 1px 2px rgba(0,0,0,0.03)",
+            boxSizing: "border-box"
+          }}
+        />
+        {suffix && (
+          <div
+            style={{
+              position: "absolute",
+              right: 16,
+              top: "50%",
+              transform: "translateY(-50%)",
+              color: C.slate,
+              display: "flex",
+              alignItems: "center",
+              cursor: "pointer",
+              padding: 4,
+              borderRadius: 6,
+              transition: "color 0.15s ease"
+            }}
+            onClick={onSuffixClick}
+            tabIndex={0}
+            role="button"
+            aria-label="Toggle input action"
+          >
             {suffix}
-          </div>}
+          </div>
+        )}
       </div>
-    </div>;
+    </div>
+  );
 }
+
 
