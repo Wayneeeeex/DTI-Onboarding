@@ -12,11 +12,12 @@ export const moduleIconMap = {
 };
 
 export function moduleAccent(status) {
-  if (status === "action-required") return {
+  const s = (status || "").toString().toLowerCase().replace("_", "-");
+  if (s === "action-required") return {
     color: C.red,
     bg: C.redTint
   };
-  if (status === "completed") return {
+  if (s === "completed") return {
     color: C.teal,
     bg: C.tealTint
   };

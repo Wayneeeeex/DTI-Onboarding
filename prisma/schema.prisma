@@ -124,7 +124,7 @@ model OnboardingModule {
   description String?
   type        ModuleType @default(TEXT_CONTENT)
   content     Json?
-  order       Int
+  order       Int      @default(0)
   isArchived  Boolean  @default(false)
   openAt      DateTime?
 
@@ -163,7 +163,7 @@ model Requirement {
   phase        Phase             @relation(fields: [phaseId], references: [id])
   moduleId     String?
   module       OnboardingModule? @relation(fields: [moduleId], references: [id])
-  order        Int
+  order        Int               @default(0)
   isArchived   Boolean           @default(false)
 
   submissions  RequirementSubmission[]

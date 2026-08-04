@@ -43,6 +43,8 @@ router.post('/modules', adminController.createModule);
 router.get('/modules', adminController.getModules);
 router.patch('/modules/:id', adminController.updateModule);
 router.delete('/modules/:id', adminController.archiveModule);
+router.delete('/modules/:id/permanent', adminController.deleteModulePermanent);
+router.post('/modules/upload-url', adminController.generateModuleUploadUrl);
 router.put('/modules/:id/quiz', adminController.upsertQuiz);
 
 // Dashboard

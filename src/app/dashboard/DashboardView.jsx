@@ -271,7 +271,7 @@ export default function DashboardView({
     // separate route, once the backend exposes that field).
     content = {
       dashboard: <DashboardPage user={user} token={token} modules={modules} meetings={meetings} loadingModules={loadingModules || loadingMeetings} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
-      modules: <ModulesPage modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} />,
+      modules: <ModulesPage token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       calendar: <CalendarPage modules={modules} meetings={meetings} />,
@@ -456,6 +456,7 @@ export default function DashboardView({
       {/* Module detail sheet is an employee-only interaction */}
       {isEmployee && (
         <ModuleDetailSheet 
+          token={token}
           module={selectedModule} 
           onClose={() => setSelectedModule(null)} 
           onViewFullDetails={handleViewFullDetails}
@@ -463,6 +464,7 @@ export default function DashboardView({
             setSelectedModule(null);
             startQuiz(quizId);
           }}
+          onRefreshModules={loadData}
         />
       )}
 

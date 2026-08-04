@@ -12,6 +12,7 @@ router.use(requireRole('EMPLOYEE', 'DEVELOPER', 'SUPERVISOR', 'PEER_PARTNER'));
 router.get('/', moduleController.getMyModules);
 
 // VLE Engine Endpoints
+router.post('/reset-progress', moduleController.resetMyProgress);
 router.post('/:id/progress', moduleController.updateProgress);
 router.post('/:id/upload-url', moduleController.generateUploadUrl);
 router.post('/:id/submit', moduleController.submitModule);

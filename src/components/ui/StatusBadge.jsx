@@ -37,14 +37,17 @@ const statusConfig = {
 };
 
 export default function StatusBadge({
-  type
+  type,
+  status
 }) {
+  const sKey = (type || status || "").toString().toLowerCase().replace("_", "-");
+  const badgeConfig = statusConfig[sKey] || statusConfig["not-started"];
   const {
     label,
     color,
     bg,
     Icon
-  } = statusConfig[type] || statusConfig["not-started"];
+  } = badgeConfig;
   return <span style={{
     display: "inline-flex",
     alignItems: "center",

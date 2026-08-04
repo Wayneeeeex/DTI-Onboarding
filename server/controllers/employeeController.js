@@ -490,22 +490,27 @@ export async function requestTraining(req, res) {
     const userId = req.user.userId;
     const { title } = req.body;
 
-    if (!title) {
+    if (!title || !title.trim()) {
       return res.status(400).json({ error: 'Training title is required' });
+    }
+
+    const userExists = await prisma.user.findUnique({ where: { id: userId } });
+    if (!userExists) {
+      return res.status(404).json({ error: 'User profile not found. Please log in again.' });
     }
 
     const training = await prisma.trainingRecord.create({
       data: {
         userId,
-        title,
+        title: title.trim(),
         status: "REQUESTED"
       }
     });
 
     res.status(201).json({ training });
   } catch (error) {
-    console.error('requestTraining error:', error);
-    res.status(500).json({ error: 'Failed to request training' });
+    console.error('requestTraining error:', error.message, '| stack:', error.stack);
+    res.status(500).json({ error: error.message || 'Failed to request training' });
   }
 }
 
@@ -519,7 +524,7 @@ export async function getTrainings(req, res) {
     res.json({ trainings });
   } catch (error) {
     console.error('getTrainings error:', error);
-    res.status(500).json({ error: 'Failed to fetch requested trainings' });
+    res.status(500).json({ error: error.message || 'Failed to fetch requested trainings' });
   }
 }
 

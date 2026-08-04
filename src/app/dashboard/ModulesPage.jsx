@@ -1,231 +1,581 @@
 import { useState, useEffect } from "react";
-import { ArrowLeft, FileText, ChevronRight } from "lucide-react";
+import { ArrowLeft, FileText, ChevronRight, Download, Loader2 } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { moduleIconMap, moduleAccent } from "../../lib/utils";
 import StatusBadge from "../../components/ui/StatusBadge";
 import ModuleCard from "../../components/ModuleCard";
+import { api } from "../../lib/api";
 
 export default function ModulesPage({
+  token,
   modules,
   loadingModules,
   modulesError,
   initialSelectedId,
   onFocusHandled,
-  onStartQuiz
+  onStartQuiz,
+  onRefreshModules
 }) {
   const [selectedId, setSelectedId] = useState(null);
+  const [activeStep, setActiveStep] = useState(0); // 0 = Overview, 1..N = Lessons
+  const [maxReachedStep, setMaxReachedStep] = useState(0);
+  const [completing, setCompleting] = useState(false);
   const selected = modules.find(m => m.id === selectedId) || null;
+
+  // Restore maxReachedStep from localStorage / status whenever selectedId changes
+  useEffect(() => {
+    if (!selected) {
+      setActiveStep(0);
+      setMaxReachedStep(0);
+      return;
+    }
+    const contentObj = typeof selected.content === "string" 
+      ? (() => { try { return JSON.parse(selected.content); } catch { return {}; } })()
+      : (selected.content || {});
+    const rawLessons = selected.lessons || contentObj.lessons || selected.tasks || contentObj.tasks || [];
+    const total = Array.isArray(rawLessons) ? rawLessons.length : 0;
+    const isCompleted = selected.status === "completed" || selected.status === "COMPLETED";
+
+    const storageKey = `dti_step_progress_${selected.id}`;
+    const stored = localStorage.getItem(storageKey);
+    const savedMax = stored ? parseInt(stored, 10) : 0;
+
+    const initialMax = isCompleted ? Math.max(total, 1) : Math.max(savedMax, 0);
+    setMaxReachedStep(initialMax);
+    setActiveStep(0);
+  }, [selectedId, selected?.status]);
 
   useEffect(() => {
     if (!initialSelectedId) return;
     const match = modules.find(m => m.id === initialSelectedId);
-    if (match) setSelectedId(match.id);
+    if (match) {
+      setSelectedId(match.id);
+    }
     onFocusHandled?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const handleStepChange = (newStep) => {
+    setActiveStep(newStep);
+
+    if (selected && newStep > maxReachedStep) {
+      setMaxReachedStep(newStep);
+
+      const storageKey = `dti_step_progress_${selected.id}`;
+      localStorage.setItem(storageKey, String(newStep));
+
+      const contentObj = typeof selected.content === "string" 
+        ? (() => { try { return JSON.parse(selected.content); } catch { return {}; } })()
+        : (selected.content || {});
+      const rawLessons = selected.lessons || contentObj.lessons || selected.tasks || contentObj.tasks || [];
+      const total = Array.isArray(rawLessons) ? rawLessons.length : 0;
+      const isCompleted = total > 0 && newStep >= total;
+
+      // Non-blocking silent background API sync (0ms UI latency, no dashboard re-render)
+      if (token) {
+        api.onboarding.updateProgress(token, selected.id, {
+          status: isCompleted ? "COMPLETED" : "IN_PROGRESS"
+        }).catch(err => {
+          console.warn("Background step progress sync warning:", err);
+        });
+      }
+    }
+  };
+
   const hasModules = modules.length > 0;
 
+  const handleCompleteModule = async () => {
+    if (!selected || completing) return;
+    setCompleting(true);
+    try {
+      const storageKey = `dti_step_progress_${selected.id}`;
+      const rawLessons = selected.lessons || selected.content?.lessons || selected.content?.tasks || [];
+      const total = Array.isArray(rawLessons) ? rawLessons.length : 1;
+      localStorage.setItem(storageKey, String(total));
+      setMaxReachedStep(total);
+
+      if (token) {
+        await api.onboarding.updateProgress(token, selected.id, { status: "COMPLETED" });
+      }
+      await onRefreshModules?.();
+      setSelectedId(null);
+      alert(`🎉 "${selected.title}" marked as completed!`);
+    } catch (err) {
+      console.warn("Failed to update module progress:", err);
+      alert("Unable to mark module as complete. Please try again.");
+    } finally {
+      setCompleting(false);
+    }
+  };
+
   if (selected) {
-    const Icon = moduleIconMap[selected.iconKey] || FileText;
-    const accent = moduleAccent(selected.status);
-    return <div style={{
-      fontFamily: "Figtree, sans-serif"
-    }}>
-        <button onClick={() => setSelectedId(null)} style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        background: "none",
-        border: "none",
-        color: C.signal,
-        fontSize: 13,
-        fontWeight: 600,
-        cursor: "pointer",
-        padding: 0,
-        marginBottom: 22
-      }}>
-          <ArrowLeft size={15} />
-          Back to all modules
+    const contentObj = typeof selected.content === "string" 
+      ? (() => { try { return JSON.parse(selected.content); } catch { return {}; } })()
+      : (selected.content || {});
+
+    const Icon = moduleIconMap[selected.iconKey] || moduleIconMap[selected.type?.toLowerCase()] || FileText;
+    const accent = moduleAccent(selected.status) || { color: C.signal, bg: C.ice };
+
+    const rawLessons = selected.lessons || contentObj.lessons || selected.tasks || contentObj.tasks || [];
+    const lessonsList = Array.isArray(rawLessons) ? rawLessons : [];
+
+    const attachedFile = contentObj.attachedFile || (contentObj.fileName ? { fileName: contentObj.fileName, fileUrl: contentObj.fileUrl, fileSize: contentObj.fileSize } : null);
+
+    const totalSteps = lessonsList.length;
+    const currentLessonIndex = activeStep - 1;
+    const currentLesson = currentLessonIndex >= 0 && currentLessonIndex < totalSteps ? lessonsList[currentLessonIndex] : null;
+
+    return <div style={{ fontFamily: "Figtree, sans-serif" }}>
+        <button onClick={() => { setSelectedId(null); setActiveStep(0); }} style={{
+          background: "none", border: "none", cursor: "pointer", color: C.signal,
+          fontFamily: "Figtree, sans-serif", fontSize: 13, fontWeight: 600,
+          display: "flex", alignItems: "center", gap: 6, marginBottom: 20
+        }}>
+          <ArrowLeft size={14} /> Back to all modules
         </button>
 
-        {/* header */}
-        <div style={{
-        display: "flex",
-        alignItems: "flex-start",
-        gap: 16,
-        marginBottom: 24
-      }}>
+        {/* Module Header */}
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 16, marginBottom: 24 }}>
           <div style={{
-          width: 54,
-          height: 54,
-          borderRadius: 16,
-          background: accent.bg,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0
-        }}>
-            <Icon size={24} color={accent.color} strokeWidth={1.8} />
+            width: 48, height: 48, borderRadius: 16, background: accent.bg, color: accent.color,
+            display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0
+          }}>
+            <Icon size={22} color={accent.color || C.signal} />
           </div>
           <div>
-            <h1 style={{
-            fontSize: 24,
-            fontWeight: 800,
-            color: C.midnight,
-            margin: "0 0 6px",
-            letterSpacing: "-0.03em"
-          }}>
+            <h1 style={{ fontSize: 24, fontWeight: 800, color: C.midnight, letterSpacing: "-0.03em", margin: "0 0 6px" }}>
               {selected.title}
             </h1>
-            <StatusBadge type={selected.status} />
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <StatusBadge status={selected.status} />
+              {selected.description && (
+                <span style={{ fontSize: 13, color: C.slate }}>{selected.description}</span>
+              )}
+            </div>
           </div>
         </div>
 
-        <p style={{
-        fontSize: 14,
-        color: C.slate,
-        lineHeight: 1.65,
-        margin: "0 0 24px",
-        maxWidth: 720,
-        fontWeight: 400
-      }}>
-          {selected.desc}
-        </p>
-
-        {/* progress card */}
-        <div style={{
-        background: C.canvas,
-        border: `1px solid ${C.seaFog}`,
-        borderRadius: 18,
-        boxShadow: shadow.card,
-        padding: "20px 24px",
-        marginBottom: 24,
-        maxWidth: 720
-      }}>
+        {/* Step Navigation Pills Stepper */}
+        {totalSteps > 0 && (
           <div style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-end",
-          marginBottom: 12
-        }}>
-            <span style={{
-            fontSize: 11,
-            fontWeight: 700,
-            color: C.slate,
-            letterSpacing: "0.06em",
-            textTransform: "uppercase"
+            display: "flex", alignItems: "center", gap: 8, overflowX: "auto", paddingBottom: 8, marginBottom: 24, maxWidth: 720
           }}>
-              Your Progress
-            </span>
-            <span style={{
-            fontSize: 26,
-            fontWeight: 800,
-            color: accent.color,
-            letterSpacing: "-0.03em"
-          }}>
-              {selected.progress}%
-            </span>
-          </div>
-          <div style={{
-          height: 6,
-          background: C.seaFog,
-          borderRadius: 99,
-          overflow: "hidden"
-        }}>
-            <div style={{
-            width: `${selected.progress}%`,
-            height: "100%",
-            background: accent.color,
-            borderRadius: 99,
-            transition: "width 0.5s ease"
-          }} />
-          </div>
-          {selected.dueLabel && <div style={{
-          fontSize: 12,
-          color: C.slate,
-          marginTop: 12,
-          fontWeight: 500
-        }}>
-              {selected.dueLabel}
-            </div>}
-        </div>
+            <button
+              onClick={() => handleStepChange(0)}
+              style={{
+                padding: "7px 14px", borderRadius: 20,
+                border: `1px solid ${selected.status === "completed" ? C.teal : activeStep === 0 ? C.signal : C.seaFog}`,
+                background: selected.status === "completed"
+                  ? (activeStep === 0 ? C.teal : C.tealTint)
+                  : (activeStep === 0 ? C.signal : C.canvas),
+                color: selected.status === "completed"
+                  ? (activeStep === 0 ? C.canvas : C.teal)
+                  : (activeStep === 0 ? C.canvas : C.midnight),
+                fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
+                display: "inline-flex", alignItems: "center", gap: 6
+              }}
+            >
+              📌 Overview
+            </button>
+            {lessonsList.map((lItem, idx) => {
+              const lNum = idx + 1;
+              const isActive = activeStep === lNum;
+              const isCompletedModule = selected.status === "completed" || selected.status === "COMPLETED";
+              const isStepDone = isCompletedModule || maxReachedStep >= lNum;
+              const isUnlocked = isCompletedModule || lNum <= maxReachedStep + 1;
 
-        {/* contents */}
-        {selected.type === "QUIZ" ? (
-          <div style={{ maxWidth: 720, marginBottom: 28 }}>
-            <div style={{
-              padding: "20px 24px", borderRadius: 16,
-              border: `1px solid ${C.signal}33`, background: `${C.signal}08`,
-              display: "flex", alignItems: "center", gap: 16, marginBottom: 20
-            }}>
-              <div style={{
-                width: 44, height: 44, borderRadius: 12, background: C.signal,
-                display: "flex", alignItems: "center", justifyContent: "center",
-                flexShrink: 0, fontSize: 20
-              }}>
-                📝
-              </div>
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight, marginBottom: 4 }}>
-                  This module includes a quiz
-                </div>
-                <div style={{ fontSize: 12, color: C.slate }}>
-                  Click "Take Quiz" below to start. Your answers will be auto-graded and your supervisor will be notified.
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div style={{ maxWidth: 720, marginBottom: 28 }}>
-            <div style={{
-              fontSize: 11, fontWeight: 700, color: C.slate,
-              letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 12
-            }}>
-              Module Contents
-            </div>
-            {Array.isArray(selected.tasks) && selected.tasks.length > 0 ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {selected.tasks.map((task, i) => (
-                  <div key={i} style={{
-                    padding: "12px 16px", borderRadius: 12,
-                    border: `1px solid ${C.seaFog}`, background: C.canvas,
-                    fontSize: 13.5, color: C.midnight, fontWeight: 500
+              const rawTitle = typeof lItem === "string" ? lItem : (lItem?.title || "");
+              const displayTitle = (!rawTitle || rawTitle.trim() === String(lNum)) ? `Lesson ${lNum}` : rawTitle;
+
+              // Green styling for completed items
+              const borderColor = isCompletedModule
+                ? C.teal
+                : isActive
+                ? C.signal
+                : isStepDone
+                ? C.teal
+                : C.seaFog;
+
+              const bgStyle = isCompletedModule
+                ? (isActive ? C.teal : C.tealTint)
+                : isActive
+                ? C.signal
+                : isStepDone
+                ? C.tealTint
+                : isUnlocked
+                ? C.canvas
+                : C.bg;
+
+              const textStyle = isCompletedModule
+                ? (isActive ? C.canvas : C.teal)
+                : isActive
+                ? C.canvas
+                : isStepDone
+                ? C.teal
+                : isUnlocked
+                ? C.midnight
+                : C.slate;
+
+              return (
+                <button
+                  key={idx}
+                  disabled={!isUnlocked}
+                  onClick={() => isUnlocked && handleStepChange(lNum)}
+                  style={{
+                    padding: "7px 14px", borderRadius: 20,
+                    border: `1px solid ${borderColor}`,
+                    background: bgStyle,
+                    color: textStyle,
+                    fontSize: 12, fontWeight: 700, cursor: isUnlocked ? "pointer" : "not-allowed",
+                    opacity: isUnlocked ? 1 : 0.45,
+                    whiteSpace: "nowrap",
+                    display: "inline-flex", alignItems: "center", gap: 6
+                  }}
+                  title={isUnlocked ? `Go to ${displayTitle}` : `Complete previous lessons to unlock ${displayTitle}`}
+                >
+                  <span style={{
+                    width: 18, height: 18, borderRadius: "50%",
+                    background: isCompletedModule
+                      ? (isActive ? "rgba(255,255,255,0.25)" : C.teal)
+                      : isActive
+                      ? "rgba(255,255,255,0.25)"
+                      : isStepDone
+                      ? C.teal
+                      : isUnlocked
+                      ? C.ice
+                      : C.seaFog,
+                    color: isCompletedModule
+                      ? C.canvas
+                      : isActive
+                      ? C.canvas
+                      : isStepDone
+                      ? C.canvas
+                      : isUnlocked
+                      ? C.signal
+                      : C.slate,
+                    fontSize: 10, display: "inline-flex", alignItems: "center", justifyContent: "center"
                   }}>
-                    {typeof task === "string" ? task : task.title}
-                  </div>
-                ))}
+                    {isStepDone ? "✓" : isUnlocked ? lNum : "🔒"}
+                  </span>
+                  <span style={{ maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {displayTitle}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* STEP 0: OVERVIEW & ORIENTATION GUIDE */}
+        {activeStep === 0 && (
+          <div style={{ maxWidth: 720, display: "flex", flexDirection: "column", gap: 24 }}>
+            {/* Overview Card */}
+            <div style={{
+              background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
+              boxShadow: shadow.card, padding: "24px 28px"
+            }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: C.slate, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 8 }}>
+                Module Overview & What to Expect
               </div>
-            ) : (
+              <h2 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, margin: "0 0 12px" }}>
+                Welcome to {selected.title}
+              </h2>
+              <p style={{ fontSize: 14, color: C.slate, lineHeight: 1.65, margin: "0 0 20px" }}>
+                {selected.description || "This onboarding module guides you step-by-step through key topics, materials, and guidelines to prepare you for success."}
+              </p>
+
               <div style={{
-                padding: "20px 18px", borderRadius: 14,
-                border: `1px dashed ${C.seaFog}`,
-                textAlign: "center", fontSize: 12, color: C.slate
+                background: C.bg, padding: "16px 20px", borderRadius: 14, border: `1px solid ${C.seaFog}`,
+                fontSize: 13, color: C.midnight, display: "flex", flexDirection: "column", gap: 6
               }}>
-                No individual lessons have been listed for this module yet.
+                <div style={{ fontWeight: 700, color: C.signal }}>
+                  💡 How this module works:
+                </div>
+                <div style={{ color: C.slate }}>
+                  • Work through the <strong>{totalSteps} lesson{totalSteps === 1 ? "" : "s"}</strong> progressively using the stepper navigation.<br/>
+                  • Read each lesson's instructions and download any attached reference files.<br/>
+                  • Once you complete the final lesson, click <strong>Finish & Complete Module</strong> to update your onboarding record.
+                </div>
               </div>
+            </div>
+
+            {/* Attached Overview Material */}
+            {attachedFile && (
+              <div style={{
+                padding: "18px 22px", borderRadius: 18,
+                border: `1px solid ${C.seaFog}`, background: C.canvas,
+                boxShadow: shadow.card, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div style={{
+                    width: 44, height: 44, borderRadius: 14, background: C.ice, color: C.signal,
+                    display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0
+                  }}>
+                    <FileText size={22} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight }}>
+                      {typeof attachedFile === "string" ? "Orientation Document" : (attachedFile.fileName || "Orientation Document")}
+                    </div>
+                    <div style={{ fontSize: 12, color: C.slate, marginTop: 2 }}>
+                      Primary Orientation Reference File {typeof attachedFile === "object" && attachedFile?.fileSize ? `(${Math.round(attachedFile.fileSize / 1024)} KB)` : ""}
+                    </div>
+                  </div>
+                </div>
+                {(typeof attachedFile === "string" ? attachedFile : attachedFile?.fileUrl) && (
+                  <a
+                    href={typeof attachedFile === "string" ? attachedFile : attachedFile.fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: "inline-flex", alignItems: "center", gap: 6,
+                      padding: "9px 18px", borderRadius: 12, background: C.signal,
+                      color: C.canvas, fontSize: 13, fontWeight: 600, textDecoration: "none",
+                      boxShadow: shadow.card, flexShrink: 0
+                    }}
+                  >
+                    <Download size={14} /> View / Download File
+                  </a>
+                )}
+              </div>
+            )}
+
+            {/* Lesson Roadmap Preview */}
+            <div style={{
+              background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
+              boxShadow: shadow.card, padding: "20px 24px"
+            }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: C.slate, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 12 }}>
+                Lesson Roadmap ({totalSteps} Steps)
+              </div>
+              {totalSteps > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {lessonsList.map((task, i) => {
+                    const lNum = i + 1;
+                    const isCompleted = selected.status === "completed";
+                    const isUnlocked = isCompleted || lNum <= maxReachedStep;
+
+                    const rawTitle = typeof task === "string" ? task : (task?.title || task?.name || "");
+                    const displayTitle = (!rawTitle || rawTitle.trim() === String(lNum)) ? `Lesson ${lNum}` : rawTitle;
+                    const lessonFile = typeof task === "object" ? (task.file || task.attachedFile) : null;
+
+                    return (
+                      <div
+                        key={i}
+                        onClick={() => isUnlocked && handleStepChange(lNum)}
+                        style={{
+                          padding: "14px 18px", borderRadius: 14,
+                          border: `1px solid ${C.seaFog}`, background: isUnlocked ? C.bg : "#f8fafc",
+                          opacity: isUnlocked ? 1 : 0.6,
+                          cursor: isUnlocked ? "pointer" : "not-allowed",
+                          fontSize: 13.5, color: isUnlocked ? C.midnight : C.slate, fontWeight: 600,
+                          display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
+                          transition: "all 0.15s ease"
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                          <div style={{
+                            width: 26, height: 26, borderRadius: 8,
+                            background: isUnlocked ? C.ice : C.seaFog,
+                            color: isUnlocked ? C.signal : C.slate,
+                            display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, flexShrink: 0
+                          }}>
+                            {isUnlocked ? lNum : "🔒"}
+                          </div>
+                          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayTitle}</span>
+                        </div>
+                        {isUnlocked ? (
+                          lessonFile && (
+                            <span style={{ fontSize: 11.5, color: C.signal, background: C.ice, padding: "4px 8px", borderRadius: 6, fontWeight: 700 }}>
+                              📎 Attached File
+                            </span>
+                          )
+                        ) : (
+                          <span style={{ fontSize: 11, color: C.slate, fontStyle: "italic" }}>
+                            🔒 Locked
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div style={{ padding: "18px 16px", borderRadius: 14, border: `1px dashed ${C.seaFog}`, textAlign: "center", fontSize: 12, color: C.slate }}>
+                  No individual lessons listed for this module yet.
+                </div>
+              )}
+            </div>
+
+            {/* Start Button */}
+            {selected.type === "QUIZ" ? (
+              <button
+                onClick={() => onStartQuiz?.(selected.id)}
+                style={{
+                  padding: "14px 32px", borderRadius: 24, border: "none",
+                  background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
+                  fontSize: 14, fontWeight: 700, cursor: "pointer",
+                  display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "fit-content"
+                }}
+              >
+                Take Quiz Now <ChevronRight size={16} />
+              </button>
+            ) : totalSteps > 0 ? (
+              <button
+                onClick={() => handleStepChange(1)}
+                style={{
+                  padding: "14px 32px", borderRadius: 24, border: "none",
+                  background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
+                  fontSize: 14, fontWeight: 700, cursor: "pointer",
+                  display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "fit-content"
+                }}
+              >
+                Start Module & Go to Lesson 1 <ChevronRight size={16} />
+              </button>
+            ) : (
+              selected.status !== "completed" && (
+                <button
+                  onClick={handleCompleteModule}
+                  disabled={completing}
+                  style={{
+                    padding: "14px 32px", borderRadius: 24, border: "none",
+                    background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
+                    fontSize: 14, fontWeight: 700, cursor: completing ? "default" : "pointer",
+                    display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "fit-content"
+                  }}
+                >
+                  {completing ? <Loader2 size={16} style={{ animation: "spin 0.8s linear infinite" }} /> : "Complete Module & Finish"}
+                  <ChevronRight size={16} />
+                </button>
+              )
             )}
           </div>
         )}
 
-        {selected.status !== "completed" && (
-          <button
-            onClick={() => {
-              if (selected.type === "QUIZ") {
-                onStartQuiz?.(selected.id);
-              }
-            }}
-            style={{
-              padding: "13px 28px", borderRadius: 24, border: "none",
-              background: selected.status === "action-required" ? C.red : C.signal,
-              color: C.canvas, fontFamily: "Figtree, sans-serif",
-              fontSize: 13.5, fontWeight: 600, cursor: "pointer",
-              display: "inline-flex", alignItems: "center", gap: 6
-            }}
-          >
-            {selected.type === "QUIZ" ? "Take Quiz" : (selected.status === "action-required" ? "Take Action" : "Continue")}
-            <ChevronRight size={14} />
-          </button>
+        {/* STEP 1..N: PROGRESSIVE LESSON VIEW */}
+        {activeStep > 0 && currentLesson && (
+          <div style={{ maxWidth: 720, display: "flex", flexDirection: "column", gap: 24 }}>
+            <div style={{
+              background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
+              boxShadow: shadow.card, padding: "26px 30px"
+            }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                <span style={{
+                  padding: "4px 12px", borderRadius: 12, background: C.ice, color: C.signal,
+                  fontSize: 11.5, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase"
+                }}>
+                  LESSON {activeStep} OF {totalSteps}
+                </span>
+                <span style={{ fontSize: 12, color: C.slate, fontWeight: 600 }}>
+                  Step {activeStep} / {totalSteps}
+                </span>
+              </div>
+
+              <h2 style={{ fontSize: 22, fontWeight: 800, color: C.midnight, margin: "0 0 16px", letterSpacing: "-0.02em" }}>
+                {typeof currentLesson === "string" ? currentLesson : (currentLesson?.title || `Lesson ${activeStep}`)}
+              </h2>
+
+              {typeof currentLesson === "object" && currentLesson.notes && (
+                <div style={{
+                  padding: "16px 20px", borderRadius: 14, background: C.bg,
+                  border: `1px solid ${C.seaFog}`, fontSize: 14, color: C.midnight,
+                  lineHeight: 1.7, marginBottom: 20, whiteSpace: "pre-line"
+                }}>
+                  {currentLesson.notes}
+                </div>
+              )}
+
+              {/* Per-Lesson Attached File */}
+              {typeof currentLesson === "object" && (currentLesson.file || currentLesson.attachedFile) && (
+                <div style={{
+                  padding: "16px 20px", borderRadius: 16, border: `1px solid ${C.seaFog}`,
+                  background: C.ice, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                    <div style={{
+                      width: 40, height: 40, borderRadius: 12, background: C.canvas, color: C.signal,
+                      display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0
+                    }}>
+                      <FileText size={20} />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13.5, fontWeight: 700, color: C.midnight, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {typeof (currentLesson.file || currentLesson.attachedFile) === "string"
+                          ? "Lesson Resource Document"
+                          : ((currentLesson.file || currentLesson.attachedFile).fileName || "Lesson Reference Document")}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: C.slate, marginTop: 2 }}>
+                        Resource file for Lesson {activeStep}
+                      </div>
+                    </div>
+                  </div>
+                  <a
+                    href={typeof (currentLesson.file || currentLesson.attachedFile) === "string"
+                      ? (currentLesson.file || currentLesson.attachedFile)
+                      : (currentLesson.file || currentLesson.attachedFile).fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: "inline-flex", alignItems: "center", gap: 6,
+                      padding: "8px 16px", borderRadius: 12, background: C.signal,
+                      color: C.canvas, fontSize: 12.5, fontWeight: 600, textDecoration: "none",
+                      boxShadow: shadow.card, flexShrink: 0
+                    }}
+                  >
+                    <Download size={14} /> Download File
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Stepper Controls */}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <button
+                onClick={() => handleStepChange(Math.max(0, activeStep - 1))}
+                style={{
+                  padding: "12px 22px", borderRadius: 20, border: `1px solid ${C.seaFog}`,
+                  background: C.canvas, color: C.midnight, fontFamily: "Figtree, sans-serif",
+                  fontSize: 13, fontWeight: 600, cursor: "pointer",
+                  display: "inline-flex", alignItems: "center", gap: 6
+                }}
+              >
+                ← Previous Step
+              </button>
+
+              {activeStep < totalSteps ? (
+                <button
+                  onClick={() => handleStepChange(activeStep + 1)}
+                  style={{
+                    padding: "12px 26px", borderRadius: 20, border: "none",
+                    background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
+                    fontSize: 13.5, fontWeight: 700, cursor: "pointer",
+                    display: "inline-flex", alignItems: "center", gap: 6
+                  }}
+                >
+                  Next Lesson ({activeStep + 1}/{totalSteps}) →
+                </button>
+              ) : (
+                <button
+                  onClick={selected.status === "completed" ? undefined : handleCompleteModule}
+                  disabled={completing || selected.status === "completed"}
+                  style={{
+                    padding: "12px 28px", borderRadius: 20, border: "none",
+                    background: C.teal, color: C.canvas, fontFamily: "Figtree, sans-serif",
+                    fontSize: 13.5, fontWeight: 700, cursor: selected.status === "completed" ? "default" : completing ? "default" : "pointer",
+                    display: "inline-flex", alignItems: "center", gap: 6,
+                    opacity: completing ? 0.7 : 1
+                  }}
+                >
+                  {completing ? (
+                    <Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} />
+                  ) : selected.status === "completed" ? (
+                    "✓ Module Completed (100%)"
+                  ) : (
+                    "Finish & Complete Module 🎉"
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
         )}
       </div>;
   }

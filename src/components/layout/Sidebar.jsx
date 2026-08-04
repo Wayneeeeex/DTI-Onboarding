@@ -80,10 +80,11 @@ export default function Sidebar({
     {user.role === "DEVELOPER" && (
       <div style={{
         padding: "10px 12px 14px",
-        borderBottom: `1px solid ${C.seaFog}`
+        borderBottom: `1px solid ${C.seaFog}`,
+        display: "flex", flexDirection: "column", gap: 8
       }}>
-        <label style={{ fontSize: 10, fontWeight: 800, color: C.slate, textTransform: "uppercase", display: "block", marginBottom: 6 }}>
-          ⚙️ Simulator Role
+        <label style={{ fontSize: 10, fontWeight: 800, color: C.slate, textTransform: "uppercase", display: "block" }}>
+          ⚙️ Superdev Testing Tools
         </label>
         <select
           value={simulatedRole}
@@ -103,6 +104,29 @@ export default function Sidebar({
           <option value="SUPERVISOR">Simulate: Supervisor</option>
           <option value="ADMIN">Simulate: Admin</option>
         </select>
+        <button
+          onClick={async () => {
+            if (!window.confirm("🔄 Reset your test onboarding progress back to 0% for testing?")) return;
+            try {
+              const token = localStorage.getItem("dti_onboarding_token");
+              if (token) {
+                await api.onboarding.resetProgress(token);
+              }
+              alert("✅ Test progress reset to 0%! Page will now refresh.");
+              window.location.reload();
+            } catch (err) {
+              alert("Failed to reset test progress.");
+            }
+          }}
+          style={{
+            width: "100%", padding: "6px 10px", borderRadius: 8,
+            border: `1px dashed ${C.signal}`, background: C.ice,
+            color: C.signal, fontSize: 11.5, fontWeight: 700,
+            cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6
+          }}
+        >
+          🔄 Reset My Test Progress
+        </button>
       </div>
     )}
 

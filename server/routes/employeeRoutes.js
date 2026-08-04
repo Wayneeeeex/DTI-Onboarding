@@ -4,7 +4,7 @@ import { requireRole } from '../middlewares/requireRole.js';
 
 const router = express.Router();
 router.use(authenticate);
-router.use(requireRole('EMPLOYEE'));
+router.use(requireRole('EMPLOYEE', 'DEVELOPER', 'ADMIN', 'SUPERVISOR', 'PEER_PARTNER'));
 
 import * as employeeController from '../controllers/employeeController.js';
 

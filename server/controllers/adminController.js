@@ -162,8 +162,9 @@ export async function createModule(req, res) {
 
 export async function getModules(req, res) {
   try {
+    const isArchivedQuery = req.query.archived === 'true';
     const modules = await prisma.onboardingModule.findMany({
-      where: { isArchived: false },
+      where: { isArchived: isArchivedQuery },
       orderBy: { order: 'asc' },
       include: { requirements: { select: { id: true, phaseId: true, phase: { select: { name: true } } } } }
     });
@@ -177,7 +178,7 @@ export async function getModules(req, res) {
 export async function updateModule(req, res) {
   try {
     const { id } = req.params;
-    const { title, description, type, content, order, openAt } = req.body;
+    const { title, description, type, content, order, openAt, isArchived } = req.body;
     const module = await prisma.onboardingModule.update({
       where: { id },
       data: {
@@ -186,7 +187,8 @@ export async function updateModule(req, res) {
         ...(type !== undefined && { type }),
         ...(content !== undefined && { content }),
         ...(order !== undefined && { order }),
-        ...(openAt !== undefined && { openAt: openAt ? new Date(openAt) : null })
+        ...(openAt !== undefined && { openAt: openAt ? new Date(openAt) : null }),
+        ...(isArchived !== undefined && { isArchived })
       }
     });
     res.json({ module });
@@ -208,6 +210,72 @@ export async function archiveModule(req, res) {
   } catch (error) {
     console.error('archiveModule error:', error);
     res.status(500).json({ error: 'Failed to archive module' });
+  }
+}
+
+export async function deleteModulePermanent(req, res) {
+  try {
+    const { id } = req.params;
+    await prisma.$transaction([
+      prisma.userModuleProgress.deleteMany({ where: { moduleId: id } }),
+      prisma.requirement.deleteMany({ where: { moduleId: id } }),
+      prisma.onboardingModule.delete({ where: { id } })
+    ]);
+    res.json({ message: 'Module permanently deleted successfully' });
+  } catch (error) {
+    console.error('deleteModulePermanent error:', error);
+    res.status(500).json({ error: 'Failed to delete module permanently' });
+  }
+}
+
+export async function generateModuleUploadUrl(req, res) {
+  try {
+    const { fileName } = req.body;
+    if (!fileName) {
+      return res.status(400).json({ error: 'fileName is required' });
+    }
+
+    const cleanFileName = fileName.replace(/[^a-zA-Z0-9.\-_]/g, '_');
+    const filePath = `admin-modules/${Date.now()}_${cleanFileName}`;
+
+    if (supabaseAdmin) {
+      try {
+        let { data, error } = await supabaseAdmin
+          .storage
+          .from('onboarding')
+          .createSignedUploadUrl(filePath);
+
+        if (error) {
+          console.warn('Initial Supabase signed upload error, attempting auto-create bucket:', error.message);
+          await supabaseAdmin.storage.createBucket('onboarding', { public: true }).catch(err => {
+            console.warn('Could not auto-create bucket:', err.message);
+          });
+          const retry = await supabaseAdmin.storage.from('onboarding').createSignedUploadUrl(filePath);
+          data = retry.data;
+          error = retry.error;
+        }
+
+        if (!error && data?.signedUrl) {
+          const publicUrlData = supabaseAdmin.storage.from('onboarding').getPublicUrl(filePath);
+          return res.json({
+            uploadUrl: data.signedUrl,
+            path: filePath,
+            fileUrl: publicUrlData.data?.publicUrl || null
+          });
+        }
+      } catch (sbError) {
+        console.warn('Supabase storage error in generateModuleUploadUrl:', sbError.message);
+      }
+    }
+
+    res.json({
+      uploadUrl: null,
+      path: filePath,
+      fileUrl: null
+    });
+  } catch (error) {
+    console.error('generateModuleUploadUrl error:', error);
+    res.status(500).json({ error: 'Failed to generate module upload URL' });
   }
 }
 

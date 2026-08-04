@@ -62,6 +62,7 @@ import { supabaseAdmin } from '../utils/supabaseAdmin.js';export async function 
         title: module.title,
         description: module.description,
         type: module.type,
+        content: module.content,
         order: module.order,
         openAt: module.openAt,
         status: finalStatus.toLowerCase().replace('_', '-'),
@@ -201,5 +202,24 @@ export async function submitModule(req, res) {
   } catch (error) {
     console.error('submitModule error:', error);
     res.status(500).json({ error: 'Failed to submit module' });
+  }
+}
+
+export async function resetMyProgress(req, res) {
+  try {
+    const userId = req.user.userId;
+
+    await prisma.userModuleProgress.deleteMany({
+      where: { userId }
+    });
+
+    await prisma.requirementSubmission.deleteMany({
+      where: { userId }
+    });
+
+    res.json({ message: 'Onboarding progress reset successfully' });
+  } catch (error) {
+    console.error('resetMyProgress error:', error);
+    res.status(500).json({ error: 'Failed to reset progress' });
   }
 }

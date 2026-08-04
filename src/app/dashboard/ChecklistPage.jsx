@@ -159,9 +159,9 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz }
       await api.employee.requestTraining(token, trainingTitle);
       setTrainingTitle("");
       await loadAllData();
-      alert("Training course requested successfully!");
+      alert("🎉 Professional training course requested successfully!");
     } catch (err) {
-      alert("Failed to request training.");
+      alert(err instanceof ApiError ? err.message : (err?.message || "Failed to request training."));
     } finally {
       setSubmittingTraining(false);
     }

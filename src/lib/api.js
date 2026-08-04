@@ -60,6 +60,17 @@ export const api = {
     getModules: token => request("/modules", {
       method: "GET",
       headers: authHeader(token)
+    }),
+    // POST /api/modules/:id/progress -> { progress }
+    updateProgress: (token, id, payload) => request(`/modules/${id}/progress`, {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    // POST /api/modules/reset-progress -> { message }
+    resetProgress: token => request("/modules/reset-progress", {
+      method: "POST",
+      headers: authHeader(token)
     })
   },
   assistant: {
@@ -185,7 +196,7 @@ export const api = {
       body: JSON.stringify(payload)
     }),
     // Ready to hit: GET /api/admin/modules -> { modules: [{ id, title, description, type, order, openAt, requirements }] }
-    getModules: token => request("/admin/modules", {
+    getModules: (token, archived = false) => request(`/admin/modules${archived ? "?archived=true" : ""}`, {
       method: "GET",
       headers: authHeader(token)
     }),
@@ -199,6 +210,16 @@ export const api = {
     archiveModule: (token, moduleId) => request(`/admin/modules/${moduleId}`, {
       method: "DELETE",
       headers: authHeader(token)
+    }),
+    // Ready to hit: DELETE /api/admin/modules/:id/permanent -> { message } (permanent hard delete)
+    deleteModulePermanent: (token, moduleId) => request(`/admin/modules/${moduleId}/permanent`, {
+      method: "DELETE",
+      headers: authHeader(token)
+    }),
+    getModuleUploadUrl: (token, fileName) => request("/admin/modules/upload-url", {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify({ fileName })
     }),
 
     // ── Not yet implemented on backend (all return 501) ──
