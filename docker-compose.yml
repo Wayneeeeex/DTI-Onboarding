@@ -1,16 +1,4 @@
 services:
-  db:
-    image: postgres:15-alpine
-    container_name: postgres-dev
-    ports:
-      - "5432:5432"
-    environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=mysecretpassword
-      - POSTGRES_DB=dti11_dev
-    volumes:
-      - postgres-dev-data:/var/lib/postgresql/data
-    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
