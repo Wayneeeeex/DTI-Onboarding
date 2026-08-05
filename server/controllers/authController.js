@@ -160,10 +160,6 @@ export async function getMe(req, res) {
       return res.status(401).json({ error: 'Developer accounts are disabled in production' });
     }
 
-    if (user.role === 'DEVELOPER') {
-      await ensureMockEmployeeForDeveloper(user.id);
-    }
-
     const userData = { ...user };
     if (user.role === 'EMPLOYEE' || user.role === 'DEVELOPER') {
       let record = await prisma.onboardingRecord.findUnique({
