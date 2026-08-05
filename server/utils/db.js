@@ -6,7 +6,19 @@ let prisma;
 try {
   const { PrismaPg } = await import("@prisma/adapter-pg");
   const pg = await import("pg");
-  const pool = new pg.default.Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = new pg.default.Pool({ 
+  connectionString: process.env.DATABASE_URL,
+  max: 10, // Set the maximum number of connections in the pool
+  idleTimeoutMillis: 10000, // Set the idle timeout for connections
+  connectionTimeoutMillis: 5000, // Set the connection timeout
+  statement_timeout: 8000, // Set the statement timeout
+  query_timeout: 8000, // Set the query timeout
+});
+
+  pool.on('error', (err) => {
+    console.error('Unexpected PG pool error:', err.message);
+  });
+  
   const adapter = new PrismaPg(pool);
   prisma = new PrismaClient({ 
     adapter,
