@@ -43,7 +43,7 @@ export default function LoginView({ onAuthSuccess }) {
     }
     setLoading(true);
     try {
-      const result = await api.auth.login(email.trim(), password);
+      const result = await api.auth.login(email.trim().toLowerCase(), password);
       onAuthSuccess(result.accessToken || result.token, result.user);
     } catch (err) {
       if (err instanceof ApiError) {

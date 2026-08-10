@@ -8,8 +8,12 @@ const isProd = process.env.NODE_ENV === 'production';
 export async function login(req, res) {
   try {
     const { email, password } = req.body;
-
-    const user = await prisma.user.findUnique({ where: { email } });
+    const normalizedEmail = email ? email.trim().toLowerCase() : '';
+    const user = await prisma.user.findFirst({
+      where: {
+        email: { equals: normalizedEmail, mode: 'insensitive' }
+      }
+    });
     if (!user) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }

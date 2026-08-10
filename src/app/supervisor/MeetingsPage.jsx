@@ -98,7 +98,7 @@ export default function MeetingsPage({ token, user }) {
       await loadMeetings();
     } catch (err) {
       console.error("[supervisor] failed to complete meeting:", err);
-      alert("Failed to complete meeting. Please try again.");
+      alert(err.message || "Failed to complete meeting. Please try again.");
     } finally {
       setActionMeetingId(null);
     }
@@ -115,7 +115,7 @@ export default function MeetingsPage({ token, user }) {
       await loadMeetings();
     } catch (err) {
       console.error("[supervisor] failed to mark meeting as missed:", err);
-      alert("Failed to mark meeting as missed. Please try again.");
+      alert(err.message || "Failed to mark meeting as missed. Please try again.");
     } finally {
       setActionMeetingId(null);
     }
@@ -143,7 +143,7 @@ export default function MeetingsPage({ token, user }) {
       await loadMeetings();
     } catch (err) {
       console.error("[supervisor] failed to postpone meeting:", err);
-      alert("Failed to postpone meeting. Please try again.");
+      alert(err.message || "Failed to postpone meeting. Please try again.");
     } finally {
       setPostponing(false);
     }

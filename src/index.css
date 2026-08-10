@@ -121,6 +121,10 @@ button:focus {
   }
 }
 
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
 @keyframes dashMove {
   0% {
     stroke-dashoffset: 100;

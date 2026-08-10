@@ -214,11 +214,40 @@ export async function getSuperviseeChecklist(req, res) {
   }
 }
 
+async function canUserModifyMeeting(meeting, user) {
+  if (!meeting) return false;
+  if (user.role === 'ADMIN' || user.role === 'DEVELOPER') return true;
+  if (meeting.organizerId === user.userId) return true;
+  const employee = await prisma.user.findUnique({
+    where: { id: meeting.employeeId },
+    select: { supervisorId: true }
+  });
+  if (employee && employee.supervisorId === user.userId) return true;
+  return false;
+}
+
 export async function getMeetings(req, res) {
   try {
-    const organizerId = req.user.userId;
+    const userId = req.user.userId;
+    const role = req.user.role;
+
+    const supervisees = await prisma.user.findMany({
+      where: { supervisorId: userId, role: 'EMPLOYEE' },
+      select: { id: true }
+    });
+    const superviseeIds = supervisees.map(s => s.id);
+
+    const whereClause = (role === 'ADMIN' || role === 'DEVELOPER')
+      ? {}
+      : {
+          OR: [
+            { organizerId: userId },
+            { employeeId: { in: superviseeIds } }
+          ]
+        };
+
     const meetings = await prisma.meeting.findMany({
-      where: { organizerId },
+      where: whereClause,
       orderBy: { scheduledAt: 'desc' },
       include: {
         employee: { select: { id: true, fullName: true, email: true } }
@@ -236,7 +265,7 @@ export async function scheduleMeeting(req, res) {
     const { employeeId, meetingType, scheduledAt } = req.body;
     const supervisorId = req.user.userId;
 
-    // Validate employee exists and is supervisee
+    // Validate employee exists
     const employee = await prisma.user.findUnique({
       where: { id: employeeId }
     });
@@ -245,7 +274,7 @@ export async function scheduleMeeting(req, res) {
       return res.status(400).json({ error: 'Invalid employee ID' });
     }
 
-    if (employee.supervisorId !== supervisorId) {
+    if (req.user.role !== 'ADMIN' && req.user.role !== 'DEVELOPER' && employee.supervisorId !== supervisorId) {
       return res.status(403).json({ error: 'Access denied: not your supervisee' });
     }
 
@@ -255,7 +284,8 @@ export async function scheduleMeeting(req, res) {
         employeeId,
         organizerId: supervisorId,
         meetingType,
-        scheduledAt: new Date(scheduledAt)
+        scheduledAt: new Date(scheduledAt),
+        status: 'SCHEDULED'
       },
       include: {
         employee: { select: { fullName: true, email: true } }
@@ -272,7 +302,6 @@ export async function scheduleMeeting(req, res) {
 export async function completeMeeting(req, res) {
   try {
     const { id } = req.params;
-    const supervisorId = req.user.userId;
 
     const meeting = await prisma.meeting.findUnique({
       where: { id }
@@ -282,7 +311,7 @@ export async function completeMeeting(req, res) {
       return res.status(404).json({ error: 'Meeting not found' });
     }
 
-    const canModify = meeting.organizerId === supervisorId || req.user.role === 'ADMIN' || req.user.role === 'DEVELOPER';
+    const canModify = await canUserModifyMeeting(meeting, req.user);
     if (!canModify) {
       return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
     }
@@ -305,7 +334,6 @@ export async function completeMeeting(req, res) {
 export async function missMeeting(req, res) {
   try {
     const { id } = req.params;
-    const supervisorId = req.user.userId;
 
     const meeting = await prisma.meeting.findUnique({
       where: { id }
@@ -315,7 +343,7 @@ export async function missMeeting(req, res) {
       return res.status(404).json({ error: 'Meeting not found' });
     }
 
-    const canModify = meeting.organizerId === supervisorId || req.user.role === 'ADMIN' || req.user.role === 'DEVELOPER';
+    const canModify = await canUserModifyMeeting(meeting, req.user);
     if (!canModify) {
       return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
     }
@@ -336,7 +364,6 @@ export async function postponeMeeting(req, res) {
   try {
     const { id } = req.params;
     const { scheduledAt } = req.body;
-    const supervisorId = req.user.userId;
 
     if (!scheduledAt) {
       return res.status(400).json({ error: 'New scheduledAt date is required' });
@@ -350,7 +377,7 @@ export async function postponeMeeting(req, res) {
       return res.status(404).json({ error: 'Meeting not found' });
     }
 
-    const canModify = meeting.organizerId === supervisorId || req.user.role === 'ADMIN' || req.user.role === 'DEVELOPER';
+    const canModify = await canUserModifyMeeting(meeting, req.user);
     if (!canModify) {
       return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
     }
