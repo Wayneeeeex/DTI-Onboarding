@@ -1,6 +1,9 @@
 import prisma from '../utils/db.js';
 import { z } from 'zod';
-import { supabaseAdmin } from '../utils/supabaseAdmin.js';export async function getMyModules(req, res) {
+import { supabaseAdmin } from '../utils/supabaseAdmin.js';
+import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
+
+export async function getMyModules(req, res) {
   try {
     const userId = req.user.userId;
 
@@ -113,6 +116,20 @@ export async function updateProgress(req, res) {
       }
     });
 
+    if (status === 'COMPLETED') {
+      const reqLink = await prisma.requirement.findFirst({
+        where: { moduleId: id, type: 'MODULE_COMPLETION', isArchived: false }
+      });
+      if (reqLink) {
+        await prisma.requirementSubmission.upsert({
+          where: { requirementId_userId: { requirementId: reqLink.id, userId } },
+          update: { status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon module completion' },
+          create: { requirementId: reqLink.id, userId, status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon module completion' }
+        });
+      }
+      await checkAndAdvancePhase(userId);
+    }
+
     res.json({ progress });
   } catch (error) {
     console.error('updateProgress error:', error);
@@ -197,6 +214,18 @@ export async function submitModule(req, res) {
         submissionData: { filePath }
       }
     });
+
+    const reqLink = await prisma.requirement.findFirst({
+      where: { moduleId: id, type: 'MODULE_COMPLETION', isArchived: false }
+    });
+    if (reqLink) {
+      await prisma.requirementSubmission.upsert({
+        where: { requirementId_userId: { requirementId: reqLink.id, userId } },
+        update: { status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon module submission' },
+        create: { requirementId: reqLink.id, userId, status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon module submission' }
+      });
+    }
+    await checkAndAdvancePhase(userId);
 
     res.json({ progress });
   } catch (error) {

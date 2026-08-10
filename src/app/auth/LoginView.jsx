@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { 
-  Shield, 
-  FileText, 
-  TrendingUp, 
-  MapPin, 
-  Eye, 
-  EyeOff, 
-  ArrowRight, 
-  AlertTriangle, 
+import {
+  Shield,
+  FileText,
+  TrendingUp,
+  MapPin,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  AlertTriangle,
   Loader2,
   Mail,
   Lock,
@@ -24,7 +24,7 @@ import logo from "../../assets/logo.png";
 
 export default function LoginView({ onAuthSuccess }) {
   const { isDark, toggleTheme } = useTheme();
-  
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -80,33 +80,7 @@ export default function LoginView({ onAuthSuccess }) {
           gap: 12
         }}
       >
-        {/* Operational Badge */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "6px 14px",
-            borderRadius: 20,
-            background: isDark ? "rgba(16, 185, 129, 0.12)" : "rgba(16, 185, 129, 0.1)",
-            border: "1px solid rgba(16, 185, 129, 0.25)",
-            fontSize: 12,
-            fontWeight: 600,
-            color: "#10b981",
-            backdropFilter: "blur(8px)"
-          }}
-        >
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: "#10b981",
-              boxShadow: "0 0 8px #10b981"
-            }}
-          />
-          System Operational • 256-bit AES
-        </div>
+
 
         {/* Theme Toggle Button */}
         <button

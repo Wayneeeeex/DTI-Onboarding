@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Calendar, Plus, CheckCircle2, AlertCircle, X, ChevronRight, Check, Clock, User, Trash, Loader2 } from "lucide-react";
+import { Calendar, Plus, CheckCircle2, AlertCircle, X, ChevronRight, Check, Clock, User, Trash, Loader2, AlertTriangle, CalendarRange } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
@@ -18,14 +18,19 @@ export default function MeetingsPage({ token, user }) {
   const [supervisees, setSupervisees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [completingMeetingId, setCompletingMeetingId] = useState(null);
+  const [actionMeetingId, setActionMeetingId] = useState(null);
   const { isDark } = useTheme();
 
-  // Form Modal States
+  // Schedule Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [employeeId, setEmployeeId] = useState("");
   const [meetingType, setMeetingType] = useState("TARGET_SETTING");
   const [scheduledAt, setScheduledAt] = useState("");
+
+  // Postpone Modal State
+  const [postponingMeeting, setPostponingMeeting] = useState(null);
+  const [postponeDate, setPostponeDate] = useState("");
+  const [postponing, setPostponing] = useState(false);
 
   async function loadMeetings() {
     try {
@@ -83,11 +88,11 @@ export default function MeetingsPage({ token, user }) {
   }
 
   async function handleComplete(meetingId) {
-    if (completingMeetingId) return;
-    if (!confirm("Are you sure you want to mark this meeting as completed? This will trigger phase criteria evaluation for the employee.")) {
+    if (actionMeetingId) return;
+    if (!confirm("Mark this meeting as completed? This will update the employee's onboarding progress and evaluate phase criteria.")) {
       return;
     }
-    setCompletingMeetingId(meetingId);
+    setActionMeetingId(meetingId);
     try {
       await api.supervisor.completeMeeting(token, meetingId);
       await loadMeetings();
@@ -95,7 +100,52 @@ export default function MeetingsPage({ token, user }) {
       console.error("[supervisor] failed to complete meeting:", err);
       alert("Failed to complete meeting. Please try again.");
     } finally {
-      setCompletingMeetingId(null);
+      setActionMeetingId(null);
+    }
+  }
+
+  async function handleMarkMissed(meetingId) {
+    if (actionMeetingId) return;
+    if (!confirm("Mark this meeting as missed by the employee?")) {
+      return;
+    }
+    setActionMeetingId(meetingId);
+    try {
+      await api.supervisor.markMeetingMissed(token, meetingId);
+      await loadMeetings();
+    } catch (err) {
+      console.error("[supervisor] failed to mark meeting as missed:", err);
+      alert("Failed to mark meeting as missed. Please try again.");
+    } finally {
+      setActionMeetingId(null);
+    }
+  }
+
+  function openPostponeModal(m) {
+    setPostponingMeeting(m);
+    // Format existing scheduledAt date for datetime-local input
+    if (m.scheduledAt) {
+      const d = new Date(m.scheduledAt);
+      const isoLocal = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      setPostponeDate(isoLocal);
+    } else {
+      setPostponeDate("");
+    }
+  }
+
+  async function handlePostponeSubmit(e) {
+    e.preventDefault();
+    if (!postponingMeeting || !postponeDate) return;
+    setPostponing(true);
+    try {
+      await api.supervisor.postponeMeeting(token, postponingMeeting.id, new Date(postponeDate).toISOString());
+      setPostponingMeeting(null);
+      await loadMeetings();
+    } catch (err) {
+      console.error("[supervisor] failed to postpone meeting:", err);
+      alert("Failed to postpone meeting. Please try again.");
+    } finally {
+      setPostponing(false);
     }
   }
 
@@ -158,11 +208,18 @@ export default function MeetingsPage({ token, user }) {
             </thead>
             <tbody>
               {meetings.map((m, idx) => {
-                const isCompleted = !!m.completedAt;
+                const isCompleted = !!m.completedAt || m.status === "COMPLETED";
+                const isMissed = m.status === "MISSED";
+                const isPostponed = m.status === "POSTPONED";
+
                 const formattedDate = new Date(m.scheduledAt).toLocaleString(undefined, {
                   dateStyle: "medium",
                   timeStyle: "short"
                 });
+
+                const badgeBg = isCompleted ? "#eaf7f6" : isMissed ? "#fdf2f2" : isPostponed ? "#fef3c7" : C.ice;
+                const badgeColor = isCompleted ? C.teal : isMissed ? C.red : isPostponed ? "#d97706" : C.signal;
+                const badgeText = isCompleted ? "Completed" : isMissed ? "Missed" : isPostponed ? "Postponed" : "Scheduled";
 
                 return (
                   <tr key={m.id} style={{ borderBottom: idx === meetings.length - 1 ? "none" : `1px solid ${C.seaFog}` }}>
@@ -191,45 +248,59 @@ export default function MeetingsPage({ token, user }) {
                     </td>
                     <td style={{ padding: "14px 18px" }}>
                       <span style={{
-                        background: isCompleted ? `${C.teal}14` : `${C.signal}12`,
-                        color: isCompleted ? C.teal : C.signal,
-                        padding: "4px 8px", borderRadius: 12, fontSize: 10, fontWeight: 700, textTransform: "uppercase"
+                        background: badgeBg,
+                        color: badgeColor,
+                        padding: "4px 10px", borderRadius: 12, fontSize: 10, fontWeight: 700, textTransform: "uppercase",
+                        border: `1px solid ${badgeColor}22`
                       }}>
-                        {isCompleted ? "Completed" : "Scheduled"}
+                        {badgeText}
                       </span>
                     </td>
                     <td style={{ padding: "14px 18px", textAlign: "right" }}>
                       {!isCompleted ? (
-                        <button
-                          onClick={() => handleComplete(m.id)}
-                          disabled={completingMeetingId === m.id}
-                          style={{
-                            background: "none", border: `1px solid ${C.teal}`, color: C.teal,
-                            borderRadius: 8, padding: "5px 12px", fontSize: 12, fontWeight: 700,
-                            cursor: "pointer", transition: "all 0.1s ease",
-                            display: "inline-flex", alignItems: "center", gap: 4
-                          }}
-                          onMouseEnter={e => {
-                            e.currentTarget.style.background = C.teal;
-                            e.currentTarget.style.color = C.white;
-                          }}
-                          onMouseLeave={e => {
-                            e.currentTarget.style.background = "none";
-                            e.currentTarget.style.color = C.teal;
-                          }}
-                        >
-                          {completingMeetingId === m.id ? (
-                            <>
-                              <Loader2 className="animate-spin" size={12} />
-                              Completing...
-                            </>
-                          ) : (
-                            <>
-                              <Check size={12} />
-                              Mark Complete
-                            </>
-                          )}
-                        </button>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
+                          <button
+                            onClick={() => handleComplete(m.id)}
+                            disabled={actionMeetingId === m.id}
+                            style={{
+                              background: C.teal, color: C.white, border: "none",
+                              borderRadius: 8, padding: "6px 12px", fontSize: 11, fontWeight: 700,
+                              cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4
+                            }}
+                            title="Mark meeting as completed"
+                          >
+                            <Check size={13} />
+                            Complete
+                          </button>
+
+                          <button
+                            onClick={() => handleMarkMissed(m.id)}
+                            disabled={actionMeetingId === m.id}
+                            style={{
+                              background: "none", border: `1px solid ${C.red}`, color: C.red,
+                              borderRadius: 8, padding: "5px 10px", fontSize: 11, fontWeight: 700,
+                              cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4
+                            }}
+                            title="Mark meeting as missed by employee"
+                          >
+                            <AlertTriangle size={13} />
+                            Missed
+                          </button>
+
+                          <button
+                            onClick={() => openPostponeModal(m)}
+                            disabled={actionMeetingId === m.id}
+                            style={{
+                              background: "none", border: `1px solid ${C.seaFog}`, color: C.midnight,
+                              borderRadius: 8, padding: "5px 10px", fontSize: 11, fontWeight: 600,
+                              cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4
+                            }}
+                            title="Postpone meeting to new date"
+                          >
+                            <CalendarRange size={13} />
+                            Postpone
+                          </button>
+                        </div>
                       ) : (
                         <span style={{ fontSize: 11, color: C.slate, fontStyle: "italic" }}>
                           Completed on {new Date(m.completedAt).toLocaleDateString()}
@@ -264,8 +335,7 @@ export default function MeetingsPage({ token, user }) {
               <button onClick={() => setIsModalOpen(false)} style={{
                 background: "none", border: "none", cursor: "pointer", color: C.slate,
                 padding: 4, borderRadius: "50%"
-              }} onMouseEnter={e => e.currentTarget.style.background = isDark ? "#20344a" : "#e9ecef"}
-                 onMouseLeave={e => e.currentTarget.style.background = "none"}>
+              }}>
                 <X size={18} />
               </button>
             </div>
@@ -350,6 +420,88 @@ export default function MeetingsPage({ token, user }) {
                     </>
                   ) : (
                     "Schedule"
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Postpone Modal */}
+      {postponingMeeting && (
+        <div style={{
+          position: "fixed", top: 0, left: 0, width: "100%", height: "100%",
+          background: "rgba(0, 0, 0, 0.4)", backdropFilter: "blur(4px)", zIndex: 110,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontFamily: "Figtree, sans-serif"
+        }}>
+          <div style={{
+            background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
+            boxShadow: shadow.md, width: "100%", maxWidth: 440, overflow: "hidden"
+          }}>
+            <div style={{
+              padding: "18px 24px", borderBottom: `1px solid ${C.seaFog}`, display: "flex",
+              justifyContent: "space-between", alignItems: "center", background: isDark ? "#162638" : "#f8f9fa"
+            }}>
+              <h3 style={{ fontSize: 16, fontWeight: 800, color: C.midnight, margin: 0 }}>
+                Postpone Meeting
+              </h3>
+              <button onClick={() => setPostponingMeeting(null)} style={{
+                background: "none", border: "none", cursor: "pointer", color: C.slate, padding: 4
+              }}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handlePostponeSubmit} style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
+              <div style={{ fontSize: 13, color: C.slate }}>
+                Postponing session for <strong>{postponingMeeting.employee?.fullName}</strong> ({meetingTypes.find(t => t.value === postponingMeeting.meetingType)?.label || postponingMeeting.meetingType}).
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase", marginBottom: 6 }}>
+                  New Date & Time
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={postponeDate}
+                  onChange={e => setPostponeDate(e.target.value)}
+                  style={{
+                    width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${C.seaFog}`,
+                    background: C.canvas, fontSize: 13, fontFamily: "Figtree, sans-serif", color: C.midnight
+                  }}
+                />
+              </div>
+
+              <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setPostponingMeeting(null)}
+                  style={{
+                    flex: 1, padding: "10px", borderRadius: 8, border: `1px solid ${C.seaFog}`,
+                    background: "none", color: C.slate, fontWeight: 700, fontSize: 13, cursor: "pointer"
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={postponing}
+                  style={{
+                    flex: 1, padding: "10px", borderRadius: 8, border: "none",
+                    background: C.signal, color: C.white, fontWeight: 700, fontSize: 13, cursor: "pointer",
+                    display: "flex", alignItems: "center", justifyContent: "center", gap: 6
+                  }}
+                >
+                  {postponing ? (
+                    <>
+                      <Loader2 className="animate-spin" size={14} />
+                      Postponing...
+                    </>
+                  ) : (
+                    "Save New Schedule"
                   )}
                 </button>
               </div>

@@ -324,24 +324,29 @@ export default function ModuleDetailSheet({
             {module.status !== "completed" && (
               <button 
                 onClick={() => {
+                  if (module.status === "locked") return;
                   if (module.type === "QUIZ") {
                     onStartQuiz?.(module.id);
                   } else {
                     handleCompleteModule();
                   }
                 }}
-                disabled={completing}
+                disabled={completing || module.status === "locked"}
                 style={{
                   flex: 1, padding: "13px 20px", borderRadius: 24,
-                  border: "none", background: module.status === "action-required" ? C.red : C.signal,
-                  color: C.canvas, fontFamily: "Figtree, sans-serif",
-                  fontSize: 13.5, fontWeight: 600, cursor: completing ? "default" : "pointer",
+                  border: "none",
+                  background: module.status === "locked" ? C.seaFog : module.status === "action-required" ? C.red : C.signal,
+                  color: module.status === "locked" ? C.slate : C.canvas,
+                  fontFamily: "Figtree, sans-serif",
+                  fontSize: 13.5, fontWeight: 600, cursor: completing || module.status === "locked" ? "default" : "pointer",
                   textAlign: "center", opacity: completing ? 0.7 : 1,
                   display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6
                 }}
               >
                 {completing ? (
                   <Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} />
+                ) : module.status === "locked" ? (
+                  "🔒 Locked Module"
                 ) : module.type === "QUIZ" ? (
                   "Take Quiz"
                 ) : module.status === "action-required" ? (

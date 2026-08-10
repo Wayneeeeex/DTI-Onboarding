@@ -114,6 +114,17 @@ export const api = {
       method: "GET",
       headers: authHeader(token)
     }),
+    // Ready to hit: PATCH /api/admin/users/:id { fullName, email, employeeId, division, role, password } -> { user }
+    updateUser: (token, userId, payload) => request(`/admin/users/${userId}`, {
+      method: "PATCH",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
+    // Ready to hit: DELETE /api/admin/users/:id -> { message }
+    deleteUser: (token, userId) => request(`/admin/users/${userId}`, {
+      method: "DELETE",
+      headers: authHeader(token)
+    }),
     // Ready to hit: PATCH /api/admin/users/:id/supervisor { supervisorId } -> { user }
     assignSupervisor: (token, userId, supervisorId) => request(`/admin/users/${userId}/supervisor`, {
       method: "PATCH",
@@ -272,6 +283,15 @@ export const api = {
     completeMeeting: (token, meetingId) => request(`/supervisor/meetings/${meetingId}/complete`, {
       method: "PATCH",
       headers: authHeader(token)
+    }),
+    markMeetingMissed: (token, meetingId) => request(`/supervisor/meetings/${meetingId}/missed`, {
+      method: "PATCH",
+      headers: authHeader(token)
+    }),
+    postponeMeeting: (token, meetingId, scheduledAt) => request(`/supervisor/meetings/${meetingId}/postpone`, {
+      method: "PATCH",
+      headers: authHeader(token),
+      body: JSON.stringify({ scheduledAt })
     }),
     getNotifications: token => request("/supervisor/notifications", {
       method: "GET",

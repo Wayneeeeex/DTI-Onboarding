@@ -282,13 +282,14 @@ export async function completeMeeting(req, res) {
       return res.status(404).json({ error: 'Meeting not found' });
     }
 
-    if (meeting.organizerId !== supervisorId) {
-      return res.status(403).json({ error: 'Access denied: you are not the organizer of this meeting' });
+    const canModify = meeting.organizerId === supervisorId || req.user.role === 'ADMIN' || req.user.role === 'DEVELOPER';
+    if (!canModify) {
+      return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
     }
 
     const updatedMeeting = await prisma.meeting.update({
       where: { id },
-      data: { completedAt: new Date() }
+      data: { completedAt: new Date(), status: 'COMPLETED' }
     });
 
     // Trigger phase advancement service
@@ -298,6 +299,75 @@ export async function completeMeeting(req, res) {
   } catch (error) {
     console.error('completeMeeting error:', error);
     res.status(500).json({ error: 'Failed to complete meeting' });
+  }
+}
+
+export async function missMeeting(req, res) {
+  try {
+    const { id } = req.params;
+    const supervisorId = req.user.userId;
+
+    const meeting = await prisma.meeting.findUnique({
+      where: { id }
+    });
+
+    if (!meeting) {
+      return res.status(404).json({ error: 'Meeting not found' });
+    }
+
+    const canModify = meeting.organizerId === supervisorId || req.user.role === 'ADMIN' || req.user.role === 'DEVELOPER';
+    if (!canModify) {
+      return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
+    }
+
+    const updatedMeeting = await prisma.meeting.update({
+      where: { id },
+      data: { status: 'MISSED', completedAt: null }
+    });
+
+    res.json({ meeting: updatedMeeting });
+  } catch (error) {
+    console.error('missMeeting error:', error);
+    res.status(500).json({ error: 'Failed to mark meeting as missed' });
+  }
+}
+
+export async function postponeMeeting(req, res) {
+  try {
+    const { id } = req.params;
+    const { scheduledAt } = req.body;
+    const supervisorId = req.user.userId;
+
+    if (!scheduledAt) {
+      return res.status(400).json({ error: 'New scheduledAt date is required' });
+    }
+
+    const meeting = await prisma.meeting.findUnique({
+      where: { id }
+    });
+
+    if (!meeting) {
+      return res.status(404).json({ error: 'Meeting not found' });
+    }
+
+    const canModify = meeting.organizerId === supervisorId || req.user.role === 'ADMIN' || req.user.role === 'DEVELOPER';
+    if (!canModify) {
+      return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
+    }
+
+    const updatedMeeting = await prisma.meeting.update({
+      where: { id },
+      data: {
+        scheduledAt: new Date(scheduledAt),
+        status: 'POSTPONED',
+        completedAt: null
+      }
+    });
+
+    res.json({ meeting: updatedMeeting });
+  } catch (error) {
+    console.error('postponeMeeting error:', error);
+    res.status(500).json({ error: 'Failed to postpone meeting' });
   }
 }
 

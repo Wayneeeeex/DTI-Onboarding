@@ -1,17 +1,10 @@
 import { useState, useEffect } from "react";
-import { UserPlus, Loader2, Link2 } from "lucide-react";
+import { UserPlus, Loader2, Link2, Edit3, Trash2, X, AlertTriangle } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import Input from "../../components/ui/Input";
 import { initialsOf } from "../../lib/utils";
 
-// Admin page: Users & Roles capability from adminRoutes.js.
-// Backend contract (all confirmed live in adminController.js):
-//   GET  /api/admin/users -> { users: [{ id, fullName, email, employeeId, role,
-//                                          division, supervisor, peerPartner, onboardingRecord }] }
-//   POST /api/admin/users { fullName, email, employeeId, password, role, supervisorId, division } -> { user }
-//   PATCH /api/admin/users/:id/supervisor { supervisorId } -> { user }
-//   POST  /api/admin/users/:id/peer-partner { peerPartnerId } -> { user }
 export default function UsersPage({ token }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -28,11 +21,27 @@ export default function UsersPage({ token }) {
   const [formError, setFormError] = useState(null);
   const [formSuccess, setFormSuccess] = useState(null);
 
-  // Inline assignment state — which user row is currently being edited
+  // Inline assignment state
   const [assigningId, setAssigningId] = useState(null);
   const [assignTarget, setAssignTarget] = useState("");
-  const [assignType, setAssignType] = useState("supervisor"); // "supervisor" | "peer-partner"
+  const [assignType, setAssignType] = useState("supervisor");
   const [assigning, setAssigning] = useState(false);
+
+  // Edit User modal state
+  const [editingUser, setEditingUser] = useState(null);
+  const [editFullName, setEditFullName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editEmployeeId, setEditEmployeeId] = useState("");
+  const [editDivision, setEditDivision] = useState("");
+  const [editRole, setEditRole] = useState("EMPLOYEE");
+  const [editPassword, setEditPassword] = useState("");
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState(null);
+
+  // Delete User confirmation state
+  const [deletingUser, setDeletingUser] = useState(null);
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
 
   async function loadUsers() {
     setLoading(true);
@@ -72,7 +81,7 @@ export default function UsersPage({ token }) {
       });
       setFormSuccess(`${user.fullName} was created successfully.`);
       setFullName(""); setEmail(""); setEmployeeId(""); setDivision(""); setPassword(""); setRole("EMPLOYEE");
-      loadUsers(); // refetch so the new row includes supervisor/peerPartner/onboardingRecord relations
+      loadUsers();
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : "Unable to create user. Please try again.");
     } finally {
@@ -105,153 +114,362 @@ export default function UsersPage({ token }) {
     }
   }
 
-  return <div style={{ fontFamily: "Figtree, sans-serif" }}>
-    <h1 style={{ fontSize: 24, fontWeight: 800, color: C.midnight, letterSpacing: "-0.03em", margin: "0 0 6px" }}>
-      Users & Assignments
-    </h1>
-    <p style={{ fontSize: 13, color: C.slate, margin: "0 0 24px" }}>
-      Create accounts and assign supervisors or peer partners to employees.
-    </p>
+  function openEditUser(u) {
+    setEditingUser(u);
+    setEditFullName(u.fullName || "");
+    setEditEmail(u.email || "");
+    setEditEmployeeId(u.employeeId || "");
+    setEditDivision(u.division || "");
+    setEditRole(u.role || "EMPLOYEE");
+    setEditPassword("");
+    setEditError(null);
+  }
 
-    <div style={{ display: "grid", gridTemplateColumns: "360px 1fr", gap: 20, alignItems: "start" }}>
-      {/* create user form */}
-      <form onSubmit={handleCreate} style={{
-        background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
-        boxShadow: shadow.card, padding: "22px 22px 20px"
-      }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight, marginBottom: 16 }}>
-          Create New User
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <Input id="fullName" label="Full Name" placeholder="Juan Dela Cruz" value={fullName} onChange={setFullName} focused={focused} setFocused={setFocused} loading={submitting} />
-          <Input id="email" label="Email" type="email" placeholder="user@dti.gov.ph" value={email} onChange={setEmail} focused={focused} setFocused={setFocused} loading={submitting} />
-          <Input id="employeeId" label="Employee ID" placeholder="DTI-2024-0471" value={employeeId} onChange={setEmployeeId} focused={focused} setFocused={setFocused} loading={submitting} />
-          <Input id="division" label="Division (optional)" placeholder="e.g. Trade Promotions" value={division} onChange={setDivision} focused={focused} setFocused={setFocused} loading={submitting} />
-          <Input id="password" label="Temporary Password" type="password" placeholder="••••••••••••" value={password} onChange={setPassword} focused={focused} setFocused={setFocused} loading={submitting} />
+  async function handleUpdateUser(e) {
+    e.preventDefault();
+    if (!editingUser) return;
+    setEditError(null);
+    if (!editFullName.trim() || !editEmail.trim() || !editEmployeeId.trim()) {
+      setEditError("Full name, email, and employee ID are required.");
+      return;
+    }
+    setEditSubmitting(true);
+    try {
+      await api.admin.updateUser(token, editingUser.id, {
+        fullName: editFullName.trim(),
+        email: editEmail.trim(),
+        employeeId: editEmployeeId.trim(),
+        division: editDivision.trim() || null,
+        role: editRole,
+        password: editPassword.trim() || undefined
+      });
+      setEditingUser(null);
+      loadUsers();
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : "Failed to update user.");
+    } finally {
+      setEditSubmitting(false);
+    }
+  }
 
-          <div>
-            <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, letterSpacing: "0.06em", textTransform: "uppercase" }}>
-              Role
-            </label>
-            <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-              {["EMPLOYEE", "SUPERVISOR", "ADMIN"].map(r => (
-                <button key={r} type="button" onClick={() => setRole(r)} style={{
-                  flex: 1, padding: "8px 0", borderRadius: 12, cursor: "pointer",
-                  border: `1px solid ${role === r ? C.signal : C.seaFog}`,
-                  background: role === r ? C.ice : C.canvas,
-                  color: role === r ? C.midnight : C.slate,
-                  fontSize: 11, fontWeight: 600, fontFamily: "Figtree, sans-serif"
-                }}>
-                  {r.charAt(0) + r.slice(1).toLowerCase()}
-                </button>
-              ))}
+  function openDeleteUser(u) {
+    setDeletingUser(u);
+    setDeleteError(null);
+  }
+
+  async function handleDeleteUser() {
+    if (!deletingUser) return;
+    setDeleteSubmitting(true);
+    setDeleteError(null);
+    try {
+      await api.admin.deleteUser(token, deletingUser.id);
+      setDeletingUser(null);
+      loadUsers();
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : "Failed to delete user.");
+    } finally {
+      setDeleteSubmitting(false);
+    }
+  }
+
+  return (
+    <div style={{ fontFamily: "Figtree, sans-serif" }}>
+      <h1 style={{ fontSize: 24, fontWeight: 800, color: C.midnight, letterSpacing: "-0.03em", margin: "0 0 6px" }}>
+        Users & Assignments
+      </h1>
+      <p style={{ fontSize: 13, color: C.slate, margin: "0 0 24px" }}>
+        Create and manage user accounts, update details, assign supervisors/peer partners, or delete accounts.
+      </p>
+
+      <div style={{ display: "grid", gridTemplateColumns: "360px 1fr", gap: 20, alignItems: "start" }}>
+        {/* create user form */}
+        <form onSubmit={handleCreate} style={{
+          background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
+          boxShadow: shadow.card, padding: "22px 22px 20px"
+        }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight, marginBottom: 16 }}>
+            Create New User
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <Input id="fullName" label="Full Name" placeholder="Juan Dela Cruz" value={fullName} onChange={setFullName} focused={focused} setFocused={setFocused} loading={submitting} />
+            <Input id="email" label="Email" type="email" placeholder="user@dti.gov.ph" value={email} onChange={setEmail} focused={focused} setFocused={setFocused} loading={submitting} />
+            <Input id="employeeId" label="Employee ID" placeholder="DTI-2024-0471" value={employeeId} onChange={setEmployeeId} focused={focused} setFocused={setFocused} loading={submitting} />
+            <Input id="division" label="Division (optional)" placeholder="e.g. Trade Promotions" value={division} onChange={setDivision} focused={focused} setFocused={setFocused} loading={submitting} />
+            <Input id="password" label="Temporary Password" type="password" placeholder="••••••••••••" value={password} onChange={setPassword} focused={focused} setFocused={setFocused} loading={submitting} />
+
+            <div>
+              <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                Role
+              </label>
+              <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                {["EMPLOYEE", "SUPERVISOR", "ADMIN"].map(r => (
+                  <button key={r} type="button" onClick={() => setRole(r)} style={{
+                    flex: 1, padding: "8px 0", borderRadius: 12, cursor: "pointer",
+                    border: `1px solid ${role === r ? C.signal : C.seaFog}`,
+                    background: role === r ? C.ice : C.canvas,
+                    color: role === r ? C.midnight : C.slate,
+                    fontSize: 11, fontWeight: 600, fontFamily: "Figtree, sans-serif"
+                  }}>
+                    {r.charAt(0) + r.slice(1).toLowerCase()}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
 
-        {formError && <div style={{ marginTop: 14, fontSize: 12, color: C.red, fontWeight: 500 }}>{formError}</div>}
-        {formSuccess && <div style={{ marginTop: 14, fontSize: 12, color: C.teal, fontWeight: 500 }}>{formSuccess}</div>}
+          {formError && <div style={{ marginTop: 14, fontSize: 12, color: C.red, fontWeight: 500 }}>{formError}</div>}
+          {formSuccess && <div style={{ marginTop: 14, fontSize: 12, color: C.teal, fontWeight: 500 }}>{formSuccess}</div>}
 
-        <button type="submit" disabled={submitting} style={{
-          width: "100%", marginTop: 16, padding: "12px 20px", borderRadius: 20, border: "none",
-          background: submitting ? "#7fb3de" : C.signal, color: C.canvas,
-          fontFamily: "Figtree, sans-serif", fontSize: 14, fontWeight: 600,
-          cursor: submitting ? "default" : "pointer",
-          display: "flex", alignItems: "center", justifyContent: "center", gap: 8
+          <button type="submit" disabled={submitting} style={{
+            width: "100%", marginTop: 16, padding: "12px 20px", borderRadius: 20, border: "none",
+            background: submitting ? "#7fb3de" : C.signal, color: C.canvas,
+            fontFamily: "Figtree, sans-serif", fontSize: 14, fontWeight: 600,
+            cursor: submitting ? "default" : "pointer",
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 8
+          }}>
+            {submitting ? <><Loader2 size={15} style={{ animation: "spin 0.8s linear infinite" }} /> Creating…</> : <><UserPlus size={15} /> Create User</>}
+          </button>
+        </form>
+
+        {/* user list */}
+        <div style={{
+          background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
+          boxShadow: shadow.card, overflow: "hidden"
         }}>
-          {submitting ? <><Loader2 size={15} style={{ animation: "spin 0.8s linear infinite" }} /> Creating…</> : <><UserPlus size={15} /> Create User</>}
-        </button>
-      </form>
-
-      {/* user list */}
-      <div style={{
-        background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
-        boxShadow: shadow.card, overflow: "hidden"
-      }}>
-        <div style={{ padding: "16px 20px", borderBottom: `1px solid ${C.seaFog}`, fontSize: 14, fontWeight: 700, color: C.midnight }}>
-          All Users
-        </div>
-        {loading ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>Loading users…</div>
-        : error ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.red }}>{error}</div>
-        : users.length === 0 ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>No users yet. Create the first one using the form.</div>
-        : <div>
-            {users.map((u, i) => <div key={u.id} style={{
-              padding: "14px 20px",
-              borderBottom: i < users.length - 1 ? `1px solid ${C.seaFog}` : "none"
-            }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <div style={{
-                  width: 34, height: 34, borderRadius: "50%", background: C.midnight,
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: 11, fontWeight: 800, color: C.canvas, flexShrink: 0
-                }}>
-                  {initialsOf(u.fullName)}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight }}>{u.fullName}</div>
-                  <div style={{ fontSize: 11, color: C.slate }}>
-                    {u.email}{u.division ? ` · ${u.division}` : ""}
+          <div style={{ padding: "16px 20px", borderBottom: `1px solid ${C.seaFog}`, fontSize: 14, fontWeight: 700, color: C.midnight }}>
+            All Users ({users.length})
+          </div>
+          {loading ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>Loading users…</div>
+          : error ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.red }}>{error}</div>
+          : users.length === 0 ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>No users yet. Create the first one using the form.</div>
+          : <div>
+              {users.map((u, i) => <div key={u.id} style={{
+                padding: "14px 20px",
+                borderBottom: i < users.length - 1 ? `1px solid ${C.seaFog}` : "none"
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div style={{
+                    width: 34, height: 34, borderRadius: "50%", background: C.midnight,
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    fontSize: 11, fontWeight: 800, color: C.canvas, flexShrink: 0
+                  }}>
+                    {initialsOf(u.fullName)}
                   </div>
-                  {u.role === "EMPLOYEE" && <div style={{ fontSize: 10, color: C.slate, marginTop: 2 }}>
-                    Supervisor: {u.supervisor?.fullName || "unassigned"} · Peer Partner: {u.peerPartner?.fullName || "unassigned"}
-                  </div>}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, display: "flex", alignItems: "center", gap: 8 }}>
+                      {u.fullName}
+                      <span style={{ fontSize: 11, fontWeight: 500, color: C.slate }}>({u.employeeId})</span>
+                    </div>
+                    <div style={{ fontSize: 11, color: C.slate }}>
+                      {u.email}{u.division ? ` · ${u.division}` : ""}
+                    </div>
+                    {u.role === "EMPLOYEE" && <div style={{ fontSize: 10, color: C.slate, marginTop: 2 }}>
+                      Supervisor: {u.supervisor?.fullName || "unassigned"} · Peer Partner: {u.peerPartner?.fullName || "unassigned"}
+                    </div>}
+                  </div>
+                  <span style={{
+                    fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em",
+                    padding: "4px 10px", borderRadius: 20, background: C.ice, color: C.signal, flexShrink: 0
+                  }}>
+                    {u.role}
+                  </span>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                    {u.role === "EMPLOYEE" && assigningId !== u.id && (
+                      <button onClick={() => startAssign(u.id, "supervisor")} style={{
+                        border: "none", background: "none", cursor: "pointer", color: C.slate,
+                        display: "flex", alignItems: "center", padding: 6, borderRadius: 8,
+                        transition: "background 0.2s"
+                      }} title="Assign supervisor or peer partner">
+                        <Link2 size={14} />
+                      </button>
+                    )}
+                    <button onClick={() => openEditUser(u)} style={{
+                      border: "none", background: "none", cursor: "pointer", color: C.slate,
+                      display: "flex", alignItems: "center", padding: 6, borderRadius: 8
+                    }} title="Edit User">
+                      <Edit3 size={14} />
+                    </button>
+                    <button onClick={() => openDeleteUser(u)} style={{
+                      border: "none", background: "none", cursor: "pointer", color: C.red,
+                      display: "flex", alignItems: "center", padding: 6, borderRadius: 8
+                    }} title="Delete User">
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
-                <span style={{
-                  fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em",
-                  padding: "4px 10px", borderRadius: 20, background: C.ice, color: C.signal, flexShrink: 0
+
+                {assigningId === u.id && <div style={{
+                  marginTop: 10, marginLeft: 46, display: "flex", gap: 8, alignItems: "center"
                 }}>
-                  {u.role}
-                </span>
-                {u.role === "EMPLOYEE" && assigningId !== u.id && <button onClick={() => startAssign(u.id, "supervisor")} style={{
-                  border: "none", background: "none", cursor: "pointer", color: C.slate,
-                  display: "flex", alignItems: "center", padding: 4
-                }} title="Assign supervisor or peer partner">
-                  <Link2 size={14} />
-                </button>}
+                  <div style={{ display: "flex", gap: 6 }}>
+                    {["supervisor", "peer-partner"].map(t => (
+                      <button key={t} onClick={() => setAssignType(t)} style={{
+                        padding: "5px 10px", borderRadius: 10, cursor: "pointer",
+                        border: `1px solid ${assignType === t ? C.signal : C.seaFog}`,
+                        background: assignType === t ? C.ice : C.canvas,
+                        color: assignType === t ? C.midnight : C.slate,
+                        fontSize: 10, fontWeight: 600, fontFamily: "Figtree, sans-serif"
+                      }}>
+                        {t === "supervisor" ? "Supervisor" : "Peer Partner"}
+                      </button>
+                    ))}
+                  </div>
+                  <select value={assignTarget} onChange={e => setAssignTarget(e.target.value)} style={{
+                    flex: 1, padding: "6px 10px", borderRadius: 10, border: `1px solid ${C.seaFog}`,
+                    fontSize: 11, fontFamily: "Figtree, sans-serif", color: C.midnight, background: C.canvas
+                  }}>
+                    <option value="">Select user…</option>
+                    {(assignType === "supervisor" ? supervisorOptions : users.filter(x => x.id !== u.id)).map(opt => (
+                      <option key={opt.id} value={opt.id}>{opt.fullName}</option>
+                    ))}
+                  </select>
+                  <button onClick={() => submitAssign(u.id)} disabled={!assignTarget || assigning} style={{
+                    padding: "6px 12px", borderRadius: 10, border: "none",
+                    background: C.signal, color: C.canvas, fontSize: 11, fontWeight: 600,
+                    cursor: assignTarget && !assigning ? "pointer" : "default", fontFamily: "Figtree, sans-serif"
+                  }}>
+                    {assigning ? "Saving…" : "Save"}
+                  </button>
+                  <button onClick={() => setAssigningId(null)} style={{
+                    padding: "6px 10px", borderRadius: 10, border: "none", background: "none",
+                    color: C.slate, fontSize: 11, cursor: "pointer", fontFamily: "Figtree, sans-serif"
+                  }}>
+                    Cancel
+                  </button>
+                </div>}
+              </div>)}
+            </div>}
+        </div>
+      </div>
+
+      {/* EDIT USER MODAL */}
+      {editingUser && (
+        <div style={{
+          position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
+          background: "rgba(11, 54, 88, 0.4)", backdropFilter: "blur(6px)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          zIndex: 1000, padding: 20
+        }}>
+          <div style={{
+            background: C.canvas, borderRadius: 24, border: `1px solid ${C.seaFog}`,
+            boxShadow: shadow.xxl, width: "100%", maxWidth: 480, overflow: "hidden"
+          }}>
+            <div style={{
+              padding: "18px 24px", borderBottom: `1px solid ${C.seaFog}`,
+              display: "flex", alignItems: "center", justifyContent: "space-between"
+            }}>
+              <div style={{ fontSize: 16, fontWeight: 700, color: C.midnight }}>
+                Edit User Details
+              </div>
+              <button onClick={() => setEditingUser(null)} style={{
+                border: "none", background: "none", cursor: "pointer", color: C.slate, padding: 4
+              }}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateUser} style={{ padding: 24 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                <Input id="editFullName" label="Full Name" placeholder="Juan Dela Cruz" value={editFullName} onChange={setEditFullName} focused={focused} setFocused={setFocused} loading={editSubmitting} />
+                <Input id="editEmail" label="Email" type="email" placeholder="user@dti.gov.ph" value={editEmail} onChange={setEditEmail} focused={focused} setFocused={setFocused} loading={editSubmitting} />
+                <Input id="editEmployeeId" label="Employee ID" placeholder="DTI-2024-0471" value={editEmployeeId} onChange={setEditEmployeeId} focused={focused} setFocused={setFocused} loading={editSubmitting} />
+                <Input id="editDivision" label="Division (optional)" placeholder="e.g. Trade Promotions" value={editDivision} onChange={setEditDivision} focused={focused} setFocused={setFocused} loading={editSubmitting} />
+                <Input id="editPassword" label="New Password (leave blank to keep current)" type="password" placeholder="••••••••••••" value={editPassword} onChange={setEditPassword} focused={focused} setFocused={setFocused} loading={editSubmitting} />
+
+                <div>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, letterSpacing: "0.06em", textTransform: "uppercase" }}>
+                    Role
+                  </label>
+                  <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                    {["EMPLOYEE", "SUPERVISOR", "ADMIN"].map(r => (
+                      <button key={r} type="button" onClick={() => setEditRole(r)} style={{
+                        flex: 1, padding: "8px 0", borderRadius: 12, cursor: "pointer",
+                        border: `1px solid ${editRole === r ? C.signal : C.seaFog}`,
+                        background: editRole === r ? C.ice : C.canvas,
+                        color: editRole === r ? C.midnight : C.slate,
+                        fontSize: 11, fontWeight: 600, fontFamily: "Figtree, sans-serif"
+                      }}>
+                        {r.charAt(0) + r.slice(1).toLowerCase()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
-              {assigningId === u.id && <div style={{
-                marginTop: 10, marginLeft: 46, display: "flex", gap: 8, alignItems: "center"
-              }}>
-                <div style={{ display: "flex", gap: 6 }}>
-                  {["supervisor", "peer-partner"].map(t => (
-                    <button key={t} onClick={() => setAssignType(t)} style={{
-                      padding: "5px 10px", borderRadius: 10, cursor: "pointer",
-                      border: `1px solid ${assignType === t ? C.signal : C.seaFog}`,
-                      background: assignType === t ? C.ice : C.canvas,
-                      color: assignType === t ? C.midnight : C.slate,
-                      fontSize: 10, fontWeight: 600, fontFamily: "Figtree, sans-serif"
-                    }}>
-                      {t === "supervisor" ? "Supervisor" : "Peer Partner"}
-                    </button>
-                  ))}
-                </div>
-                <select value={assignTarget} onChange={e => setAssignTarget(e.target.value)} style={{
-                  flex: 1, padding: "6px 10px", borderRadius: 10, border: `1px solid ${C.seaFog}`,
-                  fontSize: 11, fontFamily: "Figtree, sans-serif", color: C.midnight, background: C.canvas
-                }}>
-                  <option value="">Select user…</option>
-                  {(assignType === "supervisor" ? supervisorOptions : users.filter(x => x.id !== u.id)).map(opt => (
-                    <option key={opt.id} value={opt.id}>{opt.fullName}</option>
-                  ))}
-                </select>
-                <button onClick={() => submitAssign(u.id)} disabled={!assignTarget || assigning} style={{
-                  padding: "6px 12px", borderRadius: 10, border: "none",
-                  background: C.signal, color: C.canvas, fontSize: 11, fontWeight: 600,
-                  cursor: assignTarget && !assigning ? "pointer" : "default", fontFamily: "Figtree, sans-serif"
-                }}>
-                  {assigning ? "Saving…" : "Save"}
-                </button>
-                <button onClick={() => setAssigningId(null)} style={{
-                  padding: "6px 10px", borderRadius: 10, border: "none", background: "none",
-                  color: C.slate, fontSize: 11, cursor: "pointer", fontFamily: "Figtree, sans-serif"
+              {editError && <div style={{ marginTop: 14, fontSize: 12, color: C.red, fontWeight: 500 }}>{editError}</div>}
+
+              <div style={{ display: "flex", gap: 12, marginTop: 20, justifyContent: "flex-end" }}>
+                <button type="button" onClick={() => setEditingUser(null)} style={{
+                  padding: "10px 18px", borderRadius: 14, border: `1px solid ${C.seaFog}`,
+                  background: C.canvas, color: C.slate, fontSize: 13, fontWeight: 600,
+                  cursor: "pointer", fontFamily: "Figtree, sans-serif"
                 }}>
                   Cancel
                 </button>
-              </div>}
-            </div>)}
-          </div>}
-      </div>
+                <button type="submit" disabled={editSubmitting} style={{
+                  padding: "10px 20px", borderRadius: 14, border: "none",
+                  background: editSubmitting ? "#7fb3de" : C.signal, color: C.canvas,
+                  fontSize: 13, fontWeight: 600, cursor: editSubmitting ? "default" : "pointer",
+                  fontFamily: "Figtree, sans-serif", display: "flex", alignItems: "center", gap: 6
+                }}>
+                  {editSubmitting ? <><Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} /> Saving…</> : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE USER CONFIRMATION MODAL */}
+      {deletingUser && (
+        <div style={{
+          position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
+          background: "rgba(11, 54, 88, 0.4)", backdropFilter: "blur(6px)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          zIndex: 1000, padding: 20
+        }}>
+          <div style={{
+            background: C.canvas, borderRadius: 24, border: `1px solid ${C.seaFog}`,
+            boxShadow: shadow.xxl, width: "100%", maxWidth: 420, padding: 24, textAlign: "center"
+          }}>
+            <div style={{
+              width: 48, height: 48, borderRadius: "50%", background: C.redTint || "#fee2e2",
+              color: C.red, display: "flex", alignItems: "center", justifyContent: "center",
+              margin: "0 auto 16px"
+            }}>
+              <AlertTriangle size={24} />
+            </div>
+
+            <div style={{ fontSize: 17, fontWeight: 800, color: C.midnight, marginBottom: 8 }}>
+              Delete User Account?
+            </div>
+            <p style={{ fontSize: 13, color: C.slate, margin: "0 0 20px", lineHeight: 1.5 }}>
+              Are you sure you want to delete <strong>{deletingUser.fullName}</strong> ({deletingUser.employeeId})? This will permanently remove their user data and records. This action cannot be undone.
+            </p>
+
+            {deleteError && <div style={{ marginBottom: 16, fontSize: 12, color: C.red, fontWeight: 500 }}>{deleteError}</div>}
+
+            <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
+              <button onClick={() => setDeletingUser(null)} disabled={deleteSubmitting} style={{
+                flex: 1, padding: "10px 16px", borderRadius: 14, border: `1px solid ${C.seaFog}`,
+                background: C.canvas, color: C.slate, fontSize: 13, fontWeight: 600,
+                cursor: "pointer", fontFamily: "Figtree, sans-serif"
+              }}>
+                Cancel
+              </button>
+              <button onClick={handleDeleteUser} disabled={deleteSubmitting} style={{
+                flex: 1, padding: "10px 16px", borderRadius: 14, border: "none",
+                background: C.red, color: C.canvas, fontSize: 13, fontWeight: 600,
+                cursor: deleteSubmitting ? "default" : "pointer", fontFamily: "Figtree, sans-serif",
+                display: "flex", alignItems: "center", justifyContent: "center", gap: 6
+              }}>
+                {deleteSubmitting ? <><Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} /> Deleting…</> : "Delete User"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
-  </div>;
+  );
 }

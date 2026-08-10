@@ -7,14 +7,16 @@ export default function ModuleCard({
   mod,
   onOpen
 }) {
-  const Icon = moduleIconMap[mod.iconKey] || FileText;
-  const accent = moduleAccent(mod.status);
+  const Icon = moduleIconMap[mod.iconKey] || moduleIconMap[mod.type?.toLowerCase()] || FileText;
+  const accent = moduleAccent(mod.status) || { color: C.signal, bg: C.ice };
+  const isLocked = mod.status === "locked";
   return <div onClick={() => onOpen(mod)} className="glass-card-elevated" style={{
     borderRadius: 20,
     overflow: "hidden",
     cursor: "pointer",
     display: "flex",
-    flexDirection: "column"
+    flexDirection: "column",
+    opacity: isLocked ? 0.75 : 1
   }}>
       {/* header band */}
       <div style={{
@@ -64,7 +66,7 @@ export default function ModuleCard({
         flex: 1,
         fontWeight: 400
       }}>
-          {mod.desc}
+          {mod.desc || mod.description}
         </p>
 
         {/* progress */}
@@ -118,38 +120,53 @@ export default function ModuleCard({
           color: C.slate,
           fontWeight: 500
         }}>
-            {mod.dueLabel}
+            {mod.dueLabel || (mod.openAt ? `Available ${new Date(mod.openAt).toLocaleDateString()}` : "")}
           </span>
-          {mod.status !== "completed" ? <button onClick={e => {
-          e.stopPropagation();
-          onOpen(mod);
-        }} style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 5,
-          padding: "6px 13px",
-          borderRadius: 20,
-          border: "none",
-          background: mod.status === "action-required" ? C.red : C.signal,
-          color: C.canvas,
-          fontFamily: "Figtree, sans-serif",
-          fontSize: 11,
-          fontWeight: 600,
-          cursor: "pointer"
-        }}>
-              {mod.status === "action-required" ? "Take Action" : "Continue"}
-              <ChevronRight size={11} />
-            </button> : <span style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 5,
-          fontSize: 11,
-          fontWeight: 700,
-          color: C.teal
-        }}>
+          {mod.status === "completed" ? (
+            <span style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              fontSize: 11,
+              fontWeight: 700,
+              color: C.teal
+            }}>
               <CheckCircle2 size={13} />
               Done
-            </span>}
+            </span>
+          ) : isLocked ? (
+            <span style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              fontSize: 11,
+              fontWeight: 600,
+              color: C.slate
+            }}>
+              🔒 Locked
+            </span>
+          ) : (
+            <button onClick={e => {
+              e.stopPropagation();
+              onOpen(mod);
+            }} style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "6px 13px",
+              borderRadius: 20,
+              border: "none",
+              background: mod.status === "action-required" ? C.red : C.signal,
+              color: C.canvas,
+              fontFamily: "Figtree, sans-serif",
+              fontSize: 11,
+              fontWeight: 600,
+              cursor: "pointer"
+            }}>
+              {mod.status === "action-required" ? "Take Action" : "Continue"}
+              <ChevronRight size={11} />
+            </button>
+          )}
         </div>
       </div>
     </div>;

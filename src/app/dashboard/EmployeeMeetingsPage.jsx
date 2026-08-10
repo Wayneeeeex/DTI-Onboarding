@@ -58,11 +58,15 @@ export default function EmployeeMeetingsPage({ token, user }) {
   };
 
   const getMeetingStatus = (m) => {
-    if (m.completedAt) return { key: "completed", label: "Completed", color: C.teal, bg: "#eaf7f6", Icon: CheckCircle2 };
-    const now = new Date();
-    const scheduled = new Date(m.scheduledAt);
-    if (scheduled < now) {
+    const rawStatus = (m.status || "").toUpperCase();
+    if (m.completedAt || rawStatus === "COMPLETED") {
+      return { key: "completed", label: "Completed", color: C.teal, bg: "#eaf7f6", Icon: CheckCircle2 };
+    }
+    if (rawStatus === "MISSED") {
       return { key: "missed", label: "Missed", color: C.red, bg: "#fdf2f2", Icon: AlertTriangle };
+    }
+    if (rawStatus === "POSTPONED") {
+      return { key: "postponed", label: "Postponed", color: "#d97706", bg: "#fef3c7", Icon: Clock };
     }
     return { key: "scheduled", label: "Upcoming", color: C.signal, bg: C.ice, Icon: Clock };
   };

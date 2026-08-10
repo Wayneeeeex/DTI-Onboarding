@@ -218,6 +218,7 @@ model Meeting {
   meetingType   MeetingType
   scheduledAt   DateTime
   completedAt   DateTime?
+  status        String      @default("SCHEDULED")
   notes         String?
 
   employee      User @relation("EmployeeMeetings", fields: [employeeId], references: [id])

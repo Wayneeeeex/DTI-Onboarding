@@ -11,6 +11,8 @@ router.use(requireRole('ADMIN'));
 // Users & Roles
 router.post('/users', adminController.createUser);
 router.get('/users', adminController.getUsers);
+router.patch('/users/:id', adminController.updateUser);
+router.delete('/users/:id', adminController.deleteUser);
 router.patch('/users/:id/supervisor', adminController.assignSupervisor);
 router.post('/users/:id/peer-partner', adminController.assignPeerPartner);
 router.post('/users/:userId/onboarding-kit', adminController.pushOnboardingKitFile);

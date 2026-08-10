@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock, AlertCircle, MoreHorizontal } from "lucide-react";
+import { CheckCircle2, Clock, AlertCircle, MoreHorizontal, Lock } from "lucide-react";
 import { C } from "../../lib/theme";
 
 const statusConfig = {
@@ -25,6 +25,14 @@ const statusConfig = {
     Icon: ({
       size = 11
     }) => <AlertCircle size={size} />
+  },
+  locked: {
+    label: "Locked",
+    color: C.slate,
+    bg: C.bg,
+    Icon: ({
+      size = 11
+    }) => <Lock size={size} />
   },
   "not-started": {
     label: "Not Started",

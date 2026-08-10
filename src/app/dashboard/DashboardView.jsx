@@ -227,7 +227,7 @@ export default function DashboardView({
       }
     }
     loadSupervisorNotifs();
-    const timer = setInterval(loadSupervisorNotifs, 15000);
+    const timer = setInterval(loadSupervisorNotifs, 60000);
     return () => {
       cancelled = true;
       clearInterval(timer);

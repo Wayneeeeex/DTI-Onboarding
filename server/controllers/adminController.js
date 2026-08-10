@@ -136,6 +136,108 @@ export async function assignPeerPartner(req, res) {
   }
 }
 
+export async function updateUser(req, res) {
+  try {
+    const { id } = req.params;
+    const { fullName, email, employeeId, division, role, password } = req.body;
+
+    const existingUser = await prisma.user.findUnique({ where: { id } });
+    if (!existingUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (email && email !== existingUser.email) {
+      const emailExists = await prisma.user.findUnique({ where: { email } });
+      if (emailExists) {
+        return res.status(400).json({ error: 'Email already in use by another user' });
+      }
+    }
+
+    if (employeeId && employeeId !== existingUser.employeeId) {
+      const empIdExists = await prisma.user.findUnique({ where: { employeeId } });
+      if (empIdExists) {
+        return res.status(400).json({ error: 'Employee ID already in use by another user' });
+      }
+    }
+
+    const dataToUpdate = {};
+    if (fullName !== undefined) dataToUpdate.fullName = fullName.trim();
+    if (email !== undefined) dataToUpdate.email = email.trim();
+    if (employeeId !== undefined) dataToUpdate.employeeId = employeeId.trim();
+    if (division !== undefined) dataToUpdate.division = division ? division.trim() : null;
+    if (role !== undefined) dataToUpdate.role = role;
+    if (password && password.trim() !== '') {
+      dataToUpdate.passwordHash = await bcrypt.hash(password, 10);
+      dataToUpdate.mustChangePassword = true;
+    }
+
+    const user = await prisma.user.update({
+      where: { id },
+      data: dataToUpdate,
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        employeeId: true,
+        role: true,
+        division: true,
+        supervisor: { select: { id: true, fullName: true } },
+        peerPartner: { select: { id: true, fullName: true } }
+      }
+    });
+
+    if (user.role === 'EMPLOYEE') {
+      const record = await prisma.onboardingRecord.findUnique({ where: { userId: id } });
+      if (!record) {
+        await prisma.onboardingRecord.create({
+          data: { userId: id, startDate: new Date() }
+        });
+      }
+    }
+
+    res.json({ user });
+  } catch (error) {
+    console.error('updateUser error:', error);
+    res.status(500).json({ error: 'Failed to update user' });
+  }
+}
+
+export async function deleteUser(req, res) {
+  try {
+    const { id } = req.params;
+
+    if (req.user && req.user.id === id) {
+      return res.status(400).json({ error: 'You cannot delete your own account' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id } });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    await prisma.$transaction([
+      prisma.onboardingRecord.deleteMany({ where: { userId: id } }),
+      prisma.requirementSubmission.deleteMany({ where: { userId: id } }),
+      prisma.milestone.deleteMany({ where: { userId: id } }),
+      prisma.meeting.deleteMany({ where: { OR: [{ employeeId: id }, { organizerId: id }] } }),
+      prisma.journalEntry.deleteMany({ where: { userId: id } }),
+      prisma.quizSubmission.deleteMany({ where: { userId: id } }),
+      prisma.trainingRecord.deleteMany({ where: { userId: id } }),
+      prisma.onboardingKitFile.deleteMany({ where: { userId: id } }),
+      prisma.employeeProfile.deleteMany({ where: { userId: id } }),
+      prisma.userSettings.deleteMany({ where: { userId: id } }),
+      prisma.userModuleProgress.deleteMany({ where: { userId: id } }),
+      prisma.user.delete({ where: { id } })
+    ]);
+
+    res.json({ message: 'User deleted successfully' });
+  } catch (error) {
+    console.error('deleteUser error:', error);
+    res.status(500).json({ error: 'Failed to delete user' });
+  }
+}
+
+
 // =============================================================================
 // Onboarding Modules (Admin CRUD)
 // =============================================================================
