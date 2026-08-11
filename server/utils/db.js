@@ -11,8 +11,7 @@ try {
   max: 10, // Set the maximum number of connections in the pool
   idleTimeoutMillis: 10000, // Set the idle timeout for connections
   connectionTimeoutMillis: 5000, // Set the connection timeout
-  statement_timeout: 8000, // Set the statement timeout
-  query_timeout: 8000, // Set the query timeout
+
 });
 
   pool.on('error', (err) => {
