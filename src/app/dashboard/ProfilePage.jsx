@@ -67,6 +67,7 @@ export default function ProfilePage({ user, onSaveProfile }) {
     fontSize: "14px",
     fontWeight: "500",
     color: C.midnight,
+    background: C.canvas,
     boxSizing: "border-box",
     marginTop: "4px"
   };
