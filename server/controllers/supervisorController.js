@@ -41,7 +41,7 @@ export async function getSupervisees(req, res) {
 
     const data = supervisees.map(s => {
       const completedModules = userProgress.filter(p => p.userId === s.id && p.status === 'COMPLETED').length;
-      const completedMeetings = meetings.filter(m => m.employeeId === s.id && m.completedAt !== null).length;
+      const completedMeetings = meetings.filter(m => m.employeeId === s.id && (m.completedAt !== null || m.status === 'COMPLETED')).length;
       const approvedSubmissions = submissions.filter(sub => sub.userId === s.id).length;
 
       const stepsComplete = completedModules + completedMeetings + approvedSubmissions;
@@ -121,7 +121,7 @@ export async function getSuperviseeChecklist(req, res) {
     const userContext = {
       submissions: submissions.filter(s => s.status === 'APPROVED'),
       milestones,
-      meetings: meetings.filter(m => m.completedAt !== null),
+      meetings: meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED'),
       journalCount
     };
 
@@ -327,7 +327,7 @@ export async function completeMeeting(req, res) {
     res.json({ meeting: updatedMeeting });
   } catch (error) {
     console.error('completeMeeting error:', error);
-    res.status(500).json({ error: 'Failed to complete meeting' });
+    res.status(500).json({ error: error.message || 'Failed to complete meeting' });
   }
 }
 
@@ -356,7 +356,7 @@ export async function missMeeting(req, res) {
     res.json({ meeting: updatedMeeting });
   } catch (error) {
     console.error('missMeeting error:', error);
-    res.status(500).json({ error: 'Failed to mark meeting as missed' });
+    res.status(500).json({ error: error.message || 'Failed to mark meeting as missed' });
   }
 }
 
@@ -394,7 +394,7 @@ export async function postponeMeeting(req, res) {
     res.json({ meeting: updatedMeeting });
   } catch (error) {
     console.error('postponeMeeting error:', error);
-    res.status(500).json({ error: 'Failed to postpone meeting' });
+    res.status(500).json({ error: error.message || 'Failed to postpone meeting' });
   }
 }
 

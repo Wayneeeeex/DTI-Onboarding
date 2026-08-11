@@ -308,6 +308,11 @@ export const api = {
       headers: authHeader(token),
       body: JSON.stringify({ fileName })
     }),
+    uploadDirectFile: (token, requirementId, payload) => request(`/me/requirements/${requirementId}/upload`, {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
+    }),
     submitRequirement: (token, requirementId, filePath) => request(`/me/requirements/${requirementId}/submit`, {
       method: "POST",
       headers: authHeader(token),

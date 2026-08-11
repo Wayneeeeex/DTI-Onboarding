@@ -101,32 +101,63 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz }
     const file = e.target.files[0];
     if (!file) return;
 
+    if (file.size > 30 * 1024 * 1024) {
+      alert("File size exceeds maximum allowed size of 30MB.");
+      return;
+    }
+
     setUploadingReqId(reqId);
     try {
-      // 1. Get signed upload URL from server
-      const { uploadUrl, path } = await api.employee.getUploadUrl(token, reqId, file.name);
+      let uploadSuccess = false;
+      let filePathResult = null;
 
-      // 2. Upload file directly to Supabase storage
-      const res = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: {
-          "Content-Type": file.type
-        },
-        body: file
-      });
-
-      if (!res.ok) {
-        throw new Error("Failed to upload file to storage bucket.");
+      // Strategy 1: Attempt Supabase Storage Signed Upload
+      try {
+        const resUrl = await api.employee.getUploadUrl(token, reqId, file.name);
+        if (resUrl.uploadUrl && !resUrl.fallback) {
+          const uploadRes = await fetch(resUrl.uploadUrl, {
+            method: "PUT",
+            headers: {
+              "Content-Type": file.type || "application/octet-stream"
+            },
+            body: file
+          });
+          if (uploadRes.ok) {
+            uploadSuccess = true;
+            filePathResult = resUrl.path;
+          }
+        }
+      } catch (sErr) {
+        console.warn("[upload] Supabase direct signed upload bypassed:", sErr);
       }
 
-      // 3. Confirm submission on server
-      await api.employee.submitRequirement(token, reqId, path);
-      
+      // Strategy 2: Direct Server Upload Fallback (Base64)
+      if (!uploadSuccess) {
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+
+        const uploadRes = await api.employee.uploadDirectFile(token, reqId, {
+          fileName: file.name,
+          fileType: file.type,
+          fileData: base64
+        });
+
+        filePathResult = uploadRes.path;
+        uploadSuccess = true;
+      } else {
+        // Confirm submission on server if signed upload succeeded
+        await api.employee.submitRequirement(token, reqId, filePathResult);
+      }
+
       // Reload details to update criteria and status
       await loadAllData();
       alert("File uploaded and submitted successfully!");
     } catch (err) {
-      console.error(err);
+      console.error("[upload error]:", err);
       alert(err.message || "Failed to submit document. Please try again.");
     } finally {
       setUploadingReqId(null);

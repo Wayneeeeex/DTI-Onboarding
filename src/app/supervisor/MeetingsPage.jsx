@@ -257,8 +257,28 @@ export default function MeetingsPage({ token, user }) {
                       </span>
                     </td>
                     <td style={{ padding: "14px 18px", textAlign: "right" }}>
-                      {!isCompleted ? (
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
+                      {isCompleted ? (
+                        <span style={{ fontSize: 11, color: C.slate, fontStyle: "italic" }}>
+                          Completed on {m.completedAt ? new Date(m.completedAt).toLocaleDateString() : "Record"}
+                        </span>
+                      ) : isMissed ? (
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
+                          <button
+                            onClick={() => openPostponeModal(m)}
+                            disabled={actionMeetingId === m.id}
+                            style={{
+                              background: "none", border: `1px solid ${C.seaFog}`, color: C.midnight,
+                              borderRadius: 8, padding: "5px 12px", fontSize: 11, fontWeight: 600,
+                              cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4
+                            }}
+                            title="Postpone meeting to new date"
+                          >
+                            <CalendarRange size={13} />
+                            Postpone
+                          </button>
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, flexWrap: "wrap" }}>
                           <button
                             onClick={() => handleComplete(m.id)}
                             disabled={actionMeetingId === m.id}
@@ -301,10 +321,6 @@ export default function MeetingsPage({ token, user }) {
                             Postpone
                           </button>
                         </div>
-                      ) : (
-                        <span style={{ fontSize: 11, color: C.slate, fontStyle: "italic" }}>
-                          Completed on {new Date(m.completedAt).toLocaleDateString()}
-                        </span>
                       )}
                     </td>
                   </tr>

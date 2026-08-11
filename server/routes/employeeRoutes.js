@@ -14,6 +14,7 @@ router.get('/certificate', employeeController.getCertificatePdf);
 
 router.get('/checklist', employeeController.getChecklist);
 router.post('/requirements/:id/upload-url', employeeController.generateRequirementUploadUrl);
+router.post('/requirements/:id/upload', employeeController.uploadRequirementFile);
 router.post('/requirements/:id/submit', employeeController.submitRequirement);
 router.get('/peer-partner', employeeController.getPeerPartner);
 router.get('/meetings', employeeController.getMeetings);

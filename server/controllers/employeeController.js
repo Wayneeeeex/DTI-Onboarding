@@ -1,6 +1,12 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import prisma from '../utils/db.js';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export async function getOnboardingKit(req, res) {
   try {
@@ -190,29 +196,79 @@ export async function generateRequirementUploadUrl(req, res) {
     const userId = req.user.userId;
     const { fileName } = req.body;
 
-    if (!supabaseAdmin) {
-      return res.status(500).json({ error: 'Supabase storage is not configured.' });
-    }
-
     if (!fileName) {
       return res.status(400).json({ error: 'fileName is required' });
     }
 
-    const filePath = `requirements/${userId}/${id}/${Date.now()}_${fileName}`;
+    const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const filePath = `requirements/${userId}/${id}/${Date.now()}_${safeFileName}`;
+
+    if (!supabaseAdmin) {
+      return res.json({ fallback: true, path: filePath });
+    }
 
     const { data, error } = await supabaseAdmin
       .storage
       .from('onboarding')
       .createSignedUploadUrl(filePath);
 
-    if (error) {
-      throw error;
+    if (error || !data?.signedUrl) {
+      console.warn('Supabase signed URL generation notice:', error?.message);
+      return res.json({ fallback: true, path: filePath });
     }
 
     res.json({ uploadUrl: data.signedUrl, path: filePath });
   } catch (error) {
-    console.error('generateRequirementUploadUrl error:', error);
-    res.status(500).json({ error: 'Failed to generate upload URL' });
+    console.warn('generateRequirementUploadUrl fallback notice:', error.message);
+    res.json({ fallback: true });
+  }
+}
+
+export async function uploadRequirementFile(req, res) {
+  try {
+    const { id } = req.params;
+    const userId = req.user.userId;
+    const { fileName, fileData } = req.body;
+
+    if (!fileName || !fileData) {
+      return res.status(400).json({ error: 'fileName and fileData (base64) are required' });
+    }
+
+    const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const relDir = path.join('uploads', 'requirements');
+    const fullDir = path.join(__dirname, '../../public', relDir);
+
+    await fs.promises.mkdir(fullDir, { recursive: true });
+
+    const filenameWithTimestamp = `${userId}_${id}_${Date.now()}_${safeFileName}`;
+    const fullPath = path.join(fullDir, filenameWithTimestamp);
+    const base64Data = fileData.replace(/^data:[^;]+;base64,/, '');
+
+    await fs.promises.writeFile(fullPath, base64Data, 'base64');
+
+    const filePath = `/uploads/requirements/${filenameWithTimestamp}`;
+
+    const submission = await prisma.requirementSubmission.upsert({
+      where: { requirementId_userId: { requirementId: id, userId } },
+      update: {
+        status: 'PENDING',
+        filePath,
+        feedback: null,
+        submittedAt: new Date()
+      },
+      create: {
+        requirementId: id,
+        userId,
+        status: 'PENDING',
+        filePath,
+        submittedAt: new Date()
+      }
+    });
+
+    res.json({ message: 'File uploaded and submitted successfully', path: filePath, submission });
+  } catch (error) {
+    console.error('uploadRequirementFile error:', error);
+    res.status(500).json({ error: error.message || 'Failed to upload file' });
   }
 }
 

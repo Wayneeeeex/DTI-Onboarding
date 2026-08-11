@@ -38,6 +38,10 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(cookieParser());
 
+// Serve static uploaded files fallback
+app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
+app.use('/uploads', express.static(path.join(__dirname, './uploads')));
+
 // Initialize Cron Jobs
 initCronJobs();
 

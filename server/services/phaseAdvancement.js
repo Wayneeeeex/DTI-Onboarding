@@ -18,7 +18,15 @@ export async function checkAndAdvancePhase(userId) {
     const [submissions, milestones, meetings, journalCount] = await Promise.all([
       prisma.requirementSubmission.findMany({ where: { userId, status: 'APPROVED' } }),
       prisma.milestone.findMany({ where: { userId, completedAt: { not: null } } }),
-      prisma.meeting.findMany({ where: { employeeId: userId, completedAt: { not: null } } }),
+      prisma.meeting.findMany({
+        where: {
+          employeeId: userId,
+          OR: [
+            { completedAt: { not: null } },
+            { status: 'COMPLETED' }
+          ]
+        }
+      }),
       prisma.journalEntry.count({ where: { userId } })
     ]);
 
