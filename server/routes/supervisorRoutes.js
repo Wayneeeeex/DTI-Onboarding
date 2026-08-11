@@ -15,4 +15,5 @@ router.post('/meetings', supervisorController.scheduleMeeting);
 router.patch('/meetings/:id/complete', supervisorController.completeMeeting);
 router.patch('/meetings/:id/missed', supervisorController.missMeeting);
 router.patch('/meetings/:id/postpone', supervisorController.postponeMeeting);
+router.patch('/submissions/:id', supervisorController.reviewSuperviseeSubmission);
 export default router;

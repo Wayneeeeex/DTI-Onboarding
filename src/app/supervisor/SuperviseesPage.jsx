@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Users, FileText, CheckCircle2, AlertCircle, X, ChevronRight, Check, PlayCircle, Loader2 } from "lucide-react";
+import { Users, FileText, CheckCircle2, AlertCircle, X, ChevronRight, Check, PlayCircle, Loader2, Eye } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
@@ -18,8 +18,62 @@ export default function SuperviseesPage({ token }) {
   // Quiz Review Modal state
   const [selectedSubmission, setSelectedSubmission] = useState(null);
 
+  // Document Review state
+  const [reviewingReq, setReviewingReq] = useState(null);
+  const [reviewStatus, setReviewStatus] = useState("APPROVED");
+  const [reviewFeedback, setReviewFeedback] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+
   const handleOpenQuizReview = (sub) => {
     setSelectedSubmission(sub);
+  };
+
+  const handleViewDocument = async (filePath) => {
+    if (!filePath) return;
+    try {
+      const res = await api.files.getSignedUrl(token, filePath);
+      if (res?.signedUrl) {
+        window.open(res.signedUrl, "_blank");
+      } else {
+        window.open(filePath, "_blank");
+      }
+    } catch (err) {
+      console.warn("[supervisor] failed to get signed URL:", err);
+      window.open(filePath, "_blank");
+    }
+  };
+
+  const handleOpenDocumentReview = (req) => {
+    setReviewingReq(req);
+    setReviewStatus(req.status === "REJECTED_NEEDS_REVISION" ? "REJECTED_NEEDS_REVISION" : "APPROVED");
+    setReviewFeedback(req.feedback || "");
+  };
+
+  const handleSaveReview = async () => {
+    if (!reviewingReq || !reviewingReq.submissionId) {
+      alert("No submission record found for this requirement.");
+      return;
+    }
+    setSubmittingReview(true);
+    try {
+      await api.supervisor.reviewSubmission(token, reviewingReq.submissionId, {
+        status: reviewStatus,
+        feedback: reviewFeedback
+      });
+      setReviewingReq(null);
+
+      const [chkRes, supRes] = await Promise.all([
+        api.supervisor.getSuperviseeChecklist(token, selectedId),
+        api.supervisor.getSupervisees(token)
+      ]);
+      setChecklistData(chkRes);
+      setSupervisees(supRes.supervisees || []);
+    } catch (err) {
+      console.error("[supervisor] reviewSubmission error:", err);
+      alert(err.message || "Failed to submit document review.");
+    } finally {
+      setSubmittingReview(false);
+    }
   };
 
   useEffect(() => {
@@ -259,7 +313,7 @@ export default function SuperviseesPage({ token }) {
                           <h4 style={{ fontSize: 12, fontWeight: 700, color: C.midnight, margin: "0 0 10px", textTransform: "uppercase", letterSpacing: "0.03em" }}>
                             Document Requirements
                           </h4>
-                          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                             {phase.requirements.map(req => {
                               const isApproved = req.status === "APPROVED";
                               const isPending = req.status === "PENDING";
@@ -267,20 +321,63 @@ export default function SuperviseesPage({ token }) {
 
                               return (
                                 <div key={req.id} style={{
-                                  display: "flex", alignItems: "center", justifyItems: "center", justifyContent: "space-between",
-                                  padding: "8px 12px", background: isDark ? "#142436" : "#f8f9fa", borderRadius: 8, fontSize: 12
+                                  display: "flex", flexDirection: "column", gap: 8,
+                                  padding: "12px 14px", background: isDark ? "#142436" : "#f8f9fa", borderRadius: 10, fontSize: 12
                                 }}>
-                                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                    <FileText size={14} color={C.slate} />
-                                    <span style={{ fontWeight: 500, color: C.midnight }}>{req.title}</span>
+                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                      <FileText size={16} color={isApproved ? C.teal : isPending ? C.signal : C.slate} />
+                                      <span style={{ fontWeight: 600, color: C.midnight }}>{req.title}</span>
+                                    </div>
+                                    <span style={{
+                                      fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10,
+                                      background: isApproved ? `${C.teal}14` : isPending ? `${C.signal}12` : isRejected ? `${C.red}12` : (isDark ? "#21364a" : "#e2e8f0"),
+                                      color: isApproved ? C.teal : isPending ? C.signal : isRejected ? C.red : C.slate
+                                    }}>
+                                      {req.status === "NOT_STARTED" ? "Not Uploaded" : req.status.replace(/_/g, " ")}
+                                    </span>
                                   </div>
-                                  <span style={{
-                                    fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10,
-                                    background: isApproved ? `${C.teal}14` : isPending ? `${C.signal}12` : isRejected ? `${C.red}12` : (isDark ? "#21364a" : "#e2e8f0"),
-                                    color: isApproved ? C.teal : isPending ? C.signal : isRejected ? C.red : C.slate
-                                  }}>
-                                    {req.status === "NOT_STARTED" ? "Not Uploaded" : req.status.replace(/_/g, " ")}
-                                  </span>
+
+                                  {req.filePath && (
+                                    <div style={{
+                                      display: "flex", alignItems: "center", justifyContent: "space-between",
+                                      paddingTop: 6, borderTop: `1px solid ${isDark ? "#20344a" : "#e9ecef"}`
+                                    }}>
+                                      <button
+                                        onClick={() => handleViewDocument(req.filePath)}
+                                        style={{
+                                          background: "none", border: "none", color: C.signal, cursor: "pointer",
+                                          fontSize: 11, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 4, padding: 0
+                                        }}
+                                      >
+                                        <Eye size={13} /> View Uploaded PDF
+                                      </button>
+
+                                      {req.submissionId && (
+                                        <button
+                                          onClick={() => handleOpenDocumentReview(req)}
+                                          style={{
+                                            background: isPending ? C.signal : (isDark ? "#21364a" : "#e2e8f0"),
+                                            color: isPending ? C.white : C.midnight,
+                                            border: "none", borderRadius: 6, padding: "4px 10px", fontSize: 11, fontWeight: 600,
+                                            cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4
+                                          }}
+                                        >
+                                          <CheckCircle2 size={12} /> {isPending ? "Check & Review PDF" : "Edit Review"}
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {req.feedback && (
+                                    <div style={{
+                                      fontSize: 11, color: isDark ? "#94a3b8" : "#64748b", fontStyle: "italic",
+                                      background: isDark ? "#0f1c2a" : "#ffffff", padding: "6px 10px", borderRadius: 6,
+                                      borderLeft: `3px solid ${isApproved ? C.teal : C.red}`
+                                    }}>
+                                      Feedback: "{req.feedback}"
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })}
@@ -480,6 +577,145 @@ export default function SuperviseesPage({ token }) {
               }}>
                 Close Review
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Document Review Modal */}
+      {reviewingReq && (
+        <div style={{
+          position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh",
+          background: "rgba(0, 0, 0, 0.45)", backdropFilter: "blur(4px)",
+          display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: 20
+        }}>
+          <div style={{
+            background: C.canvas, borderRadius: 20, maxWidth: 520, width: "100%",
+            boxShadow: shadow.lg, border: `1px solid ${C.seaFog}`, overflow: "hidden",
+            fontFamily: "Figtree, sans-serif"
+          }}>
+            <div style={{
+              padding: "18px 24px", borderBottom: `1px solid ${C.seaFog}`,
+              display: "flex", justifyContent: "space-between", alignItems: "center"
+            }}>
+              <div>
+                <h3 style={{ fontSize: 16, fontWeight: 800, color: C.midnight, margin: 0 }}>
+                  Check & Review Employee PDF
+                </h3>
+                <p style={{ fontSize: 12, color: C.slate, margin: "2px 0 0" }}>
+                  {reviewingReq.title}
+                </p>
+              </div>
+              <button onClick={() => setReviewingReq(null)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate }}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
+              {reviewingReq.filePath && (
+                <div style={{
+                  background: isDark ? "#142436" : "#f0f7ff", border: `1px solid ${C.seaFog}`, borderRadius: 12,
+                  padding: "12px 16px", display: "flex", alignItems: "center", justifyContent: "space-between"
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.midnight, fontWeight: 500 }}>
+                    <FileText size={18} color={C.signal} />
+                    <span>Uploaded Document File</span>
+                  </div>
+                  <button
+                    onClick={() => handleViewDocument(reviewingReq.filePath)}
+                    style={{
+                      background: C.signal, color: C.white, border: "none", borderRadius: 8,
+                      padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer",
+                      display: "inline-flex", alignItems: "center", gap: 6
+                    }}
+                  >
+                    <Eye size={14} /> View File
+                  </button>
+                </div>
+              )}
+
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: C.midnight, display: "block", marginBottom: 8 }}>
+                  Review Status Decision
+                </label>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <button
+                    type="button"
+                    onClick={() => setReviewStatus("APPROVED")}
+                    style={{
+                      padding: "14px", borderRadius: 12, border: `2px solid ${reviewStatus === "APPROVED" ? C.teal : C.seaFog}`,
+                      background: reviewStatus === "APPROVED" ? `${C.teal}10` : C.canvas,
+                      cursor: "pointer", textAlign: "left"
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, color: reviewStatus === "APPROVED" ? C.teal : C.midnight, fontSize: 13 }}>
+                      <CheckCircle2 size={16} /> Approve PDF
+                    </div>
+                    <div style={{ fontSize: 11, color: C.slate, marginTop: 4, lineHeight: 1.3 }}>
+                      Accepts document and checks phase criteria advancement.
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setReviewStatus("REJECTED_NEEDS_REVISION")}
+                    style={{
+                      padding: "14px", borderRadius: 12, border: `2px solid ${reviewStatus === "REJECTED_NEEDS_REVISION" ? C.red : C.seaFog}`,
+                      background: reviewStatus === "REJECTED_NEEDS_REVISION" ? `${C.red}10` : C.canvas,
+                      cursor: "pointer", textAlign: "left"
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, color: reviewStatus === "REJECTED_NEEDS_REVISION" ? C.red : C.midnight, fontSize: 13 }}>
+                      <AlertCircle size={16} /> Request Revision
+                    </div>
+                    <div style={{ fontSize: 11, color: C.slate, marginTop: 4, lineHeight: 1.3 }}>
+                      Rejects file and requests employee to re-upload.
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 700, color: C.midnight, display: "block", marginBottom: 6 }}>
+                  Supervisor Feedback / Notes
+                </label>
+                <textarea
+                  value={reviewFeedback}
+                  onChange={e => setReviewFeedback(e.target.value)}
+                  placeholder="Add feedback or instructions for the supervisee..."
+                  rows={3}
+                  style={{
+                    width: "100%", borderRadius: 10, border: `1px solid ${C.seaFog}`,
+                    padding: "10px 12px", fontSize: 13, background: isDark ? "#142436" : "#ffffff",
+                    color: C.midnight, fontFamily: "inherit", outline: "none", resize: "vertical"
+                  }}
+                />
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 4 }}>
+                <button
+                  onClick={() => setReviewingReq(null)}
+                  style={{
+                    background: "none", border: `1px solid ${C.seaFog}`, color: C.slate,
+                    borderRadius: 10, padding: "8px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer"
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSaveReview}
+                  disabled={submittingReview}
+                  style={{
+                    background: C.signal, color: C.white, border: "none",
+                    borderRadius: 10, padding: "8px 20px", fontSize: 13, fontWeight: 700,
+                    cursor: submittingReview ? "wait" : "pointer", opacity: submittingReview ? 0.7 : 1,
+                    display: "inline-flex", alignItems: "center", gap: 6
+                  }}
+                >
+                  {submittingReview && <Loader2 className="animate-spin" size={14} />}
+                  Save Decision
+                </button>
+              </div>
             </div>
           </div>
         </div>

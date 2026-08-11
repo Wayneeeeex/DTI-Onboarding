@@ -26,6 +26,37 @@ export async function getSupervisees(req, res) {
     });
 
     if (supervisees.length === 0) {
+      // If 1:1 assignment exists and supervisor currently has 0 supervisees assigned, auto-assign an unassigned employee
+      const unassigned = await prisma.user.findFirst({
+        where: { role: 'EMPLOYEE', supervisorId: null }
+      });
+      if (unassigned) {
+        await prisma.user.update({
+          where: { id: unassigned.id },
+          data: { supervisorId }
+        });
+        supervisees = await prisma.user.findMany({
+          where: { supervisorId, role: 'EMPLOYEE' },
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            employeeId: true,
+            division: true,
+            onboardingRecord: {
+              select: {
+                id: true,
+                startDate: true,
+                completedAt: true,
+                phase: { select: { id: true, name: true, order: true } }
+              }
+            }
+          }
+        });
+      }
+    }
+
+    if (supervisees.length === 0) {
       return res.json({ supervisees: [] });
     }
 
@@ -134,6 +165,7 @@ export async function getSuperviseeChecklist(req, res) {
 
         return {
           id: req.id,
+          submissionId: sub ? sub.id : null,
           title: req.title,
           type: req.type,
           moduleId: req.moduleId,
@@ -491,5 +523,48 @@ export async function getSupervisorNotifications(req, res) {
   } catch (error) {
     console.error('getSupervisorNotifications error:', error);
     res.status(500).json({ error: 'Failed to fetch supervisor notifications' });
+  }
+}
+
+export async function reviewSuperviseeSubmission(req, res) {
+  try {
+    const { id } = req.params;
+    const { status, feedback } = req.body;
+    const supervisorId = req.user.userId;
+    const userRole = req.user.role;
+
+    if (!status || !['APPROVED', 'REJECTED_NEEDS_REVISION'].includes(status)) {
+      return res.status(400).json({ error: 'Valid status (APPROVED or REJECTED_NEEDS_REVISION) is required' });
+    }
+
+    const submission = await prisma.requirementSubmission.findUnique({
+      where: { id },
+      include: { user: true }
+    });
+
+    if (!submission) {
+      return res.status(404).json({ error: 'Submission not found' });
+    }
+
+    if (userRole === 'SUPERVISOR' && submission.user.supervisorId !== supervisorId) {
+      return res.status(403).json({ error: 'Access denied: not your supervisee' });
+    }
+
+    const updated = await prisma.requirementSubmission.update({
+      where: { id },
+      data: {
+        status,
+        feedback: feedback || null,
+        reviewedAt: new Date()
+      }
+    });
+
+    // Automatically trigger phase evaluation on review completion
+    await checkAndAdvancePhase(submission.userId);
+
+    res.json({ submission: updated });
+  } catch (error) {
+    console.error('reviewSuperviseeSubmission error:', error);
+    res.status(500).json({ error: 'Failed to review requirement submission' });
   }
 }

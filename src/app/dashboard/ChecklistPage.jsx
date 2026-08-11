@@ -408,7 +408,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz }
                                 </span>
 
                                 {/* File Input / Take Quiz Button if incomplete */}
-                                {!isApproved && phase.isCurrent && (
+                                {!isApproved && !isLocked && (
                                   req.type === "MODULE_COMPLETION" && req.moduleType === "QUIZ" ? (
                                     <button
                                       onClick={() => startQuiz(req.moduleId)}
@@ -422,10 +422,13 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz }
                                     </button>
                                   ) : (
                                     <label style={{
-                                      background: C.white, border: `1px solid ${C.seaFog}`, color: C.midnight,
-                                      padding: "6px 12px", borderRadius: 8, fontSize: 12, fontWeight: 700,
+                                      background: isRejected ? C.red : (hasUploaded ? (isDark ? "#334155" : "#e2e8f0") : C.signal),
+                                      border: `1px solid ${isRejected ? C.red : (hasUploaded ? C.seaFog : C.signal)}`,
+                                      color: isRejected ? C.white : (hasUploaded ? C.midnight : C.white),
+                                      padding: "6px 14px", borderRadius: 8, fontSize: 12, fontWeight: 700,
                                       cursor: uploadingReqId === req.id ? "not-allowed" : "pointer",
-                                      display: "flex", alignItems: "center", gap: 6, transition: "all 0.1s ease"
+                                      display: "flex", alignItems: "center", gap: 6, transition: "all 0.15s ease",
+                                      boxShadow: isRejected ? shadow.card : "none"
                                     }}>
                                       {uploadingReqId === req.id ? (
                                         <>
@@ -435,7 +438,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz }
                                       ) : (
                                         <>
                                           <Upload size={12} />
-                                          Upload File
+                                          {isRejected ? "Re-upload File" : (hasUploaded ? "Replace File" : "Upload File")}
                                         </>
                                       )}
                                       <input 

@@ -296,6 +296,11 @@ export const api = {
     getNotifications: token => request("/supervisor/notifications", {
       method: "GET",
       headers: authHeader(token)
+    }),
+    reviewSubmission: (token, submissionId, payload) => request(`/supervisor/submissions/${submissionId}`, {
+      method: "PATCH",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
     })
   },
   employee: {
