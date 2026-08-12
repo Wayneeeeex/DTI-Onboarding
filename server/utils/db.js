@@ -1,6 +1,4 @@
 import PrismaClientPkg from "@prisma/client";
-import { PrismaMariaDB } from "@prisma/adapter-mariadb";
-import mariadb from "mariadb";
 import "dotenv/config";
 
 const PrismaClient = PrismaClientPkg.PrismaClient || PrismaClientPkg.default?.PrismaClient || PrismaClientPkg;
@@ -10,11 +8,7 @@ let prisma;
 if (globalThis.__prismaSingleton) {
   prisma = globalThis.__prismaSingleton;
 } else {
-  const pool = mariadb.createPool(process.env.DATABASE_URL);
-  const adapter = new PrismaMariaDB(pool);
-
   prisma = new PrismaClient({
-    adapter,
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"]
   });
 
