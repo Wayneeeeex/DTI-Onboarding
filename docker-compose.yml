@@ -26,6 +26,17 @@ services:
     depends_on:
       - redis
 
+  heroai-api:
+    build:
+      context: ./server/heroai
+    container_name: heroai-api
+    ports:
+      - "8002:8002"
+    environment:
+      - OLLAMA_SERVER_URL=${OLLAMA_SERVER_URL:-https://broadway-replace-guestbook-parts.trycloudflare.com}
+      - LLM_MODEL=${LLM_MODEL:-llama3}
+    restart: unless-stopped
+
 volumes:
   redis-dev-data:
   postgres-dev-data:
