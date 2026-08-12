@@ -1,5 +1,7 @@
-import PrismaClientPkg from "@prisma/client";
 import "dotenv/config";
+process.env.PRISMA_CLIENT_ENGINE_TYPE = "binary";
+
+import PrismaClientPkg from "@prisma/client";
 
 const PrismaClient = PrismaClientPkg.PrismaClient || PrismaClientPkg.default?.PrismaClient || PrismaClientPkg;
 
