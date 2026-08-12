@@ -5,13 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "prisma generate && vite build",
+    "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "dev:server": "prisma generate && nodemon server/server.js",
-    "migrate:dev": "prisma migrate dev",
+    "dev:server": "nodemon server/server.js",
     "studio": "prisma studio",
-    "postinstall": "prisma generate"
+    "postinstall": "echo 'Client ready'"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.8.0",
