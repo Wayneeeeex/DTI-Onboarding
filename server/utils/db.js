@@ -8,31 +8,35 @@ let prisma;
 if (globalThis.__prismaSingleton) {
   prisma = globalThis.__prismaSingleton;
 } else {
-  try {
-    const { PrismaPg } = await import("@prisma/adapter-pg");
-    const pg = await import("pg");
+  const isSupabase = process.env.DATABASE_URL?.includes("supabase") || process.env.DATABASE_URL?.includes("sslmode=require");
+  if (isSupabase) {
+    try {
+      const { PrismaPg } = await import("@prisma/adapter-pg");
+      const pg = await import("pg");
 
-    const pool = new pg.default.Pool({ 
-      connectionString: process.env.DATABASE_URL,
-      max: 10,
-      idleTimeoutMillis: 30000,
-      keepAlive: true,
-      ssl: process.env.DATABASE_URL?.includes('supabase') || process.env.DATABASE_URL?.includes('sslmode=require')
-        ? { rejectUnauthorized: false }
-        : undefined
-    });
+      const pool = new pg.default.Pool({ 
+        connectionString: process.env.DATABASE_URL,
+        max: 10,
+        idleTimeoutMillis: 30000,
+        keepAlive: true,
+        ssl: { rejectUnauthorized: false }
+      });
 
-    pool.on('error', (err) => {
-      console.warn('PG pool connection warning:', err.message);
-    });
-    
-    const adapter = new PrismaPg(pool);
-    prisma = new PrismaClient({ 
-      adapter,
-      log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"]
-    });
-  } catch (err) {
-    console.warn("⚠️ @prisma/adapter-pg is missing or connection failed, falling back to direct Prisma client");
+      pool.on('error', (err) => {
+        console.warn('PG pool connection warning:', err.message);
+      });
+      
+      const adapter = new PrismaPg(pool);
+      prisma = new PrismaClient({ 
+        adapter,
+        log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"]
+      });
+    } catch (err) {
+      prisma = new PrismaClient({
+        log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"]
+      });
+    }
+  } else {
     prisma = new PrismaClient({
       log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"]
     });
