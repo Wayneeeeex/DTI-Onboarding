@@ -1,5 +1,7 @@
-import { PrismaClient } from "@prisma/client";
+import PrismaClientPkg from "@prisma/client";
 import "dotenv/config";
+
+const PrismaClient = PrismaClientPkg.PrismaClient || PrismaClientPkg.default?.PrismaClient || PrismaClientPkg;
 
 let prisma;
 
