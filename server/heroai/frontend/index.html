@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HeroAI — Your DTI-Buddy</title>
+    <meta name="description" content="HeroAI is your AI-powered DTI HR Policy Assistant, providing quick and accurate policy answers.">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Top Navigation Header -->
+        <header class="navbar">
+            <div class="brand">
+                <div class="logo-icon">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M2 17L12 22L22 17" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M2 12L12 17L22 12" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <div class="brand-text">
+                    <h1>HeroAI <span class="badge">v1.0</span></h1>
+                    <p class="subtitle">Your DTI-Buddy</p>
+                </div>
+            </div>
+            
+            <div class="header-actions">
+                <div class="status-indicator" id="status-pill">
+                    <span class="status-dot"></span>
+                    <span id="status-text">Checking Connection...</span>
+                </div>
+                <button class="icon-btn" id="settings-toggle" title="API Settings">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                    </svg>
+                </button>
+                <button class="icon-btn" id="clear-chat" title="Clear Conversation">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Settings Drawer (Hidden by default) -->
+        <div class="settings-drawer" id="settings-drawer">
+            <div class="drawer-header">
+                <h3>Backend API Settings</h3>
+                <button class="close-btn" id="close-settings">&times;</button>
+            </div>
+            <div class="drawer-body">
+                <label for="api-url-input">API Server Base URL:</label>
+                <input type="text" id="api-url-input" placeholder="e.g. http://192.168.1.11:8000 or https://your-tunnel.trycloudflare.com">
+                <p class="hint">When deployed to Vercel, point this to your active Cloudflare Tunnel URL or hosted backend endpoint.</p>
+                <button id="save-settings-btn" class="primary-btn">Save & Test Connection</button>
+            </div>
+        </div>
+
+        <!-- Chat Container Area -->
+        <main class="chat-viewport">
+            <div class="chat-history" id="chat-history">
+                <!-- Hero Welcome Banner -->
+                <div class="welcome-card" id="welcome-card">
+                    <div class="welcome-avatar">🇵🇭</div>
+                    <h2>Welcome to HeroAI!</h2>
+                    <p>I am your <strong>DTI HR Policy Assistant</strong>. Ask me anything about DTI leave rules, RATA allowances, habitual absenteeism, remote work policies, or Civil Service Commission guidelines.</p>
+                    
+                    <div class="suggestion-section">
+                        <p class="suggestion-title">Suggested Inquiries:</p>
+                        <div class="suggestion-grid">
+                            <button class="chip-btn" data-query="What are the rules regarding RATA allowance?">
+                                🚗 RATA Allowance Rules
+                            </button>
+                            <button class="chip-btn" data-query="What happens in cases of habitual tardiness or absenteeism?">
+                                ⏱️ Tardiness & Absenteeism
+                            </button>
+                            <button class="chip-btn" data-query="What are the guidelines for filing SALN?">
+                                📑 SALN Filing Guidelines
+                            </button>
+                            <button class="chip-btn" data-query="Who is eligible for the Year-End Bonus and Cash Gift?">
+                                🎁 Year-End Bonus & Cash Gift
+                            </button>
+                            <button class="chip-btn" data-query="What are the rates and rules for official local and foreign travel under EO 77?">
+                                ✈️ EO 77 Official Travel Rules
+                            </button>
+                            <button class="chip-btn" data-query="What is the Performance Enhancement Incentive (PEI)?">
+                                💰 PEI Incentive Rules
+                            </button>
+                            <button class="chip-btn" data-query="What are the penalties under the 2025 Rules on Administrative Cases (RACCS)?">
+                                ⚖️ RACCS 2025 Admin Cases
+                            </button>
+                            <button class="chip-btn" data-query="What is the company remote work and termination policy?">
+                                💻 Remote Work & Termination
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Input Box Section -->
+        <footer class="input-container">
+            <form id="chat-form" onsubmit="handleSend(event)">
+                <div class="input-wrapper">
+                    <textarea 
+                        id="user-input" 
+                        placeholder="Type your HR policy question here..." 
+                        rows="1" 
+                        required
+                    ></textarea>
+                    <button type="submit" id="send-btn" aria-label="Send message">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                    </button>
+                </div>
+                <div class="footer-note">
+                    HeroAI strictly references verified DTI HR and Civil Service Commission policy documents.
+                </div>
+            </form>
+        </footer>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

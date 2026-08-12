@@ -1,0 +1,7 @@
+# Ignore local scripts & dev tooling from Vercel deployment
+ingest.py
+chatbot.py
+.venv/
+.idea/
+*.iml
+.DS_Store

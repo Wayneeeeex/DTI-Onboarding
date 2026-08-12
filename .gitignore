@@ -56,3 +56,8 @@ Thumbs.db
 /server/uploads/
 /uploads/
 
+# Python / HeroAI
+.venv/
+__pycache__/
+*.pyc
+
