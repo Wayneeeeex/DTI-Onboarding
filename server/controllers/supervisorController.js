@@ -5,9 +5,11 @@ import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 export async function getSupervisees(req, res) {
   try {
     const supervisorId = req.user.userId;
+    const userRole = req.user.role;
+    const isFullAccess = userRole === 'ADMIN' || userRole === 'DEVELOPER';
 
-    const supervisees = await prisma.user.findMany({
-      where: { supervisorId, role: 'EMPLOYEE' },
+    let supervisees = await prisma.user.findMany({
+      where: isFullAccess ? { role: 'EMPLOYEE' } : { supervisorId, role: 'EMPLOYEE' },
       select: {
         id: true,
         fullName: true,
@@ -25,7 +27,7 @@ export async function getSupervisees(req, res) {
       }
     });
 
-    if (supervisees.length === 0) {
+    if (!isFullAccess && supervisees.length === 0) {
       // If 1:1 assignment exists and supervisor currently has 0 supervisees assigned, auto-assign an unassigned employee
       const unassigned = await prisma.user.findFirst({
         where: { role: 'EMPLOYEE', supervisorId: null }
@@ -433,10 +435,12 @@ export async function postponeMeeting(req, res) {
 export async function getSupervisorNotifications(req, res) {
   try {
     const supervisorId = req.user.userId;
+    const userRole = req.user.role;
+    const isFullAccess = userRole === 'ADMIN' || userRole === 'DEVELOPER';
 
-    // Find all supervisees
+    // Find all supervisees (or all employees for admin)
     const supervisees = await prisma.user.findMany({
-      where: { supervisorId, role: 'EMPLOYEE' },
+      where: isFullAccess ? { role: 'EMPLOYEE' } : { supervisorId, role: 'EMPLOYEE' },
       select: { id: true, fullName: true }
     });
 

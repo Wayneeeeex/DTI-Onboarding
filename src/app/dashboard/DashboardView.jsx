@@ -223,7 +223,7 @@ export default function DashboardView({
   }, [loadData]);
 
   useEffect(() => {
-    if (!isSupervisor) return;
+    if (!isSupervisor && !isAdmin) return;
     let cancelled = false;
     async function loadSupervisorNotifs() {
       try {
@@ -241,7 +241,7 @@ export default function DashboardView({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [token, isSupervisor]);
+  }, [token, isSupervisor, isAdmin]);
 
   // The bottom sheet — opened from a module card on the employee Dashboard only.
   const [selectedModule, setSelectedModule] = useState(null);
@@ -259,6 +259,8 @@ export default function DashboardView({
   if (isAdmin) {
     content = {
       dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
+      supervisees: <SuperviseesPage token={token} />,
+      meetings: <MeetingsPage token={token} user={user} />,
       users: <UsersPage token={token} />,
       "admin-modules": <AdminModulesPage token={token} />,
       phases: <PhasesPage token={token} />,
@@ -320,7 +322,7 @@ export default function DashboardView({
   } : {};
 
   const notifications = useMemo(() => {
-    if (isSupervisor) {
+    if (isSupervisor || isAdmin) {
       return supervisorNotifs;
     }
 

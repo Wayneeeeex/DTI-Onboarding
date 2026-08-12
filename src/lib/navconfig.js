@@ -15,7 +15,8 @@ import {
   Settings,
   UserPlus,
   ClipboardList,
-  Video
+  Video,
+  Layers
 } from "lucide-react";
 
 const employeeItems = [
@@ -26,9 +27,11 @@ const employeeItems = [
 ];
 
 const adminItems = [
+  { id: "supervisees", icon: ClipboardList, label: "Staff Supervision" },
+  { id: "meetings", icon: Calendar, label: "Meetings & Coaching" },
   { id: "users", icon: UserPlus, label: "Users & Assignments" },
   { id: "admin-modules", icon: LayoutGrid, label: "Module Creation" },
-  { id: "phases", icon: ClipboardList, label: "Phases & Criteria" }
+  { id: "phases", icon: Layers, label: "Phases & Criteria" }
 ];
 
 const supervisorItems = [

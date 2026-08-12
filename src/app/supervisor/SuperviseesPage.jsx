@@ -141,7 +141,7 @@ export default function SuperviseesPage({ token }) {
           Supervisee Progress Tracker
         </h1>
         <p style={{ fontSize: 13, color: C.slate, marginTop: 4 }}>
-          Monitor completion status and criteria across phases for your assigned employees.
+          Monitor onboarding progress, review and approve PDF document uploads, and manage phase criteria for employees.
         </p>
       </div>
 
