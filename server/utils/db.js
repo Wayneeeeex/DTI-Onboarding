@@ -1,6 +1,4 @@
 import PrismaClientPkg from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
-import pg from "pg";
 import "dotenv/config";
 
 const PrismaClient = PrismaClientPkg.PrismaClient || PrismaClientPkg.default?.PrismaClient || PrismaClientPkg;
@@ -10,24 +8,7 @@ let prisma;
 if (globalThis.__prismaSingleton) {
   prisma = globalThis.__prismaSingleton;
 } else {
-  const isSsl = process.env.DATABASE_URL?.includes("supabase") || process.env.DATABASE_URL?.includes("sslmode=require");
-
-  const pool = new pg.Pool({
-    connectionString: process.env.DATABASE_URL,
-    max: 10,
-    idleTimeoutMillis: 30000,
-    keepAlive: true,
-    ssl: isSsl ? { rejectUnauthorized: false } : undefined
-  });
-
-  pool.on("error", (err) => {
-    console.warn("PG pool connection warning:", err.message);
-  });
-
-  const adapter = new PrismaPg(pool);
-
   prisma = new PrismaClient({
-    adapter,
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"]
   });
 
