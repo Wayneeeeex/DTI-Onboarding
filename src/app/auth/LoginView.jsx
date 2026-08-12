@@ -14,7 +14,10 @@ import {
   Sun,
   Moon,
   X,
-  HelpCircle
+  HelpCircle,
+  Sparkles,
+  Compass,
+  CheckCircle2
 } from "lucide-react";
 import { C, shadow, brand } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
@@ -80,8 +83,6 @@ export default function LoginView({ onAuthSuccess }) {
           gap: 12
         }}
       >
-
-
         {/* Theme Toggle Button */}
         <button
           onClick={toggleTheme}
@@ -194,14 +195,6 @@ export default function LoginView({ onAuthSuccess }) {
             strokeDasharray="12 6"
             style={{ animation: "dashMove 15s linear infinite reverse" }}
           />
-          <path
-            d="M -50 680 Q 250 580 450 650 T 650 580"
-            stroke="#4e9ad9"
-            strokeWidth="1.5"
-            strokeDasharray="6 6"
-            style={{ animation: "dashMove 25s linear infinite" }}
-          />
-          {/* Workflow Node Pulse Dots */}
           <circle cx="150" cy="215" r="5" fill="#4e9ad9" style={{ animation: "pulseNode 3s ease-in-out infinite" }} />
           <circle cx="300" cy="180" r="5" fill="#42b3b1" style={{ animation: "pulseNode 3s ease-in-out infinite 1s" }} />
           <circle cx="200" cy="380" r="5" fill="#4e9ad9" style={{ animation: "pulseNode 3s ease-in-out infinite 2s" }} />
@@ -220,7 +213,7 @@ export default function LoginView({ onAuthSuccess }) {
               background: "rgba(255, 255, 255, 0.07)",
               border: "1px solid rgba(255, 255, 255, 0.12)",
               backdropFilter: "blur(12px)",
-              marginBottom: 28
+              marginBottom: 24
             }}
           >
             <div
@@ -262,7 +255,7 @@ export default function LoginView({ onAuthSuccess }) {
               color: "#ffffff",
               letterSpacing: "-0.04em",
               lineHeight: 1.15,
-              margin: "0 0 16px"
+              margin: "0 0 14px"
             }}
           >
             Empowering Your <br />
@@ -279,9 +272,9 @@ export default function LoginView({ onAuthSuccess }) {
           <p
             style={{
               fontSize: 14,
-              color: "rgba(255,255,255,0.68)",
+              color: "rgba(255,255,255,0.72)",
               lineHeight: 1.65,
-              maxWidth: 340,
+              maxWidth: 400,
               fontWeight: 400,
               margin: 0
             }}
@@ -290,7 +283,7 @@ export default function LoginView({ onAuthSuccess }) {
           </p>
         </div>
 
-        {/* Bottom Hero Footer with 4 Features & Legal Notice */}
+        {/* Bottom Hero Footer with Unified Staff Gateway (Original 2x2 Grid Format) & Legal Notice */}
         <div style={{ position: "relative", zIndex: 10, marginTop: "auto", paddingTop: 32 }}>
           <div
             style={{
@@ -306,11 +299,11 @@ export default function LoginView({ onAuthSuccess }) {
             }}
           >
             {[
-              { icon: Shield, title: "AES Security", desc: "Gov-grade protection" },
-              { icon: FileText, title: "E-Documents", desc: "Digital verification" },
-              { icon: TrendingUp, title: "Milestones", desc: "Live induction tracking" },
-              { icon: MapPin, title: "Region XI Center", desc: "Davao headquarters" }
-            ].map(({ icon: Icon, title, desc }) => (
+              { icon: FileText, title: "Staff Induction", desc: "Checklist tracking & docs", color: "#42b3b1" },
+              { icon: TrendingUp, title: "Supervisor Hub", desc: "Coaching & review", color: "#4e9ad9" },
+              { icon: Shield, title: "Admin Governance", desc: "System & user control", color: "#a78bfa" },
+              { icon: MapPin, title: "Region XI Center", desc: "Davao headquarters", color: "#42b3b1" }
+            ].map(({ icon: Icon, title, desc, color }) => (
               <div
                 key={title}
                 style={{
@@ -331,7 +324,7 @@ export default function LoginView({ onAuthSuccess }) {
                     flexShrink: 0
                   }}
                 >
-                  <Icon size={15} color="#4e9ad9" strokeWidth={2.2} />
+                  <Icon size={15} color={color} strokeWidth={2.2} />
                 </div>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 700, color: "#ffffff", lineHeight: 1.2 }}>{title}</div>
@@ -355,7 +348,7 @@ export default function LoginView({ onAuthSuccess }) {
         </div>
       </div>
 
-      {/* ── Right Glassmorphic Form Panel ── */}
+      {/* ── Right Glassmorphic Form Panel (EXACT UNTOUCHED ORIGINAL) ── */}
       <div
         style={{
           flex: 1,

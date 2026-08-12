@@ -50,3 +50,9 @@ pnpm-debug.log*
 Thumbs.db
 
 /src/generated/prisma
+
+# User uploaded files
+/public/uploads/
+/server/uploads/
+/uploads/
+

@@ -40,7 +40,7 @@ export default function ChatWidget({
     try {
       // Ready to hit: POST /api/assistant/chat — backend can later stream
       // tokens from an LLM provider over this same route.
-      const response = await fetch("http://localhost:8000/api/chat", {
+      const response = await fetch("http://192.168.1.24:8002/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -71,8 +71,8 @@ export default function ChatWidget({
     }
   }
   return <>
-      {/* floating panel */}
-      {open && <div style={{
+    {/* floating panel */}
+    {open && <div style={{
       position: "fixed",
       bottom: 92,
       right: 24,
@@ -88,8 +88,8 @@ export default function ChatWidget({
       zIndex: 1000,
       fontFamily: "Figtree, sans-serif"
     }}>
-          {/* header */}
-          <div style={{
+      {/* header */}
+      <div style={{
         padding: "14px 16px",
         borderBottom: `1px solid ${C.seaFog}`,
         display: "flex",
@@ -97,22 +97,22 @@ export default function ChatWidget({
         justifyContent: "space-between",
         background: C.midnight
       }}>
-            <div>
-              <div style={{
+        <div>
+          <div style={{
             fontSize: 13,
             fontWeight: 700,
             color: C.canvas
           }}>
-                HeRO AI Assistant
-              </div>
-              <div style={{
+            HeRO AI Assistant
+          </div>
+          <div style={{
             fontSize: 10,
             color: "rgba(255,255,255,0.5)"
           }}>
-                Usually replies instantly
-              </div>
-            </div>
-            <button onClick={() => setOpen(false)} style={{
+            Usually replies instantly
+          </div>
+        </div>
+        <button onClick={() => setOpen(false)} style={{
           width: 26,
           height: 26,
           borderRadius: "50%",
@@ -125,12 +125,12 @@ export default function ChatWidget({
           justifyContent: "center",
           flexShrink: 0
         }}>
-              <X size={14} />
-            </button>
-          </div>
+          <X size={14} />
+        </button>
+      </div>
 
-          {/* messages */}
-          <div style={{
+      {/* messages */}
+      <div style={{
         flex: 1,
         overflowY: "auto",
         padding: "14px 14px 8px",
@@ -139,7 +139,7 @@ export default function ChatWidget({
         gap: 8,
         minHeight: 220
       }}>
-            {chatMessages.map((msg, i) => <div key={i} style={{
+        {chatMessages.map((msg, i) => <div key={i} style={{
           alignSelf: msg.from === "user" ? "flex-end" : "flex-start",
           maxWidth: "85%",
           padding: "9px 13px",
@@ -150,9 +150,9 @@ export default function ChatWidget({
           lineHeight: 1.5,
           fontWeight: 400
         }}>
-                {msg.text}
-              </div>)}
-            {botTyping && <div style={{
+          {msg.text}
+        </div>)}
+        {botTyping && <div style={{
           alignSelf: "flex-start",
           padding: "9px 16px",
           borderRadius: "14px 14px 14px 4px",
@@ -160,20 +160,20 @@ export default function ChatWidget({
           color: C.slate,
           fontSize: 13
         }}>
-                • • •
-              </div>}
-            <div ref={messagesEndRef} />
-          </div>
+          • • •
+        </div>}
+        <div ref={messagesEndRef} />
+      </div>
 
-          {/* input row */}
-          <div style={{
+      {/* input row */}
+      <div style={{
         display: "flex",
         alignItems: "center",
         gap: 8,
         padding: "10px 12px 12px",
         borderTop: `1px solid ${C.seaFog}`
       }}>
-            <input type="text" placeholder="Ask HeRO AI..." value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && sendMessage()} disabled={botTyping} style={{
+        <input type="text" placeholder="Ask HeRO AI..." value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === "Enter" && sendMessage()} disabled={botTyping} style={{
           flex: 1,
           padding: "10px 14px",
           borderRadius: 24,
@@ -184,7 +184,7 @@ export default function ChatWidget({
           color: C.midnight,
           outline: "none"
         }} />
-            <button onClick={sendMessage} disabled={botTyping || !chatInput.trim()} style={{
+        <button onClick={sendMessage} disabled={botTyping || !chatInput.trim()} style={{
           width: 34,
           height: 34,
           borderRadius: "50%",
@@ -199,15 +199,15 @@ export default function ChatWidget({
           opacity: botTyping || !chatInput.trim() ? 0.6 : 1,
           boxShadow: "0 2px 8px rgba(78,154,217,0.30)"
         }}>
-              {botTyping ? <Loader2 size={14} style={{
+          {botTyping ? <Loader2 size={14} style={{
             animation: "spin 0.8s linear infinite"
           }} /> : <Send size={14} />}
-            </button>
-          </div>
-        </div>}
+        </button>
+      </div>
+    </div>}
 
-      {/* floating toggle button */}
-      <button onClick={() => setOpen(v => !v)} style={{
+    {/* floating toggle button */}
+    <button onClick={() => setOpen(v => !v)} style={{
       position: "fixed",
       bottom: 24,
       right: 24,
@@ -229,11 +229,11 @@ export default function ChatWidget({
     }} onMouseLeave={e => {
       e.currentTarget.style.transform = "scale(1)";
     }}>
-        {open ? <X size={22} /> : <MessageCircle size={22} />}
-      </button>
+      {open ? <X size={22} /> : <MessageCircle size={22} />}
+    </button>
 
-      <style>{`
+    <style>{`
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       `}</style>
-    </>;
+  </>;
 }
