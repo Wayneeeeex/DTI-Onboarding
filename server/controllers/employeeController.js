@@ -8,6 +8,27 @@ import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+export async function updateProfile(req, res) {
+  try {
+    const userId = req.user.userId;
+    const { division, officeLocation, fullName } = req.body;
+
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(division !== undefined ? { division } : {}),
+        ...(officeLocation !== undefined ? { officeLocation } : {}),
+        ...(fullName !== undefined ? { fullName } : {})
+      }
+    });
+
+    res.json({ user: updated });
+  } catch (error) {
+    console.error('updateProfile error:', error);
+    res.status(500).json({ error: 'Failed to update profile' });
+  }
+}
+
 export async function getOnboardingKit(req, res) {
   try {
     const userId = req.user.userId;

@@ -134,6 +134,15 @@ export default function DashboardView({
     setSelectedAnswers(prev => ({ ...prev, [qIndex]: oIndex }));
   };
 
+  const handleSaveProfile = async (formData) => {
+  try {
+    const res = await api.employee.updateProfile(token, formData);
+    onUpdateUser?.({ ...user, ...res.user });
+  } catch (err) {
+    alert("Failed to save profile changes.");
+  }
+};
+
   const submitQuizAnswers = async () => {
     if (Object.keys(selectedAnswers).length < quizQuestions.length) {
       alert("Please answer all questions before submitting.");
@@ -254,7 +263,7 @@ export default function DashboardView({
       "admin-modules": <AdminModulesPage token={token} />,
       phases: <PhasesPage token={token} />,
       homepageConfig: <HomepageConfigPage token={token} onNavigate={setActivePage} />,
-      profile: <ProfilePage user={user} />,
+      profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
       settings: <SettingsPage token={token} />
     };
   } else if (isSupervisor) {
@@ -262,7 +271,7 @@ export default function DashboardView({
       dashboard: <SupervisorDashboardPage user={user} token={token} onNavigate={setActivePage} />,
       supervisees: <SuperviseesPage token={token} />,
       meetings: <MeetingsPage token={token} user={user} />,
-      profile: <ProfilePage user={user} />,
+      profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
       settings: <SettingsPage token={token} />
     };
   } else if (isEmployee) {
@@ -275,7 +284,7 @@ export default function DashboardView({
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       calendar: <CalendarPage modules={modules} meetings={meetings} />,
-      profile: <ProfilePage user={user} />,
+      profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
       settings: <SettingsPage token={token} />
     };
   } else {
@@ -288,7 +297,7 @@ export default function DashboardView({
       homepageConfig: <HomepageConfigPage token={token} onNavigate={setActivePage} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
-      profile: <ProfilePage user={user} />,
+      profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
       settings: <SettingsPage token={token} />
     };
   }

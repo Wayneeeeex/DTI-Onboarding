@@ -1,4 +1,4 @@
-import { useState } from "react"; // <-- Import state hook
+import { useState } from "react";
 import { C, shadow } from "../../lib/theme";
 import { initialsOf } from "../../lib/utils";
 import StatusBadge from "../../components/ui/StatusBadge";
@@ -8,7 +8,6 @@ export default function ProfilePage({ user, onSaveProfile }) {
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState({
     fullName: user.fullName || "",
-    role: user.role || "",
     division: user.division || "",
     officeLocation: user.officeLocation || "",
   });
@@ -34,7 +33,6 @@ export default function ProfilePage({ user, onSaveProfile }) {
     // Revert form state back to original user data values
     setFormData({
       fullName: user.fullName || "",
-      role: user.role || "",
       division: user.division || "",
       officeLocation: user.officeLocation || "",
     });
@@ -109,14 +107,20 @@ export default function ProfilePage({ user, onSaveProfile }) {
                 style={{ ...inputStyle, textAlign: "center", fontWeight: 700 }}
                 placeholder="Full Name"
               />
-              <input
-                type="text"
-                name="role"
-                value={formData.role}
-                onChange={handleInputChange}
-                style={{ ...inputStyle, textAlign: "center", fontSize: "12px", marginTop: "8px" }}
-                placeholder="Job Role"
-              />
+              {/* Role is a fixed system value (Prisma enum), not free text —
+                  shown read-only here instead of an editable input so it can't
+                  be mistaken for something the user can change. */}
+              <div style={{
+                textAlign: "center",
+                fontSize: 12,
+                color: C.slate,
+                marginTop: 10,
+                fontWeight: 600,
+                letterSpacing: "0.04em",
+                textTransform: "uppercase"
+              }}>
+                {user.role}
+              </div>
             </div>
           ) : (
             <>

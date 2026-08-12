@@ -30,5 +30,6 @@ router.get('/homepage-config', employeeController.getHomepageConfig);
 router.post('/qa/complete-module', employeeController.qaCompleteModule);
 router.post('/qa/reject-requirement', employeeController.qaRejectRequirement);
 router.patch('/meetings/:id/notes', employeeController.updateMeetingNotes);
+router.patch('/profile', employeeController.updateProfile);
 
 export default router;

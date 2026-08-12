@@ -80,6 +80,7 @@ model User {
   peerPartnerOf      User[]   @relation("PeerPartnership")
 
   division           String?
+  officeLocation     String?
 
   settings           UserSettings?
   progress           UserModuleProgress[]

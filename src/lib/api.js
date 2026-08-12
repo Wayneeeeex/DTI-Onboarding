@@ -359,6 +359,11 @@ export const api = {
       headers: authHeader(token),
       body: JSON.stringify({ notes })
     }),
+    updateProfile: (token, data) => request(`/me/profile`, {
+      method: "PATCH",
+      headers: authHeader(token),
+      body: JSON.stringify(data)
+    }),
     getPeerPartner: token => request("/me/peer-partner", {
       method: "GET",
       headers: authHeader(token)
