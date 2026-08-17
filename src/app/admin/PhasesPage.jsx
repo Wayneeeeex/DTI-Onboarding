@@ -140,7 +140,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onArchive, onCriteriaChan
   const [criteria, setCriteria] = useState(phase.criteria || []);
   const [loadingCriteria, setLoadingCriteria] = useState(false);
 
-  const [type, setType] = useState("");
+  const [type, setType] = useState("REQUIREMENT_APPROVED");
   const [targetRef, setTargetRef] = useState("");
   const [minCount, setMinCount] = useState("1");
   const [addingCriterion, setAddingCriterion] = useState(false);
@@ -167,19 +167,20 @@ function PhaseCard({ phase, token, expanded, onToggle, onArchive, onCriteriaChan
   async function handleAddCriterion(e) {
     e.preventDefault();
     setCriterionError(null);
-    if (!type.trim() || !targetRef.trim()) {
-      setCriterionError("Type and target reference are required.");
+    const resolvedTargetRef = type === 'JOURNAL_MIN_COUNT' ? (targetRef.trim() || 'JOURNAL') : targetRef.trim();
+    if (!type || !resolvedTargetRef) {
+      setCriterionError("Please provide a target reference (e.g. requirement ID or meeting type).");
       return;
     }
     setAddingCriterion(true);
     try {
       const { criterion } = await api.admin.createPhaseCriterion(token, phase.id, {
         type: type.trim(),
-        targetRef: targetRef.trim(),
+        targetRef: resolvedTargetRef,
         minCount: Number(minCount) || 1
       });
       setCriteria(prev => [...prev, criterion]);
-      setType(""); setTargetRef(""); setMinCount("1");
+      setTargetRef(""); setMinCount("1");
       onCriteriaChanged?.();
     } catch (err) {
       setCriterionError(err instanceof ApiError ? err.message : "Unable to add criterion.");
@@ -236,7 +237,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onArchive, onCriteriaChan
               <span style={{
                 fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em",
                 padding: "3px 8px", borderRadius: 20, background: C.ice, color: C.signal
-              }}>{c.type}</span>
+              }}>{c.type.replace(/_/g, ' ')}</span>
               <span style={{ flex: 1, fontSize: 12, color: C.midnight }}>{c.targetRef}</span>
               <span style={{ fontSize: 11, color: C.slate }}>min: {c.minCount}</span>
               <button onClick={() => handleDeleteCriterion(c.id)} style={{
@@ -247,9 +248,28 @@ function PhaseCard({ phase, token, expanded, onToggle, onArchive, onCriteriaChan
             </div>)}
         </div>}
 
-      <form onSubmit={handleAddCriterion} style={{ display: "grid", gridTemplateColumns: "1fr 2fr 80px auto", gap: 8 }}>
-        <input value={type} onChange={e => setType(e.target.value)} placeholder="Type (e.g. MODULE)" style={inputStyle} />
-        <input value={targetRef} onChange={e => setTargetRef(e.target.value)} placeholder="Target reference (module/requirement id)" style={inputStyle} />
+      <form onSubmit={handleAddCriterion} style={{ display: "grid", gridTemplateColumns: "1.5fr 2fr 80px auto", gap: 8 }}>
+        <select
+          value={type}
+          onChange={e => setType(e.target.value)}
+          style={{ ...inputStyle, cursor: "pointer" }}
+        >
+          <option value="REQUIREMENT_APPROVED">Requirement Approved</option>
+          <option value="MEETING_COMPLETED">Meeting Completed</option>
+          <option value="MILESTONE_COMPLETED">Milestone Completed</option>
+          <option value="JOURNAL_MIN_COUNT">Min Journal Entries</option>
+        </select>
+        <input
+          value={targetRef}
+          onChange={e => setTargetRef(e.target.value)}
+          placeholder={
+            type === "REQUIREMENT_APPROVED" ? "Requirement ID (e.g. PRE_EMPLOYMENT_DOCS)"
+            : type === "MEETING_COMPLETED" ? "Meeting Type (e.g. ORIENTATION, TARGET_SETTING)"
+            : type === "MILESTONE_COMPLETED" ? "Milestone Type (e.g. 1ST_WEEK_CHECKIN)"
+            : "Reference (optional, e.g. JOURNAL)"
+          }
+          style={inputStyle}
+        />
         <input value={minCount} onChange={e => setMinCount(e.target.value)} placeholder="Min" type="number" min="1" style={inputStyle} />
         <button type="submit" disabled={addingCriterion} style={{
           padding: "8px 14px", borderRadius: 10, border: "none",
