@@ -57,8 +57,17 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Backend is running via server/server.js' });
 });
 
+// Serve pre-built React frontend from dist/
+app.use(express.static(path.join(__dirname, '../dist')));
+
+// SPA fallback — serve index.html for all non-API routes
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api')) return next();
+  res.sendFile(path.join(__dirname, '../dist/index.html'));
+});
+
 const PORT = process.env.PORT || 3000;
-const server = app.listen(PORT, () => console.log(`Dev server running on http://localhost:${PORT}`));
+const server = app.listen(PORT, () => console.log(`✅ DTI Onboarding Portal running on http://localhost:${PORT}`));
 
 // Handle promise rejection
 process.on("unhandledRejection", (err) => {
