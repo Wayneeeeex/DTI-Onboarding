@@ -60,10 +60,12 @@ app.get('/api/health', (req, res) => {
 // Serve pre-built React frontend from dist/
 app.use(express.static(path.join(__dirname, '../dist')));
 
-// SPA fallback — serve index.html for all non-API routes
-app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/api')) return next();
-  res.sendFile(path.join(__dirname, '../dist/index.html'));
+// SPA fallback — serve index.html for all non-API GET requests
+app.use((req, res, next) => {
+  if (req.method === 'GET' && !req.path.startsWith('/api')) {
+    return res.sendFile(path.join(__dirname, '../dist/index.html'));
+  }
+  next();
 });
 
 const PORT = process.env.PORT || 3000;
