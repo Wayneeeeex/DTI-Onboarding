@@ -9,8 +9,8 @@
 # testing
 /coverage
 
-# production builds (React/Vite build output)
-/dist
+# production builds (React/Vite build output) — committed for NAS deployment
+# /dist
 /build
 
 # misc
