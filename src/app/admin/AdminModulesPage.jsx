@@ -747,7 +747,7 @@ export default function AdminModulesPage({ token }) {
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight }}>{mod.title}</div>
-              {mod.description && <div style={{ fontSize: 12, color: C.slate, marginTop: 2 }}>{mod.description}</div>}
+              {mod.description && <div style={{ fontSize: 12, color: C.slate, marginTop: 2, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{mod.description}</div>}
               {(mod.content?.attachedFile || mod.content?.fileName) && (
                 <div style={{
                   fontSize: 11, color: C.signal, marginTop: 4, display: "flex", alignItems: "center", gap: 4, fontWeight: 600
@@ -1039,7 +1039,7 @@ export default function AdminModulesPage({ token }) {
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight }}>{mod.title}</div>
-                      {mod.description && <div style={{ fontSize: 12, color: C.slate, marginTop: 2 }}>{mod.description}</div>}
+                      {mod.description && <div style={{ fontSize: 12, color: C.slate, marginTop: 2, lineHeight: 1.5, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{mod.description}</div>}
                     </div>
                     <span style={{
                       fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em",

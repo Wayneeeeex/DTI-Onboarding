@@ -33,6 +33,7 @@ router.post('/phases', adminController.createPhase);
 router.get('/phases', adminController.getPhases);
 router.patch('/phases/:id', adminController.updatePhase);
 router.delete('/phases/:id', adminController.archivePhase);
+router.delete('/phases/:id/permanent', adminController.deletePhasePermanent);
 
 // Phase Criteria
 router.get('/phases/:id/criteria', adminController.getPhaseCriteria);

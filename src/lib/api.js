@@ -159,7 +159,7 @@ export const api = {
       body: JSON.stringify(payload)
     }),
     // Ready to hit: GET /api/admin/phases -> { phases: [{ id, name, description, order, criteria: [] }] }
-    getPhases: token => request("/admin/phases", {
+    getPhases: (token, archived = false) => request(`/admin/phases${archived ? "?archived=true" : ""}`, {
       method: "GET",
       headers: authHeader(token)
     }),
@@ -171,6 +171,17 @@ export const api = {
     }),
     // Ready to hit: DELETE /api/admin/phases/:id -> { message, phase } (soft-delete/archive)
     archivePhase: (token, phaseId) => request(`/admin/phases/${phaseId}`, {
+      method: "DELETE",
+      headers: authHeader(token)
+    }),
+    // Ready to hit: PATCH /api/admin/phases/:id { isArchived: false } -> { phase } (restore)
+    restorePhase: (token, phaseId) => request(`/admin/phases/${phaseId}`, {
+      method: "PATCH",
+      headers: authHeader(token),
+      body: JSON.stringify({ isArchived: false })
+    }),
+    // Ready to hit: DELETE /api/admin/phases/:id/permanent -> { message } (permanent hard delete)
+    deletePhasePermanent: (token, phaseId) => request(`/admin/phases/${phaseId}/permanent`, {
       method: "DELETE",
       headers: authHeader(token)
     }),

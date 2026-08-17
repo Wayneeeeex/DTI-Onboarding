@@ -122,7 +122,7 @@ model UserSettings {
 model OnboardingModule {
   id          String   @id @default(uuid())
   title       String
-  description String?
+  description String?  @db.Text
   type        ModuleType @default(TEXT_CONTENT)
   content     Json?
   order       Int      @default(0)
@@ -297,7 +297,7 @@ model EmployeeProfile {
 model Phase {
   id          String   @id @default(uuid())
   name        String   @unique
-  description String?
+  description String?  @db.Text
   order       Int
   isArchived  Boolean  @default(false)
 

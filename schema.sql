@@ -46,7 +46,7 @@ CREATE TABLE `UserSettings` (
 CREATE TABLE `OnboardingModule` (
     `id` VARCHAR(191) NOT NULL,
     `title` VARCHAR(191) NOT NULL,
-    `description` VARCHAR(191) NULL,
+    `description` TEXT NULL,
     `type` ENUM('VIDEO', 'DOCUMENT', 'QUIZ', 'FILE_UPLOAD', 'TEXT_CONTENT', 'EXTERNAL_LINK') NOT NULL DEFAULT 'TEXT_CONTENT',
     `content` JSON NULL,
     `order` INTEGER NOT NULL DEFAULT 0,
@@ -229,7 +229,7 @@ CREATE TABLE `EmployeeProfile` (
 CREATE TABLE `Phase` (
     `id` VARCHAR(191) NOT NULL,
     `name` VARCHAR(191) NOT NULL,
-    `description` VARCHAR(191) NULL,
+    `description` TEXT NULL,
     `order` INTEGER NOT NULL,
     `isArchived` BOOLEAN NOT NULL DEFAULT false,
 

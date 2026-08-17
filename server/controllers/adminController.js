@@ -318,7 +318,8 @@ export async function createPhase(req, res) {
 
 export async function getPhases(req, res) {
   try {
-    const phases = await query(`SELECT * FROM Phase WHERE isArchived=false ORDER BY \`order\` ASC`, []);
+    const isArchived = req.query.archived === 'true' ? 1 : 0;
+    const phases = await query(`SELECT * FROM Phase WHERE isArchived=? ORDER BY \`order\` ASC`, [isArchived]);
     const phaseIds = phases.map(p => p.id);
     let criteria = [];
     if (phaseIds.length) {
@@ -334,8 +335,17 @@ export async function getPhases(req, res) {
 export async function updatePhase(req, res) {
   try {
     const { id } = req.params;
-    const { name, description, order } = req.body;
-    await query(`UPDATE Phase SET name=?, description=?, \`order\`=? WHERE id=?`, [name, description, order, id]);
+    const { name, description, order, isArchived } = req.body;
+    const updates = [];
+    const vals = [];
+    if (name !== undefined) { updates.push('name=?'); vals.push(name); }
+    if (description !== undefined) { updates.push('description=?'); vals.push(description); }
+    if (order !== undefined) { updates.push('`order`=?'); vals.push(order); }
+    if (isArchived !== undefined) { updates.push('isArchived=?'); vals.push(isArchived ? 1 : 0); }
+    if (updates.length) {
+      vals.push(id);
+      await query(`UPDATE Phase SET ${updates.join(',')} WHERE id=?`, vals);
+    }
     const phase = await queryOne(`SELECT * FROM Phase WHERE id=?`, [id]);
     res.json({ phase });
   } catch (error) {
@@ -351,6 +361,22 @@ export async function archivePhase(req, res) {
     res.json({ message: 'Phase archived successfully', phase });
   } catch (error) {
     res.status(500).json({ error: 'Failed to archive phase' });
+  }
+}
+
+export async function deletePhasePermanent(req, res) {
+  try {
+    const { id } = req.params;
+    await query(`UPDATE OnboardingRecord SET phaseId=NULL WHERE phaseId=?`, [id]);
+    await query(`DELETE FROM RequirementSubmission WHERE requirementId IN (SELECT id FROM Requirement WHERE phaseId=?)`, [id]);
+    await query(`DELETE FROM Requirement WHERE phaseId=?`, [id]);
+    await query(`DELETE FROM PhaseCriterion WHERE phaseId=?`, [id]);
+    await query(`DELETE FROM JournalEntry WHERE phaseId=?`, [id]);
+    await query(`DELETE FROM Phase WHERE id=?`, [id]);
+    res.json({ message: 'Phase permanently deleted successfully' });
+  } catch (error) {
+    console.error('deletePhasePermanent error:', error);
+    res.status(500).json({ error: 'Failed to delete phase permanently' });
   }
 }
 
