@@ -1,37 +1,34 @@
 import "dotenv/config";
-process.env.PRISMA_CLIENT_ENGINE_TYPE = "binary";
+import mysql from "mysql2/promise";
 
-import PrismaClientPkg from "@prisma/client";
+const pool = mysql.createPool(process.env.DATABASE_URL);
 
-const PrismaClient = PrismaClientPkg.PrismaClient || PrismaClientPkg.default?.PrismaClient || PrismaClientPkg;
+export const db = pool;
 
-let prisma;
-
-if (globalThis.__prismaSingleton) {
-  prisma = globalThis.__prismaSingleton;
-} else {
-  prisma = new PrismaClient({
-    log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"]
-  });
-
-  if (process.env.NODE_ENV !== "production") {
-    globalThis.__prismaSingleton = prisma;
-  }
-}
-
-const connectDB = async () => {
+export const connectDB = async () => {
   try {
-    await prisma.$connect();
-    console.log("Database connected successfully");
+    const conn = await pool.getConnection();
+    conn.release();
+    console.log("✅ MySQL Database connected successfully");
   } catch (err) {
-    console.error("Database connection failed:", err.message);
+    console.error("❌ MySQL connection failed:", err.message);
     process.exit(1);
   }
 };
 
-const disconnectDB = async () => {
-  await prisma.$disconnect();
+export const disconnectDB = async () => {
+  await pool.end();
 };
 
-export { prisma, connectDB, disconnectDB };
-export default prisma;
+// Convenience helpers
+export async function query(sql, params) {
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+}
+
+export async function queryOne(sql, params) {
+  const [rows] = await pool.execute(sql, params);
+  return rows[0] || null;
+}
+
+export default pool;

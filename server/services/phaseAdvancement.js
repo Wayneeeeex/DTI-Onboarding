@@ -1,63 +1,50 @@
-import prisma from '../utils/db.js';
+import { query, queryOne } from '../utils/db.js';
 
 /**
  * Checks if the user is eligible for the next phase and advances them if so.
- * This should be called after any action that might unblock a phase.
  */
 export async function checkAndAdvancePhase(userId) {
   try {
-    const record = await prisma.onboardingRecord.findUnique({
-      where: { userId },
-      include: { phase: { include: { criteria: true } } }
-    });
-    
-    // Stop if no record, archived, or no current phase
-    if (!record || record.isArchived || !record.phaseId) return;
+    const record = await queryOne(
+      `SELECT r.*, p.id as phase_id, p.name as phase_name, p.order as phase_order
+       FROM OnboardingRecord r
+       LEFT JOIN Phase p ON r.phaseId = p.id
+       WHERE r.userId = ? AND r.isArchived = false`,
+      [userId]
+    );
 
-    // 1. Data Pre-Fetching (Batching) to prevent N+1 query bottlenecks
-    const [submissions, milestones, meetings, journalCount] = await Promise.all([
-      prisma.requirementSubmission.findMany({ where: { userId, status: 'APPROVED' } }),
-      prisma.milestone.findMany({ where: { userId, completedAt: { not: null } } }),
-      prisma.meeting.findMany({
-        where: {
-          employeeId: userId,
-          OR: [
-            { completedAt: { not: null } },
-            { status: 'COMPLETED' }
-          ]
-        }
-      }),
-      prisma.journalEntry.count({ where: { userId } })
+    if (!record || !record.phaseId) return;
+
+    const criteria = await query(
+      `SELECT * FROM PhaseCriterion WHERE phaseId = ?`,
+      [record.phaseId]
+    );
+
+    const [submissions, milestones, meetings, journalRows] = await Promise.all([
+      query(`SELECT * FROM RequirementSubmission WHERE userId = ? AND status = 'APPROVED'`, [userId]),
+      query(`SELECT * FROM Milestone WHERE userId = ? AND completedAt IS NOT NULL`, [userId]),
+      query(`SELECT * FROM Meeting WHERE employeeId = ? AND (completedAt IS NOT NULL OR status = 'COMPLETED')`, [userId]),
+      query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [userId])
     ]);
 
+    const journalCount = journalRows[0]?.cnt || 0;
     const userContext = { submissions, milestones, meetings, journalCount };
 
-    // 2. In-Memory Evaluation
-    const results = record.phase.criteria.map(c => evaluateCriterion(c, userContext));
+    const results = criteria.map(c => evaluateCriterion(c, userContext));
 
-    // If all pass (and there are no criteria, it also passes)
     if (results.every(Boolean)) {
-      const nextPhase = await prisma.phase.findFirst({
-        where: { order: { gt: record.phase.order }, isArchived: false },
-        orderBy: { order: 'asc' },
-      });
+      const nextPhase = await queryOne(
+        `SELECT * FROM Phase WHERE \`order\` > ? AND isArchived = false ORDER BY \`order\` ASC LIMIT 1`,
+        [record.phase_order]
+      );
 
       if (nextPhase) {
-        await prisma.onboardingRecord.update({
-          where: { userId },
-          data: { phaseId: nextPhase.id },
-        });
+        await query(`UPDATE OnboardingRecord SET phaseId = ? WHERE userId = ?`, [nextPhase.id, userId]);
         console.log(`User ${userId} advanced to phase ${nextPhase.name}`);
-        
-        // Recursively check if they immediately qualify for the next phase too
         await checkAndAdvancePhase(userId);
       } else {
-        // No next phase = completed
         if (!record.completedAt) {
-          await prisma.onboardingRecord.update({
-            where: { userId },
-            data: { completedAt: new Date() },
-          });
+          await query(`UPDATE OnboardingRecord SET completedAt = NOW() WHERE userId = ?`, [userId]);
           console.log(`User ${userId} completed onboarding.`);
         }
       }
@@ -70,34 +57,14 @@ export async function checkAndAdvancePhase(userId) {
 function evaluateCriterion(criterion, context) {
   switch (criterion.type) {
     case 'REQUIREMENT_APPROVED':
-      return checkRequirementApproved(criterion.targetRef, context.submissions);
+      return context.submissions.some(sub => sub.requirementId === criterion.targetRef);
     case 'MILESTONE_COMPLETED':
-      return checkMilestoneCompleted(criterion.targetRef, context.milestones);
+      return context.milestones.some(ms => ms.type === criterion.targetRef);
     case 'MEETING_COMPLETED':
-      return checkMeetingCompleted(criterion.targetRef, context.meetings);
+      return context.meetings.some(m => m.meetingType === criterion.targetRef);
     case 'JOURNAL_MIN_COUNT':
-      return checkJournalCount(criterion.minCount, context.journalCount);
+      return context.journalCount >= (criterion.minCount || 0);
     default:
-      return false; // unknown criterion type = fail closed
+      return false;
   }
-}
-
-function checkRequirementApproved(requirementId, approvedSubmissions) {
-  if (!requirementId) return false;
-  return approvedSubmissions.some(sub => sub.requirementId === requirementId);
-}
-
-function checkMilestoneCompleted(type, completedMilestones) {
-  if (!type) return false;
-  return completedMilestones.some(ms => ms.type === type);
-}
-
-function checkMeetingCompleted(meetingType, completedMeetings) {
-  if (!meetingType) return false;
-  return completedMeetings.some(meeting => meeting.meetingType === meetingType);
-}
-
-function checkJournalCount(minCount, totalJournalCount) {
-  if (!minCount) return false;
-  return totalJournalCount >= minCount;
 }

@@ -1,9 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import prisma from '../utils/db.js';
+import { query, queryOne } from '../utils/db.js';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
+import crypto from 'crypto';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -12,17 +13,17 @@ export async function updateProfile(req, res) {
   try {
     const userId = req.user.userId;
     const { division, officeLocation, fullName } = req.body;
-
-    const updated = await prisma.user.update({
-      where: { id: userId },
-      data: {
-        ...(division !== undefined ? { division } : {}),
-        ...(officeLocation !== undefined ? { officeLocation } : {}),
-        ...(fullName !== undefined ? { fullName } : {})
-      }
-    });
-
-    res.json({ user: updated });
+    const updates = [];
+    const vals = [];
+    if (division !== undefined) { updates.push('division = ?'); vals.push(division); }
+    if (officeLocation !== undefined) { updates.push('officeLocation = ?'); vals.push(officeLocation); }
+    if (fullName !== undefined) { updates.push('fullName = ?'); vals.push(fullName); }
+    if (updates.length) {
+      vals.push(userId);
+      await query(`UPDATE \`User\` SET ${updates.join(', ')} WHERE id = ?`, vals);
+    }
+    const user = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [userId]);
+    res.json({ user });
   } catch (error) {
     console.error('updateProfile error:', error);
     res.status(500).json({ error: 'Failed to update profile' });
@@ -32,10 +33,7 @@ export async function updateProfile(req, res) {
 export async function getOnboardingKit(req, res) {
   try {
     const userId = req.user.userId;
-    const kitFiles = await prisma.onboardingKitFile.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' }
-    });
+    const kitFiles = await query(`SELECT * FROM OnboardingKitFile WHERE userId = ? ORDER BY createdAt DESC`, [userId]);
     res.json({ kitFiles });
   } catch (error) {
     console.error('getOnboardingKit error:', error);
@@ -44,30 +42,18 @@ export async function getOnboardingKit(req, res) {
 }
 
 export async function getChecklistPdf(req, res) {
-  try {
-    // Stub for PDF generation
-    res.json({ message: 'Checklist PDF generated successfully', pdfUrl: 'https://stub-pdf-url.com/checklist.pdf' });
-  } catch (error) {
-    console.error('getChecklistPdf error:', error);
-    res.status(500).json({ error: 'Failed to generate checklist PDF' });
-  }
+  res.json({ message: 'Checklist PDF generated successfully', pdfUrl: 'https://stub-pdf-url.com/checklist.pdf' });
 }
 
 export async function getCertificatePdf(req, res) {
   try {
     const userId = req.user.userId;
-    const record = await prisma.onboardingRecord.findUnique({
-      where: { userId }
-    });
-
+    const record = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [userId]);
     if (!record?.completedAt) {
       return res.status(403).json({ error: 'Onboarding is not yet complete. Certificate locked.' });
     }
-
-    // Stub for PDF generation
     res.json({ message: 'Certificate PDF generated successfully', pdfUrl: 'https://stub-pdf-url.com/certificate.pdf' });
   } catch (error) {
-    console.error('getCertificatePdf error:', error);
     res.status(500).json({ error: 'Failed to generate certificate PDF' });
   }
 }
@@ -76,133 +62,64 @@ export async function getChecklist(req, res) {
   try {
     const userId = req.user.userId;
 
-    const employee = await prisma.user.findUnique({
-      where: { id: userId },
-      include: {
-        onboardingRecord: {
-          include: { phase: true }
-        }
-      }
-    });
+    const employee = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [userId]);
+    if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
-    if (!employee) {
-      return res.status(404).json({ error: 'Employee not found' });
-    }
+    const record = await queryOne(`SELECT r.*, p.name as phaseName FROM OnboardingRecord r LEFT JOIN Phase p ON r.phaseId = p.id WHERE r.userId = ?`, [userId]);
 
-    const phases = await prisma.phase.findMany({
-      where: { isArchived: false },
-      orderBy: { order: 'asc' },
-      include: {
-        requirements: {
-          where: { isArchived: false },
-          orderBy: { order: 'asc' },
-          include: { module: { select: { id: true, type: true } } }
-        },
-        criteria: true
-      }
-    });
+    const phases = await query(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC`, []);
+    const phaseIds = phases.map(p => p.id);
 
-    const targetIds = [userId];
-    if (req.user.role === 'DEVELOPER') {
-      const mockEmployee = await prisma.user.findUnique({ where: { email: 'mock.employee@dev.local' } });
-      if (mockEmployee) {
-        targetIds.push(mockEmployee.id);
-      }
-    }
-
-    const [submissions, milestones, meetings, journalCount] = await Promise.all([
-      prisma.requirementSubmission.findMany({ where: { userId: { in: targetIds } } }),
-      prisma.milestone.findMany({ where: { userId: { in: targetIds } } }),
-      prisma.meeting.findMany({ where: { employeeId: { in: targetIds } } }),
-      prisma.journalEntry.count({ where: { userId: { in: targetIds } } })
+    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows] = await Promise.all([
+      phaseIds.length ? query(`SELECT r.*, m.type as moduleType FROM Requirement r LEFT JOIN OnboardingModule m ON r.moduleId = m.id WHERE r.isArchived = false AND r.phaseId IN (${phaseIds.map(() => '?').join(',')}) ORDER BY r.\`order\` ASC`, phaseIds) : [],
+      phaseIds.length ? query(`SELECT * FROM PhaseCriterion WHERE phaseId IN (${phaseIds.map(() => '?').join(',')})`, phaseIds) : [],
+      query(`SELECT * FROM RequirementSubmission WHERE userId = ?`, [userId]),
+      query(`SELECT * FROM Milestone WHERE userId = ?`, [userId]),
+      query(`SELECT * FROM Meeting WHERE employeeId = ?`, [userId]),
+      query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [userId])
     ]);
 
-    const userContext = { 
-      submissions: submissions.filter(s => s.status === 'APPROVED'), 
-      milestones, 
-      meetings: meetings.filter(m => m.completedAt !== null), 
-      journalCount 
-    };
+    const journalCount = journalRows[0]?.cnt || 0;
+    const approvedSubs = submissions.filter(s => s.status === 'APPROVED');
+    const completedMeetings = meetings.filter(m => m.completedAt !== null);
 
-    const formattedPhases = await Promise.all(phases.map(async phase => {
-      const requirementsStatus = await Promise.all(phase.requirements.map(async req => {
+    const formattedPhases = phases.map(phase => {
+      const phaseReqs = allRequirements.filter(r => r.phaseId === phase.id);
+      const phaseCriteria = allCriteria.filter(c => c.phaseId === phase.id);
+
+      const requirementsStatus = phaseReqs.map(req => {
         const sub = submissions.find(s => s.requirementId === req.id);
-        
-        // signedUrl generation moved to on-demand endpoint (/api/files/signed-url)
-
         return {
-          id: req.id,
-          title: req.title,
-          type: req.type,
-          moduleId: req.moduleId,
-          moduleType: req.module?.type || null,
+          id: req.id, title: req.title, type: req.type, moduleId: req.moduleId,
+          moduleType: req.moduleType || null,
           status: sub ? sub.status : 'NOT_STARTED',
-          feedback: sub?.feedback || null,
-          filePath: sub?.filePath || null,
-          submittedAt: sub?.submittedAt || null,
-          reviewedAt: sub?.reviewedAt || null
-        };
-      }));
-
-      const criteriaStatus = phase.criteria.map(crit => {
-        let isMet = false;
-        let details = '';
-        switch (crit.type) {
-          case 'REQUIREMENT_APPROVED':
-            isMet = userContext.submissions.some(sub => sub.requirementId === crit.targetRef);
-            details = `Requirement ID: ${crit.targetRef}`;
-            break;
-          case 'MILESTONE_COMPLETED':
-            isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null);
-            details = `Milestone: ${crit.targetRef}`;
-            break;
-          case 'MEETING_COMPLETED':
-            isMet = userContext.meetings.some(m => m.meetingType === crit.targetRef);
-            details = `Meeting: ${crit.targetRef}`;
-            break;
-          case 'JOURNAL_MIN_COUNT':
-            isMet = journalCount >= (crit.minCount || 0);
-            details = `Journals: ${journalCount} / ${crit.minCount}`;
-            break;
-        }
-
-        return {
-          id: crit.id,
-          type: crit.type,
-          targetRef: crit.targetRef,
-          minCount: crit.minCount,
-          isMet,
-          details
+          feedback: sub?.feedback || null, filePath: sub?.filePath || null,
+          submittedAt: sub?.submittedAt || null, reviewedAt: sub?.reviewedAt || null
         };
       });
 
-      const completedReqs = requirementsStatus.filter(r => r.status === 'APPROVED').length;
-      const totalReqs = requirementsStatus.length;
-      const completedCrits = criteriaStatus.filter(c => c.isMet).length;
-      const totalCrits = criteriaStatus.length;
+      const criteriaStatus = phaseCriteria.map(crit => {
+        let isMet = false, details = '';
+        switch (crit.type) {
+          case 'REQUIREMENT_APPROVED': isMet = approvedSubs.some(s => s.requirementId === crit.targetRef); details = `Req: ${crit.targetRef}`; break;
+          case 'MILESTONE_COMPLETED': isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null); details = `Milestone: ${crit.targetRef}`; break;
+          case 'MEETING_COMPLETED': isMet = completedMeetings.some(m => m.meetingType === crit.targetRef); details = `Meeting: ${crit.targetRef}`; break;
+          case 'JOURNAL_MIN_COUNT': isMet = journalCount >= (crit.minCount || 0); details = `Journals: ${journalCount}/${crit.minCount}`; break;
+        }
+        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, details };
+      });
 
       return {
-        id: phase.id,
-        name: phase.name,
-        description: phase.description,
-        order: phase.order,
-        requirements: requirementsStatus,
-        criteria: criteriaStatus,
-        completedReqs,
-        totalReqs,
-        isCurrent: (employee.onboardingRecord?.phaseId || phases[0]?.id) === phase.id
+        id: phase.id, name: phase.name, description: phase.description, order: phase.order,
+        requirements: requirementsStatus, criteria: criteriaStatus,
+        completedReqs: requirementsStatus.filter(r => r.status === 'APPROVED').length,
+        totalReqs: requirementsStatus.length,
+        isCurrent: (record?.phaseId || phases[0]?.id) === phase.id
       };
-    }));
+    });
 
     res.json({
-      employee: {
-        id: employee.id,
-        fullName: employee.fullName,
-        email: employee.email,
-        employeeId: employee.employeeId,
-        division: employee.division,
-        currentPhase: employee.onboardingRecord?.phase?.name || 'PREPARATION'
-      },
+      employee: { id: employee.id, fullName: employee.fullName, email: employee.email, employeeId: employee.employeeId, division: employee.division, currentPhase: record?.phaseName || 'PREPARATION' },
       checklist: formattedPhases
     });
   } catch (error) {
@@ -216,31 +133,14 @@ export async function generateRequirementUploadUrl(req, res) {
     const { id } = req.params;
     const userId = req.user.userId;
     const { fileName } = req.body;
-
-    if (!fileName) {
-      return res.status(400).json({ error: 'fileName is required' });
-    }
-
+    if (!fileName) return res.status(400).json({ error: 'fileName is required' });
     const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
     const filePath = `requirements/${userId}/${id}/${Date.now()}_${safeFileName}`;
-
-    if (!supabaseAdmin) {
-      return res.json({ fallback: true, path: filePath });
-    }
-
-    const { data, error } = await supabaseAdmin
-      .storage
-      .from('onboarding')
-      .createSignedUploadUrl(filePath);
-
-    if (error || !data?.signedUrl) {
-      console.warn('Supabase signed URL generation notice:', error?.message);
-      return res.json({ fallback: true, path: filePath });
-    }
-
+    if (!supabaseAdmin) return res.json({ fallback: true, path: filePath });
+    const { data, error } = await supabaseAdmin.storage.from('onboarding').createSignedUploadUrl(filePath);
+    if (error || !data?.signedUrl) return res.json({ fallback: true, path: filePath });
     res.json({ uploadUrl: data.signedUrl, path: filePath });
   } catch (error) {
-    console.warn('generateRequirementUploadUrl fallback notice:', error.message);
     res.json({ fallback: true });
   }
 }
@@ -250,42 +150,24 @@ export async function uploadRequirementFile(req, res) {
     const { id } = req.params;
     const userId = req.user.userId;
     const { fileName, fileData } = req.body;
-
-    if (!fileName || !fileData) {
-      return res.status(400).json({ error: 'fileName and fileData (base64) are required' });
-    }
-
+    if (!fileName || !fileData) return res.status(400).json({ error: 'fileName and fileData (base64) are required' });
     const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
     const relDir = path.join('uploads', 'requirements');
     const fullDir = path.join(__dirname, '../../public', relDir);
-
     await fs.promises.mkdir(fullDir, { recursive: true });
-
     const filenameWithTimestamp = `${userId}_${id}_${Date.now()}_${safeFileName}`;
     const fullPath = path.join(fullDir, filenameWithTimestamp);
     const base64Data = fileData.replace(/^data:[^;]+;base64,/, '');
-
     await fs.promises.writeFile(fullPath, base64Data, 'base64');
-
     const filePath = `/uploads/requirements/${filenameWithTimestamp}`;
-
-    const submission = await prisma.requirementSubmission.upsert({
-      where: { requirementId_userId: { requirementId: id, userId } },
-      update: {
-        status: 'PENDING',
-        filePath,
-        feedback: null,
-        submittedAt: new Date()
-      },
-      create: {
-        requirementId: id,
-        userId,
-        status: 'PENDING',
-        filePath,
-        submittedAt: new Date()
-      }
-    });
-
+    // Upsert submission
+    const existing = await queryOne(`SELECT id FROM RequirementSubmission WHERE requirementId = ? AND userId = ?`, [id, userId]);
+    if (existing) {
+      await query(`UPDATE RequirementSubmission SET status='PENDING', filePath=?, feedback=NULL, submittedAt=NOW() WHERE id=?`, [filePath, existing.id]);
+    } else {
+      await query(`INSERT INTO RequirementSubmission (requirementId, userId, status, filePath, submittedAt) VALUES (?,?,'PENDING',?,NOW())`, [id, userId, filePath]);
+    }
+    const submission = await queryOne(`SELECT * FROM RequirementSubmission WHERE requirementId=? AND userId=?`, [id, userId]);
     res.json({ message: 'File uploaded and submitted successfully', path: filePath, submission });
   } catch (error) {
     console.error('uploadRequirementFile error:', error);
@@ -298,31 +180,15 @@ export async function submitRequirement(req, res) {
     const { id } = req.params;
     const userId = req.user.userId;
     const { filePath } = req.body;
-
-    if (!filePath) {
-      return res.status(400).json({ error: 'filePath is required' });
+    if (!filePath) return res.status(400).json({ error: 'filePath is required' });
+    const existing = await queryOne(`SELECT id FROM RequirementSubmission WHERE requirementId=? AND userId=?`, [id, userId]);
+    if (existing) {
+      await query(`UPDATE RequirementSubmission SET status='PENDING', filePath=?, feedback=NULL, submittedAt=NOW() WHERE id=?`, [filePath, existing.id]);
+    } else {
+      await query(`INSERT INTO RequirementSubmission (requirementId, userId, status, filePath, submittedAt) VALUES (?,?,'PENDING',?,NOW())`, [id, userId, filePath]);
     }
-
-    const submission = await prisma.requirementSubmission.upsert({
-      where: { requirementId_userId: { requirementId: id, userId } },
-      update: {
-        status: 'PENDING',
-        filePath,
-        feedback: null,
-        submittedAt: new Date()
-      },
-      create: {
-        requirementId: id,
-        userId,
-        status: 'PENDING',
-        filePath,
-        submittedAt: new Date()
-      }
-    });
-
-    // Proactively call phase advancement
+    const submission = await queryOne(`SELECT * FROM RequirementSubmission WHERE requirementId=? AND userId=?`, [id, userId]);
     await checkAndAdvancePhase(userId);
-
     res.json({ submission });
   } catch (error) {
     console.error('submitRequirement error:', error);
@@ -334,31 +200,16 @@ export async function submitJournal(req, res) {
   try {
     const userId = req.user.userId;
     const { content, phaseId } = req.body;
-
-    if (!content) {
-      return res.status(400).json({ error: 'content is required' });
-    }
-
+    if (!content) return res.status(400).json({ error: 'content is required' });
     let resolvedPhaseId = phaseId;
     if (!resolvedPhaseId) {
-      const record = await prisma.onboardingRecord.findUnique({ where: { userId } });
-      if (!record || !record.phaseId) {
-        return res.status(400).json({ error: 'Employee is not placed in any phase currently.' });
-      }
+      const record = await queryOne(`SELECT phaseId FROM OnboardingRecord WHERE userId=?`, [userId]);
+      if (!record?.phaseId) return res.status(400).json({ error: 'Employee is not placed in any phase currently.' });
       resolvedPhaseId = record.phaseId;
     }
-
-    const journal = await prisma.journalEntry.create({
-      data: {
-        userId,
-        content,
-        phaseId: resolvedPhaseId
-      }
-    });
-
-    // Check phase advancement
+    await query(`INSERT INTO JournalEntry (userId, content, phaseId, createdAt) VALUES (?,?,?,NOW())`, [userId, content, resolvedPhaseId]);
+    const journal = await queryOne(`SELECT j.*, p.name as phaseName FROM JournalEntry j LEFT JOIN Phase p ON j.phaseId=p.id WHERE j.userId=? ORDER BY j.createdAt DESC LIMIT 1`, [userId]);
     await checkAndAdvancePhase(userId);
-
     res.status(201).json({ journal });
   } catch (error) {
     console.error('submitJournal error:', error);
@@ -369,70 +220,34 @@ export async function submitJournal(req, res) {
 export async function getJournals(req, res) {
   try {
     const userId = req.user.userId;
-    const journals = await prisma.journalEntry.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        phase: { select: { name: true } }
-      }
-    });
-    res.json({ journals });
+    const journals = await query(
+      `SELECT j.*, p.name as phaseName FROM JournalEntry j LEFT JOIN Phase p ON j.phaseId=p.id WHERE j.userId=? ORDER BY j.createdAt DESC`,
+      [userId]
+    );
+    const formatted = journals.map(j => ({ ...j, phase: j.phaseName ? { name: j.phaseName } : null }));
+    res.json({ journals: formatted });
   } catch (error) {
-    console.error('getJournals error:', error);
     res.status(500).json({ error: 'Failed to fetch journals' });
   }
 }
 
+const DEFAULT_QUIZ = {
+  title: "DTI Region XI General Orientation Quiz",
+  questions: [
+    { question: "What is DTI Region XI's primary focus?", options: ["Promoting trade, industry, and investment in Davao Region","Agricultural exports regulation","Public works development","Tourism marketing only"], answerIndex: 0 },
+    { question: "Which office is responsible for processing business name registration certificates?", options: ["DTI Consumer Protection Division","Securities and Exchange Commission (SEC)","DTI Provincial Offices / Negosyo Centers","Bureau of Internal Revenue"], answerIndex: 2 },
+    { question: "What does the 'Kapatid Mentor ME' program aim to accomplish?", options: ["Assist micro and small enterprises scale up through coaching","Provide agricultural subsidies","Issue business loans directly","Provide student grants"], answerIndex: 0 }
+  ]
+};
+
 export async function getQuiz(req, res) {
   try {
     const { id } = req.params;
-    let quiz = await prisma.quiz.findUnique({
-      where: { id }
-    });
-
-    if (!quiz) {
-      // Mock/Default quiz for safety if database hasn't been seeded with this specific ID
-      quiz = {
-        id,
-        title: "DTI Region XI General Orientation Quiz",
-        questions: [
-          {
-            question: "What is DTI Region XI's primary focus?",
-            options: [
-              "Promoting trade, industry, and investment in Davao Region",
-              "Agricultural exports regulation",
-              "Public works development",
-              "Tourism marketing only"
-            ],
-            answerIndex: 0
-          },
-          {
-            question: "Which office is responsible for processing business name registration certificates?",
-            options: [
-              "DTI Consumer Protection Division",
-              "Securities and Exchange Commission (SEC)",
-              "DTI Provincial Offices / Negosyo Centers",
-              "Bureau of Internal Revenue"
-            ],
-            answerIndex: 2
-          },
-          {
-            question: "What does the 'Kapatid Mentor ME' program aim to accomplish?",
-            options: [
-              "Assist micro and small enterprises scale up through coaching",
-              "Provide agricultural subsidies",
-              "Issue business loans directly",
-              "Provide student grants"
-            ],
-            answerIndex: 0
-          }
-        ]
-      };
-    }
-
+    const quiz = await queryOne(`SELECT * FROM Quiz WHERE id=?`, [id]);
+    if (!quiz) return res.json({ quiz: { id, ...DEFAULT_QUIZ } });
+    quiz.questions = typeof quiz.questions === 'string' ? JSON.parse(quiz.questions) : quiz.questions;
     res.json({ quiz });
   } catch (error) {
-    console.error('getQuiz error:', error);
     res.status(500).json({ error: 'Failed to fetch quiz details' });
   }
 }
@@ -442,122 +257,47 @@ export async function submitQuiz(req, res) {
     const { id } = req.params;
     const userId = req.user.userId;
     const { answers } = req.body;
+    if (!answers) return res.status(400).json({ error: 'answers field is required' });
 
-    if (!answers) {
-      return res.status(400).json({ error: 'answers field is required' });
-    }
+    let quiz = await queryOne(`SELECT * FROM Quiz WHERE id=?`, [id]);
+    let questions = quiz ? (typeof quiz.questions === 'string' ? JSON.parse(quiz.questions) : quiz.questions) : DEFAULT_QUIZ.questions;
 
-    let quiz = await prisma.quiz.findUnique({
-      where: { id }
-    });
-
-    let questions = [];
-    if (quiz) {
-      questions = quiz.questions || [];
-    } else {
-      // Default fallback quiz questions
-      questions = [
-        {
-          question: "What is DTI Region XI's primary focus?",
-          options: [
-            "Promoting trade, industry, and investment in Davao Region",
-            "Agricultural exports regulation",
-            "Public works development",
-            "Tourism marketing only"
-          ],
-          answerIndex: 0
-        },
-        {
-          question: "Which office is responsible for processing business name registration certificates?",
-          options: [
-            "DTI Consumer Protection Division",
-            "Securities and Exchange Commission (SEC)",
-            "DTI Provincial Offices / Negosyo Centers",
-            "Bureau of Internal Revenue"
-          ],
-          answerIndex: 2
-        },
-        {
-          question: "What does the 'Kapatid Mentor ME' program aim to accomplish?",
-          options: [
-            "Assist micro and small enterprises scale up through coaching",
-            "Provide agricultural subsidies",
-            "Issue business loans directly",
-            "Provide student grants"
-          ],
-          answerIndex: 0
-        }
-      ];
+    if (!quiz) {
+      await query(`INSERT INTO Quiz (id, title, questions, createdAt) VALUES (?,?,?,NOW())`, [id, DEFAULT_QUIZ.title, JSON.stringify(questions)]);
     }
 
     let correct = 0;
     questions.forEach((q, idx) => {
-      const employeeAns = answers[idx];
-      if (q.type === 'multiple-choice' || !q.type) {
-        if (Number(employeeAns) === Number(q.answerIndex)) {
-          correct++;
-        }
-      } else {
-        // text question: check value
-        if (employeeAns && q.correctAnswerText && String(employeeAns).trim().toLowerCase() === String(q.correctAnswerText).trim().toLowerCase()) {
-          correct++;
-        }
-      }
+      if (Number(answers[idx]) === Number(q.answerIndex)) correct++;
     });
-
     const score = questions.length > 0 ? Math.round((correct / questions.length) * 100) : 100;
     const passed = score >= 70;
 
-    // Create the Quiz record if it didn't exist to make foreign key relation succeed
-    if (!quiz) {
-      quiz = await prisma.quiz.create({
-        data: {
-          id,
-          title: "DTI Region XI General Orientation Quiz",
-          questions: questions
-        }
-      });
-    }
-
-    // Upsert or create submission
-    const submission = await prisma.quizSubmission.create({
-      data: {
-        quizId: id,
-        userId,
-        score,
-        passed,
-        answers: answers
-      }
-    });
+    await query(`INSERT INTO QuizSubmission (quizId, userId, score, passed, answers, submittedAt) VALUES (?,?,?,?,?,NOW())`,
+      [id, userId, score, passed, JSON.stringify(answers)]);
+    const submission = await queryOne(`SELECT * FROM QuizSubmission WHERE quizId=? AND userId=? ORDER BY submittedAt DESC LIMIT 1`, [id, userId]);
 
     if (passed) {
-      // Update module progress to COMPLETED
-      await prisma.userModuleProgress.upsert({
-        where: { userId_moduleId: { userId, moduleId: id } },
-        update: { status: 'COMPLETED', completedAt: new Date() },
-        create: { userId, moduleId: id, status: 'COMPLETED', completedAt: new Date() }
-      });
-
-      // Find the requirement of type MODULE_COMPLETION linked to this module
-      const reqLink = await prisma.requirement.findFirst({
-        where: { moduleId: id, type: 'MODULE_COMPLETION', isArchived: false }
-      });
-
+      const existing = await queryOne(`SELECT id FROM UserModuleProgress WHERE userId=? AND moduleId=?`, [userId, id]);
+      if (existing) {
+        await query(`UPDATE UserModuleProgress SET status='COMPLETED', completedAt=NOW() WHERE id=?`, [existing.id]);
+      } else {
+        await query(`INSERT INTO UserModuleProgress (userId, moduleId, status, startedAt, completedAt) VALUES (?,?,'COMPLETED',NOW(),NOW())`, [userId, id]);
+      }
+      const reqLink = await queryOne(`SELECT * FROM Requirement WHERE moduleId=? AND type='MODULE_COMPLETION' AND isArchived=false LIMIT 1`, [id]);
       if (reqLink) {
-        await prisma.requirementSubmission.upsert({
-          where: { requirementId_userId: { requirementId: reqLink.id, userId } },
-          update: { status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon quiz completion' },
-          create: { requirementId: reqLink.id, userId, status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon quiz completion' }
-        });
+        const ex = await queryOne(`SELECT id FROM RequirementSubmission WHERE requirementId=? AND userId=?`, [reqLink.id, userId]);
+        if (ex) {
+          await query(`UPDATE RequirementSubmission SET status='APPROVED', reviewedAt=NOW(), feedback='Auto-approved upon quiz completion' WHERE id=?`, [ex.id]);
+        } else {
+          await query(`INSERT INTO RequirementSubmission (requirementId, userId, status, reviewedAt, feedback) VALUES (?,?,'APPROVED',NOW(),'Auto-approved upon quiz completion')`, [reqLink.id, userId]);
+        }
       }
     }
-
-    // Check phase advancement
     await checkAndAdvancePhase(userId);
-
     res.status(201).json({ submission });
   } catch (error) {
-    console.error('submitQuiz error:', error.message, '| code:', error.code);
+    console.error('submitQuiz error:', error.message);
     res.status(500).json({ error: 'Failed to submit quiz score', detail: error.message });
   }
 }
@@ -566,27 +306,13 @@ export async function requestTraining(req, res) {
   try {
     const userId = req.user.userId;
     const { title } = req.body;
-
-    if (!title || !title.trim()) {
-      return res.status(400).json({ error: 'Training title is required' });
-    }
-
-    const userExists = await prisma.user.findUnique({ where: { id: userId } });
-    if (!userExists) {
-      return res.status(404).json({ error: 'User profile not found. Please log in again.' });
-    }
-
-    const training = await prisma.trainingRecord.create({
-      data: {
-        userId,
-        title: title.trim(),
-        status: "REQUESTED"
-      }
-    });
-
+    if (!title || !title.trim()) return res.status(400).json({ error: 'Training title is required' });
+    const userExists = await queryOne(`SELECT id FROM \`User\` WHERE id=?`, [userId]);
+    if (!userExists) return res.status(404).json({ error: 'User profile not found.' });
+    await query(`INSERT INTO TrainingRecord (userId, title, status, requestedAt) VALUES (?,?,?,NOW())`, [userId, title.trim(), 'REQUESTED']);
+    const training = await queryOne(`SELECT * FROM TrainingRecord WHERE userId=? ORDER BY requestedAt DESC LIMIT 1`, [userId]);
     res.status(201).json({ training });
   } catch (error) {
-    console.error('requestTraining error:', error.message, '| stack:', error.stack);
     res.status(500).json({ error: error.message || 'Failed to request training' });
   }
 }
@@ -594,39 +320,24 @@ export async function requestTraining(req, res) {
 export async function getTrainings(req, res) {
   try {
     const userId = req.user.userId;
-    const trainings = await prisma.trainingRecord.findMany({
-      where: { userId },
-      orderBy: { requestedAt: 'desc' }
-    });
+    const trainings = await query(`SELECT * FROM TrainingRecord WHERE userId=? ORDER BY requestedAt DESC`, [userId]);
     res.json({ trainings });
   } catch (error) {
-    console.error('getTrainings error:', error);
-    res.status(500).json({ error: error.message || 'Failed to fetch requested trainings' });
+    res.status(500).json({ error: error.message || 'Failed to fetch trainings' });
   }
 }
 
 export async function getMeetings(req, res) {
   try {
     const userId = req.user.userId;
-    const targetIds = [userId];
-    if (req.user.role === 'DEVELOPER') {
-      const mockEmployee = await prisma.user.findUnique({ where: { email: 'mock.employee@dev.local' } });
-      if (mockEmployee) {
-        targetIds.push(mockEmployee.id);
-      }
-    }
-
-    const meetings = await prisma.meeting.findMany({
-      where: { employeeId: { in: targetIds } },
-      orderBy: { scheduledAt: 'desc' },
-      include: {
-        organizer: { select: { fullName: true, email: true } }
-      }
-    });
-    res.json({ meetings });
+    const meetings = await query(
+      `SELECT m.*, u.fullName as organizerName, u.email as organizerEmail FROM Meeting m LEFT JOIN \`User\` u ON m.organizerId=u.id WHERE m.employeeId=? ORDER BY m.scheduledAt DESC`,
+      [userId]
+    );
+    const formatted = meetings.map(m => ({ ...m, organizer: { fullName: m.organizerName, email: m.organizerEmail } }));
+    res.json({ meetings: formatted });
   } catch (error) {
-    console.error('getMeetings error:', error);
-    res.status(500).json({ error: 'Failed to fetch scheduled meetings' });
+    res.status(500).json({ error: 'Failed to fetch meetings' });
   }
 }
 
@@ -635,30 +346,15 @@ export async function updateMeetingNotes(req, res) {
     const userId = req.user.userId;
     const { id } = req.params;
     const { notes } = req.body;
-
-    const meeting = await prisma.meeting.findUnique({
-      where: { id }
-    });
-
-    if (!meeting) {
-      return res.status(404).json({ error: 'Meeting not found' });
-    }
-
+    const meeting = await queryOne(`SELECT * FROM Meeting WHERE id=?`, [id]);
+    if (!meeting) return res.status(404).json({ error: 'Meeting not found' });
     const isParticipant = meeting.employeeId === userId || meeting.organizerId === userId;
     const isDeveloper = req.user.role === 'DEVELOPER';
-
-    if (!isParticipant && !isDeveloper) {
-      return res.status(403).json({ error: 'Forbidden: You are not a participant in this meeting' });
-    }
-
-    const updated = await prisma.meeting.update({
-      where: { id },
-      data: { notes }
-    });
-
+    if (!isParticipant && !isDeveloper) return res.status(403).json({ error: 'Forbidden' });
+    await query(`UPDATE Meeting SET notes=? WHERE id=?`, [notes, id]);
+    const updated = await queryOne(`SELECT * FROM Meeting WHERE id=?`, [id]);
     res.json({ meeting: updated });
   } catch (error) {
-    console.error('updateMeetingNotes error:', error);
     res.status(500).json({ error: 'Failed to update meeting notes' });
   }
 }
@@ -666,22 +362,11 @@ export async function updateMeetingNotes(req, res) {
 export async function getPeerPartner(req, res) {
   try {
     const userId = req.user.userId;
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        peerPartner: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            division: true
-          }
-        }
-      }
-    });
-    res.json({ peerPartner: user?.peerPartner || null });
+    const user = await queryOne(`SELECT peerPartnerId FROM \`User\` WHERE id=?`, [userId]);
+    if (!user?.peerPartnerId) return res.json({ peerPartner: null });
+    const peerPartner = await queryOne(`SELECT id, fullName, email, division FROM \`User\` WHERE id=?`, [user.peerPartnerId]);
+    res.json({ peerPartner });
   } catch (error) {
-    console.error('getPeerPartner error:', error);
     res.status(500).json({ error: 'Failed to fetch peer partner details' });
   }
 }
@@ -689,34 +374,24 @@ export async function getPeerPartner(req, res) {
 export async function qaReset(req, res) {
   try {
     const userId = req.user.userId;
-    
-    // Clear all onboarding related data
-    await prisma.$transaction([
-      prisma.requirementSubmission.deleteMany({ where: { userId } }),
-      prisma.meeting.deleteMany({ where: { employeeId: userId } }),
-      prisma.journalEntry.deleteMany({ where: { userId } }),
-      prisma.quizSubmission.deleteMany({ where: { userId } }),
-      prisma.trainingRecord.deleteMany({ where: { userId } }),
-      prisma.milestone.deleteMany({ where: { userId } }),
-      prisma.userModuleProgress.deleteMany({ where: { userId } })
-    ]);
-
-    const firstPhase = await prisma.phase.findFirst({
-      where: { isArchived: false },
-      orderBy: { order: 'asc' }
-    });
-
+    await query(`DELETE FROM RequirementSubmission WHERE userId=?`, [userId]);
+    await query(`DELETE FROM Meeting WHERE employeeId=?`, [userId]);
+    await query(`DELETE FROM JournalEntry WHERE userId=?`, [userId]);
+    await query(`DELETE FROM QuizSubmission WHERE userId=?`, [userId]);
+    await query(`DELETE FROM TrainingRecord WHERE userId=?`, [userId]);
+    await query(`DELETE FROM Milestone WHERE userId=?`, [userId]);
+    await query(`DELETE FROM UserModuleProgress WHERE userId=?`, [userId]);
+    const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived=false ORDER BY \`order\` ASC LIMIT 1`, []);
     if (firstPhase) {
-      await prisma.onboardingRecord.upsert({
-        where: { userId },
-        update: { phaseId: firstPhase.id, completedAt: null },
-        create: { userId, phaseId: firstPhase.id, startDate: new Date() }
-      });
+      const existing = await queryOne(`SELECT id FROM OnboardingRecord WHERE userId=?`, [userId]);
+      if (existing) {
+        await query(`UPDATE OnboardingRecord SET phaseId=?, completedAt=NULL WHERE userId=?`, [firstPhase.id, userId]);
+      } else {
+        await query(`INSERT INTO OnboardingRecord (userId, phaseId, startDate, isArchived) VALUES (?,?,NOW(),false)`, [userId, firstPhase.id]);
+      }
     }
-
     res.json({ success: true, message: 'Onboarding progress successfully reset' });
   } catch (error) {
-    console.error('qaReset error:', error);
     res.status(500).json({ error: 'Failed to reset progress' });
   }
 }
@@ -725,110 +400,53 @@ export async function qaCompletePhase(req, res) {
   try {
     const userId = req.user.userId;
     const { phaseName } = req.body;
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId }
-    });
-
-    // Fallback supervisor to admin if none assigned
+    const user = await queryOne(`SELECT * FROM \`User\` WHERE id=?`, [userId]);
     let supervisorId = user.supervisorId;
     if (!supervisorId) {
-      const admin = await prisma.user.findFirst({ where: { role: 'ADMIN' } });
+      const admin = await queryOne(`SELECT id FROM \`User\` WHERE role='ADMIN' LIMIT 1`, []);
       supervisorId = admin?.id || userId;
     }
 
+    const createMeeting = async (type) => {
+      await query(`INSERT INTO Meeting (employeeId, organizerId, meetingType, scheduledAt, completedAt, status) VALUES (?,?,?,NOW(),NOW(),'COMPLETED')`, [userId, supervisorId, type]);
+    };
+
     if (phaseName === 'PREPARATION') {
-      await prisma.requirementSubmission.upsert({
-        where: { requirementId_userId: { requirementId: 'PRE_EMPLOYMENT_DOCS', userId } },
-        update: { status: 'APPROVED', reviewedAt: new Date() },
-        create: { requirementId: 'PRE_EMPLOYMENT_DOCS', userId, status: 'APPROVED', submittedAt: new Date(), reviewedAt: new Date() }
-      });
+      const ex = await queryOne(`SELECT id FROM RequirementSubmission WHERE requirementId='PRE_EMPLOYMENT_DOCS' AND userId=?`, [userId]);
+      if (ex) {
+        await query(`UPDATE RequirementSubmission SET status='APPROVED', reviewedAt=NOW() WHERE id=?`, [ex.id]);
+      } else {
+        await query(`INSERT INTO RequirementSubmission (requirementId, userId, status, submittedAt, reviewedAt) VALUES ('PRE_EMPLOYMENT_DOCS',?,'APPROVED',NOW(),NOW())`, [userId]);
+      }
     } else if (phaseName === 'INTRODUCTION') {
-      await prisma.meeting.create({
-        data: {
-          employeeId: userId,
-          organizerId: supervisorId,
-          meetingType: 'ORIENTATION',
-          scheduledAt: new Date(),
-          completedAt: new Date()
-        }
-      });
+      await createMeeting('ORIENTATION');
     } else if (phaseName === 'FIRST_MONTH') {
-      await prisma.meeting.create({
-        data: {
-          employeeId: userId,
-          organizerId: supervisorId,
-          meetingType: 'TARGET_SETTING',
-          scheduledAt: new Date(),
-          completedAt: new Date()
-        }
-      });
+      await createMeeting('TARGET_SETTING');
     } else if (phaseName === 'DISCOVERY') {
-      await prisma.meeting.create({
-        data: {
-          employeeId: userId,
-          organizerId: supervisorId,
-          meetingType: 'COACHING_3MO',
-          scheduledAt: new Date(),
-          completedAt: new Date()
-        }
-      });
-      await prisma.meeting.create({
-        data: {
-          employeeId: userId,
-          organizerId: supervisorId,
-          meetingType: 'COACHING_6MO',
-          scheduledAt: new Date(),
-          completedAt: new Date()
-        }
-      });
-      
-      const phase = await prisma.phase.findFirst({ where: { name: 'DISCOVERY' } });
-      await prisma.journalEntry.create({
-        data: {
-          userId,
-          content: 'QA Automated reflective log entry.',
-          phaseId: phase?.id || ''
-        }
-      });
+      await createMeeting('COACHING_3MO');
+      await createMeeting('COACHING_6MO');
+      const phase = await queryOne(`SELECT id FROM Phase WHERE name='DISCOVERY' LIMIT 1`, []);
+      await query(`INSERT INTO JournalEntry (userId, content, phaseId, createdAt) VALUES (?,?,?,NOW())`, [userId, 'QA Automated reflective log entry.', phase?.id || '']);
     } else if (phaseName === 'ENGAGEMENT') {
-      await prisma.meeting.create({
-        data: {
-          employeeId: userId,
-          organizerId: supervisorId,
-          meetingType: 'COACHING_1YR',
-          scheduledAt: new Date(),
-          completedAt: new Date()
-        }
-      });
+      await createMeeting('COACHING_1YR');
     }
 
-    // Trigger phase advancement evaluation
     await checkAndAdvancePhase(userId);
-
     res.json({ success: true, message: `Successfully completed criteria for phase: ${phaseName}` });
   } catch (error) {
-    console.error('qaCompletePhase error:', error);
     res.status(500).json({ error: 'Failed to complete phase criteria' });
   }
 }
 
 export async function getHomepageConfig(req, res) {
   try {
-    let config = await prisma.homepageConfig.findFirst();
+    let config = await queryOne(`SELECT * FROM HomepageConfig LIMIT 1`, []);
     if (!config) {
-      config = await prisma.homepageConfig.create({
-        data: {
-          welcomeVideoUrl: '',
-          tourVideoUrl: '',
-          historyVideoUrl: '',
-          hrisLink: ''
-        }
-      });
+      await query(`INSERT INTO HomepageConfig (welcomeVideoUrl, tourVideoUrl, historyVideoUrl, hrisLink) VALUES ('','','','')`, []);
+      config = await queryOne(`SELECT * FROM HomepageConfig LIMIT 1`, []);
     }
     res.json({ config });
   } catch (error) {
-    console.error('employee getHomepageConfig error:', error);
     res.status(500).json({ error: 'Failed to retrieve homepage config' });
   }
 }
@@ -836,28 +454,22 @@ export async function getHomepageConfig(req, res) {
 export async function qaCompleteModule(req, res) {
   try {
     const userId = req.user.userId;
-    const allModules = await prisma.onboardingModule.findMany({
-      where: { isArchived: false },
-      orderBy: { order: 'asc' }
-    });
-    const completedProgress = await prisma.userModuleProgress.findMany({
-      where: { userId, status: 'COMPLETED' }
-    });
+    const allModules = await query(`SELECT * FROM OnboardingModule WHERE isArchived=false ORDER BY \`order\` ASC`, []);
+    const completedProgress = await query(`SELECT moduleId FROM UserModuleProgress WHERE userId=? AND status='COMPLETED'`, [userId]);
     const completedIds = completedProgress.map(p => p.moduleId);
     const nextModule = allModules.find(m => !completedIds.includes(m.id));
-
     if (nextModule) {
-      await prisma.userModuleProgress.upsert({
-        where: { userId_moduleId: { userId, moduleId: nextModule.id } },
-        update: { status: 'COMPLETED', completedAt: new Date() },
-        create: { userId, moduleId: nextModule.id, status: 'COMPLETED', startedAt: new Date(), completedAt: new Date() }
-      });
+      const ex = await queryOne(`SELECT id FROM UserModuleProgress WHERE userId=? AND moduleId=?`, [userId, nextModule.id]);
+      if (ex) {
+        await query(`UPDATE UserModuleProgress SET status='COMPLETED', completedAt=NOW() WHERE id=?`, [ex.id]);
+      } else {
+        await query(`INSERT INTO UserModuleProgress (userId, moduleId, status, startedAt, completedAt) VALUES (?,?,'COMPLETED',NOW(),NOW())`, [userId, nextModule.id]);
+      }
       res.json({ success: true, message: `Completed module: ${nextModule.title}` });
     } else {
       res.json({ success: true, message: 'All modules are already completed!' });
     }
   } catch (error) {
-    console.error('qaCompleteModule error:', error);
     res.status(500).json({ error: 'Failed to complete module' });
   }
 }
@@ -865,58 +477,19 @@ export async function qaCompleteModule(req, res) {
 export async function qaRejectRequirement(req, res) {
   try {
     const userId = req.user.userId;
-    let firstReq = await prisma.requirement.findFirst({
-      where: { isArchived: false },
-      orderBy: { order: 'asc' }
-    });
-
-    if (!firstReq) {
-      const firstPhase = await prisma.phase.findFirst({
-        where: { isArchived: false },
-        orderBy: { order: 'asc' }
-      });
-      const firstModule = await prisma.onboardingModule.findFirst({
-        where: { isArchived: false },
-        orderBy: { order: 'asc' }
-      });
-      if (firstPhase) {
-        firstReq = await prisma.requirement.create({
-          data: {
-            id: 'PRE_EMPLOYMENT_DOCS',
-            title: 'Pre-employment Documents',
-            type: 'DOCUMENT_UPLOAD',
-            phaseId: firstPhase.id,
-            moduleId: firstModule ? firstModule.id : null,
-            order: 1
-          }
-        });
-      }
-    } else if (firstReq && !firstReq.moduleId) {
-      const firstModule = await prisma.onboardingModule.findFirst({
-        where: { isArchived: false },
-        orderBy: { order: 'asc' }
-      });
-      if (firstModule) {
-        firstReq = await prisma.requirement.update({
-          where: { id: firstReq.id },
-          data: { moduleId: firstModule.id }
-        });
-      }
-    }
-
+    let firstReq = await queryOne(`SELECT * FROM Requirement WHERE isArchived=false ORDER BY \`order\` ASC LIMIT 1`, []);
     if (firstReq) {
-      await prisma.requirementSubmission.upsert({
-        where: { requirementId_userId: { requirementId: firstReq.id, userId } },
-        update: { status: 'REJECTED_NEEDS_REVISION', feedback: 'QA Testing: Please revise this document.', reviewedAt: new Date() },
-        create: { requirementId: firstReq.id, userId, status: 'REJECTED_NEEDS_REVISION', feedback: 'QA Testing: Please revise this document.', submittedAt: new Date(), reviewedAt: new Date() }
-      });
+      const ex = await queryOne(`SELECT id FROM RequirementSubmission WHERE requirementId=? AND userId=?`, [firstReq.id, userId]);
+      if (ex) {
+        await query(`UPDATE RequirementSubmission SET status='REJECTED_NEEDS_REVISION', feedback='QA Testing: Please revise this document.', reviewedAt=NOW() WHERE id=?`, [ex.id]);
+      } else {
+        await query(`INSERT INTO RequirementSubmission (requirementId, userId, status, feedback, submittedAt, reviewedAt) VALUES (?,?,'REJECTED_NEEDS_REVISION','QA Testing: Please revise this document.',NOW(),NOW())`, [firstReq.id, userId]);
+      }
       res.json({ success: true, message: `Rejected requirement: ${firstReq.title}` });
     } else {
       res.status(400).json({ error: 'No requirement found to reject.' });
     }
   } catch (error) {
-    console.error('qaRejectRequirement error:', error);
     res.status(500).json({ error: 'Failed to reject requirement' });
   }
 }
-

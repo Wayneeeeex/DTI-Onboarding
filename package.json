@@ -9,12 +9,10 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "dev:server": "nodemon server/server.js",
-    "studio": "prisma studio",
-    "postinstall": "echo 'Client ready'"
+    "seed": "node server/seed.js",
+    "postinstall": "echo 'Dependencies installed'"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.8.0",
-    "@prisma/client": "^7.8.0",
     "@supabase/supabase-js": "^2.110.1",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.3",
@@ -42,7 +40,6 @@
     "eslint-plugin-react-hooks": "^4.6.2",
     "eslint-plugin-react-refresh": "^0.4.7",
     "nodemon": "^3.1.14",
-    "prisma": "^7.8.0",
     "vite": "^6.4.3"
   }
 }
