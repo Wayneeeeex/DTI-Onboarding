@@ -9,9 +9,9 @@ import { fileURLToPath } from 'url';
 import { connectDB, disconnectDB } from './utils/db.js';
 
 
-dotenv.config({ path: `.env.${process.env.NODE_ENV || 'development'}` });
-if (!process.env.DATABASE_URL) {
-  dotenv.config({ path: '.env' });
+dotenv.config({ path: '.env' });
+if (process.env.NODE_ENV && process.env.NODE_ENV !== 'development') {
+  dotenv.config({ path: `.env.${process.env.NODE_ENV}`, override: true });
 }
 
 connectDB();
