@@ -399,7 +399,35 @@ export async function deletePhaseCriterion(req, res) {
   }
 }
 
-export async function createRequirement(req, res) { res.status(501).json({ error: 'Not implemented' }); }
+export async function createRequirement(req, res) {
+  try {
+    const { title, type, phaseId, moduleId, order } = req.body;
+    if (!title || !type || !phaseId) {
+      return res.status(400).json({ error: 'Title, type, and phaseId are required' });
+    }
+    const id = genId();
+    await query(
+      `INSERT INTO Requirement (id, title, type, phaseId, moduleId, \`order\`, isArchived) VALUES (?, ?, ?, ?, ?, ?, false)`,
+      [id, title, type, phaseId, moduleId || null, Number(order) || 0]
+    );
+    const requirement = await queryOne(`SELECT * FROM Requirement WHERE id = ?`, [id]);
+    res.status(201).json({ requirement });
+  } catch (error) {
+    console.error('createRequirement error:', error);
+    res.status(500).json({ error: 'Failed to create requirement' });
+  }
+}
+
+export async function deleteRequirement(req, res) {
+  try {
+    const { id } = req.params;
+    await query(`DELETE FROM RequirementSubmission WHERE requirementId = ?`, [id]);
+    await query(`DELETE FROM Requirement WHERE id = ?`, [id]);
+    res.json({ message: 'Requirement deleted successfully' });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to delete requirement' });
+  }
+}
 
 export async function getEmployeeChecklist(req, res) {
   try {
