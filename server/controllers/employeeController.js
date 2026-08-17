@@ -1,10 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { query, queryOne } from '../utils/db.js';
+import { query, queryOne, genId } from '../utils/db.js';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
-import crypto from 'crypto';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -81,7 +80,7 @@ export async function getChecklist(req, res) {
 
     const journalCount = journalRows[0]?.cnt || 0;
     const approvedSubs = submissions.filter(s => s.status === 'APPROVED');
-    const completedMeetings = meetings.filter(m => m.completedAt !== null);
+    const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED');
 
     const formattedPhases = phases.map(phase => {
       const phaseReqs = allRequirements.filter(r => r.phaseId === phase.id);
@@ -165,7 +164,8 @@ export async function uploadRequirementFile(req, res) {
     if (existing) {
       await query(`UPDATE RequirementSubmission SET status='PENDING', filePath=?, feedback=NULL, submittedAt=NOW() WHERE id=?`, [filePath, existing.id]);
     } else {
-      await query(`INSERT INTO RequirementSubmission (requirementId, userId, status, filePath, submittedAt) VALUES (?,?,'PENDING',?,NOW())`, [id, userId, filePath]);
+      const subId = genId();
+      await query(`INSERT INTO RequirementSubmission (id, requirementId, userId, status, filePath, submittedAt) VALUES (?,?,?, 'PENDING',?,NOW())`, [subId, id, userId, filePath]);
     }
     const submission = await queryOne(`SELECT * FROM RequirementSubmission WHERE requirementId=? AND userId=?`, [id, userId]);
     res.json({ message: 'File uploaded and submitted successfully', path: filePath, submission });
@@ -185,7 +185,8 @@ export async function submitRequirement(req, res) {
     if (existing) {
       await query(`UPDATE RequirementSubmission SET status='PENDING', filePath=?, feedback=NULL, submittedAt=NOW() WHERE id=?`, [filePath, existing.id]);
     } else {
-      await query(`INSERT INTO RequirementSubmission (requirementId, userId, status, filePath, submittedAt) VALUES (?,?,'PENDING',?,NOW())`, [id, userId, filePath]);
+      const subId = genId();
+      await query(`INSERT INTO RequirementSubmission (id, requirementId, userId, status, filePath, submittedAt) VALUES (?,?,?, 'PENDING',?,NOW())`, [subId, id, userId, filePath]);
     }
     const submission = await queryOne(`SELECT * FROM RequirementSubmission WHERE requirementId=? AND userId=?`, [id, userId]);
     await checkAndAdvancePhase(userId);
@@ -207,7 +208,8 @@ export async function submitJournal(req, res) {
       if (!record?.phaseId) return res.status(400).json({ error: 'Employee is not placed in any phase currently.' });
       resolvedPhaseId = record.phaseId;
     }
-    await query(`INSERT INTO JournalEntry (userId, content, phaseId, createdAt) VALUES (?,?,?,NOW())`, [userId, content, resolvedPhaseId]);
+    const jId = genId();
+    await query(`INSERT INTO JournalEntry (id, userId, content, phaseId, createdAt) VALUES (?,?,?,?,NOW())`, [jId, userId, content, resolvedPhaseId]);
     const journal = await queryOne(`SELECT j.*, p.name as phaseName FROM JournalEntry j LEFT JOIN Phase p ON j.phaseId=p.id WHERE j.userId=? ORDER BY j.createdAt DESC LIMIT 1`, [userId]);
     await checkAndAdvancePhase(userId);
     res.status(201).json({ journal });
@@ -273,8 +275,9 @@ export async function submitQuiz(req, res) {
     const score = questions.length > 0 ? Math.round((correct / questions.length) * 100) : 100;
     const passed = score >= 70;
 
-    await query(`INSERT INTO QuizSubmission (quizId, userId, score, passed, answers, submittedAt) VALUES (?,?,?,?,?,NOW())`,
-      [id, userId, score, passed, JSON.stringify(answers)]);
+    const quizSubId = genId();
+    await query(`INSERT INTO QuizSubmission (id, quizId, userId, score, passed, answers, submittedAt) VALUES (?,?,?,?,?,?,NOW())`,
+      [quizSubId, id, userId, score, passed, JSON.stringify(answers)]);
     const submission = await queryOne(`SELECT * FROM QuizSubmission WHERE quizId=? AND userId=? ORDER BY submittedAt DESC LIMIT 1`, [id, userId]);
 
     if (passed) {
@@ -282,7 +285,8 @@ export async function submitQuiz(req, res) {
       if (existing) {
         await query(`UPDATE UserModuleProgress SET status='COMPLETED', completedAt=NOW() WHERE id=?`, [existing.id]);
       } else {
-        await query(`INSERT INTO UserModuleProgress (userId, moduleId, status, startedAt, completedAt) VALUES (?,?,'COMPLETED',NOW(),NOW())`, [userId, id]);
+        const progId = genId();
+        await query(`INSERT INTO UserModuleProgress (id, userId, moduleId, status, startedAt, completedAt) VALUES (?,?,?,'COMPLETED',NOW(),NOW())`, [progId, userId, id]);
       }
       const reqLink = await queryOne(`SELECT * FROM Requirement WHERE moduleId=? AND type='MODULE_COMPLETION' AND isArchived=false LIMIT 1`, [id]);
       if (reqLink) {
@@ -290,7 +294,8 @@ export async function submitQuiz(req, res) {
         if (ex) {
           await query(`UPDATE RequirementSubmission SET status='APPROVED', reviewedAt=NOW(), feedback='Auto-approved upon quiz completion' WHERE id=?`, [ex.id]);
         } else {
-          await query(`INSERT INTO RequirementSubmission (requirementId, userId, status, reviewedAt, feedback) VALUES (?,?,'APPROVED',NOW(),'Auto-approved upon quiz completion')`, [reqLink.id, userId]);
+          const reqSubId = genId();
+          await query(`INSERT INTO RequirementSubmission (id, requirementId, userId, status, reviewedAt, feedback) VALUES (?,?,?,'APPROVED',NOW(),'Auto-approved upon quiz completion')`, [reqSubId, reqLink.id, userId]);
         }
       }
     }
@@ -309,7 +314,8 @@ export async function requestTraining(req, res) {
     if (!title || !title.trim()) return res.status(400).json({ error: 'Training title is required' });
     const userExists = await queryOne(`SELECT id FROM \`User\` WHERE id=?`, [userId]);
     if (!userExists) return res.status(404).json({ error: 'User profile not found.' });
-    await query(`INSERT INTO TrainingRecord (userId, title, status, requestedAt) VALUES (?,?,?,NOW())`, [userId, title.trim(), 'REQUESTED']);
+    const trId = genId();
+    await query(`INSERT INTO TrainingRecord (id, userId, title, status, requestedAt) VALUES (?,?,?,?,NOW())`, [trId, userId, title.trim(), 'REQUESTED']);
     const training = await queryOne(`SELECT * FROM TrainingRecord WHERE userId=? ORDER BY requestedAt DESC LIMIT 1`, [userId]);
     res.status(201).json({ training });
   } catch (error) {
@@ -387,7 +393,8 @@ export async function qaReset(req, res) {
       if (existing) {
         await query(`UPDATE OnboardingRecord SET phaseId=?, completedAt=NULL WHERE userId=?`, [firstPhase.id, userId]);
       } else {
-        await query(`INSERT INTO OnboardingRecord (userId, phaseId, startDate, isArchived) VALUES (?,?,NOW(),false)`, [userId, firstPhase.id]);
+        const recId = genId();
+        await query(`INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?,?,?,NOW(),false)`, [recId, userId, firstPhase.id]);
       }
     }
     res.json({ success: true, message: 'Onboarding progress successfully reset' });
@@ -408,7 +415,8 @@ export async function qaCompletePhase(req, res) {
     }
 
     const createMeeting = async (type) => {
-      await query(`INSERT INTO Meeting (employeeId, organizerId, meetingType, scheduledAt, completedAt, status) VALUES (?,?,?,NOW(),NOW(),'COMPLETED')`, [userId, supervisorId, type]);
+      const mtgId = genId();
+      await query(`INSERT INTO Meeting (id, employeeId, organizerId, meetingType, scheduledAt, completedAt, status) VALUES (?,?,?,?,NOW(),NOW(),'COMPLETED')`, [mtgId, userId, supervisorId, type]);
     };
 
     if (phaseName === 'PREPARATION') {
@@ -416,7 +424,8 @@ export async function qaCompletePhase(req, res) {
       if (ex) {
         await query(`UPDATE RequirementSubmission SET status='APPROVED', reviewedAt=NOW() WHERE id=?`, [ex.id]);
       } else {
-        await query(`INSERT INTO RequirementSubmission (requirementId, userId, status, submittedAt, reviewedAt) VALUES ('PRE_EMPLOYMENT_DOCS',?,'APPROVED',NOW(),NOW())`, [userId]);
+        const subId = genId();
+        await query(`INSERT INTO RequirementSubmission (id, requirementId, userId, status, submittedAt, reviewedAt) VALUES (?, 'PRE_EMPLOYMENT_DOCS',?,'APPROVED',NOW(),NOW())`, [subId, userId]);
       }
     } else if (phaseName === 'INTRODUCTION') {
       await createMeeting('ORIENTATION');
@@ -426,7 +435,8 @@ export async function qaCompletePhase(req, res) {
       await createMeeting('COACHING_3MO');
       await createMeeting('COACHING_6MO');
       const phase = await queryOne(`SELECT id FROM Phase WHERE name='DISCOVERY' LIMIT 1`, []);
-      await query(`INSERT INTO JournalEntry (userId, content, phaseId, createdAt) VALUES (?,?,?,NOW())`, [userId, 'QA Automated reflective log entry.', phase?.id || '']);
+      const jId = genId();
+      await query(`INSERT INTO JournalEntry (id, userId, content, phaseId, createdAt) VALUES (?,?,?,?,NOW())`, [jId, userId, 'QA Automated reflective log entry.', phase?.id || '']);
     } else if (phaseName === 'ENGAGEMENT') {
       await createMeeting('COACHING_1YR');
     }
@@ -442,7 +452,8 @@ export async function getHomepageConfig(req, res) {
   try {
     let config = await queryOne(`SELECT * FROM HomepageConfig LIMIT 1`, []);
     if (!config) {
-      await query(`INSERT INTO HomepageConfig (welcomeVideoUrl, tourVideoUrl, historyVideoUrl, hrisLink) VALUES ('','','','')`, []);
+      const cfgId = genId();
+      await query(`INSERT INTO HomepageConfig (id, welcomeVideoUrl, tourVideoUrl, historyVideoUrl, hrisLink) VALUES (?, '','','','')`, [cfgId]);
       config = await queryOne(`SELECT * FROM HomepageConfig LIMIT 1`, []);
     }
     res.json({ config });
@@ -463,7 +474,8 @@ export async function qaCompleteModule(req, res) {
       if (ex) {
         await query(`UPDATE UserModuleProgress SET status='COMPLETED', completedAt=NOW() WHERE id=?`, [ex.id]);
       } else {
-        await query(`INSERT INTO UserModuleProgress (userId, moduleId, status, startedAt, completedAt) VALUES (?,?,'COMPLETED',NOW(),NOW())`, [userId, nextModule.id]);
+        const progId = genId();
+        await query(`INSERT INTO UserModuleProgress (id, userId, moduleId, status, startedAt, completedAt) VALUES (?,?,?, 'COMPLETED',NOW(),NOW())`, [progId, userId, nextModule.id]);
       }
       res.json({ success: true, message: `Completed module: ${nextModule.title}` });
     } else {
@@ -483,7 +495,8 @@ export async function qaRejectRequirement(req, res) {
       if (ex) {
         await query(`UPDATE RequirementSubmission SET status='REJECTED_NEEDS_REVISION', feedback='QA Testing: Please revise this document.', reviewedAt=NOW() WHERE id=?`, [ex.id]);
       } else {
-        await query(`INSERT INTO RequirementSubmission (requirementId, userId, status, feedback, submittedAt, reviewedAt) VALUES (?,?,'REJECTED_NEEDS_REVISION','QA Testing: Please revise this document.',NOW(),NOW())`, [firstReq.id, userId]);
+        const subId = genId();
+        await query(`INSERT INTO RequirementSubmission (id, requirementId, userId, status, feedback, submittedAt, reviewedAt) VALUES (?,?,?,'REJECTED_NEEDS_REVISION','QA Testing: Please revise this document.',NOW(),NOW())`, [subId, firstReq.id, userId]);
       }
       res.json({ success: true, message: `Rejected requirement: ${firstReq.title}` });
     } else {

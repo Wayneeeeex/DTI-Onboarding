@@ -1,6 +1,5 @@
-import prisma from '../utils/db.js';
+import { query, queryOne } from '../utils/db.js';
 import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
-import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 
 export async function getSupervisees(req, res) {
   try {
@@ -8,53 +7,35 @@ export async function getSupervisees(req, res) {
     const userRole = req.user.role;
     const isFullAccess = userRole === 'ADMIN' || userRole === 'DEVELOPER';
 
-    let supervisees = await prisma.user.findMany({
-      where: isFullAccess ? { role: 'EMPLOYEE' } : { supervisorId, role: 'EMPLOYEE' },
-      select: {
-        id: true,
-        fullName: true,
-        email: true,
-        employeeId: true,
-        division: true,
-        onboardingRecord: {
-          select: {
-            id: true,
-            startDate: true,
-            completedAt: true,
-            phase: { select: { id: true, name: true, order: true } }
-          }
-        }
-      }
-    });
+    let supervisees = await query(
+      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division,
+              r.id as recordId, r.startDate, r.completedAt,
+              p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
+       FROM \`User\` u
+       LEFT JOIN OnboardingRecord r ON u.id = r.userId
+       LEFT JOIN Phase p ON r.phaseId = p.id
+       WHERE u.role = 'EMPLOYEE' ${isFullAccess ? '' : 'AND u.supervisorId = ?'}`,
+      isFullAccess ? [] : [supervisorId]
+    );
 
     if (!isFullAccess && supervisees.length === 0) {
-      // If 1:1 assignment exists and supervisor currently has 0 supervisees assigned, auto-assign an unassigned employee
-      const unassigned = await prisma.user.findFirst({
-        where: { role: 'EMPLOYEE', supervisorId: null }
-      });
+      // Auto-assign first unassigned employee if supervisor has none
+      const unassigned = await queryOne(
+        `SELECT id FROM \`User\` WHERE role = 'EMPLOYEE' AND (supervisorId IS NULL OR supervisorId = '') LIMIT 1`,
+        []
+      );
       if (unassigned) {
-        await prisma.user.update({
-          where: { id: unassigned.id },
-          data: { supervisorId }
-        });
-        supervisees = await prisma.user.findMany({
-          where: { supervisorId, role: 'EMPLOYEE' },
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            employeeId: true,
-            division: true,
-            onboardingRecord: {
-              select: {
-                id: true,
-                startDate: true,
-                completedAt: true,
-                phase: { select: { id: true, name: true, order: true } }
-              }
-            }
-          }
-        });
+        await query(`UPDATE \`User\` SET supervisorId = ? WHERE id = ?`, [supervisorId, unassigned.id]);
+        supervisees = await query(
+          `SELECT u.id, u.fullName, u.email, u.employeeId, u.division,
+                  r.id as recordId, r.startDate, r.completedAt,
+                  p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
+           FROM \`User\` u
+           LEFT JOIN OnboardingRecord r ON u.id = r.userId
+           LEFT JOIN Phase p ON r.phaseId = p.id
+           WHERE u.role = 'EMPLOYEE' AND u.supervisorId = ?`,
+          [supervisorId]
+        );
       }
     }
 
@@ -63,13 +44,14 @@ export async function getSupervisees(req, res) {
     }
 
     const superviseeIds = supervisees.map(s => s.id);
+    const placeholders = superviseeIds.map(() => '?').join(',');
 
     const [allModules, allRequirements, userProgress, submissions, meetings] = await Promise.all([
-      prisma.onboardingModule.findMany({ where: { isArchived: false } }),
-      prisma.requirement.findMany({ where: { isArchived: false } }),
-      prisma.userModuleProgress.findMany({ where: { userId: { in: superviseeIds } } }),
-      prisma.requirementSubmission.findMany({ where: { userId: { in: superviseeIds }, status: 'APPROVED' } }),
-      prisma.meeting.findMany({ where: { employeeId: { in: superviseeIds } } })
+      query(`SELECT id FROM OnboardingModule WHERE isArchived = false`, []),
+      query(`SELECT id FROM Requirement WHERE isArchived = false`, []),
+      query(`SELECT userId, moduleId, status FROM UserModuleProgress WHERE userId IN (${placeholders})`, superviseeIds),
+      query(`SELECT userId, requirementId FROM RequirementSubmission WHERE userId IN (${placeholders}) AND status = 'APPROVED'`, superviseeIds),
+      query(`SELECT id, employeeId, completedAt, status FROM Meeting WHERE employeeId IN (${placeholders})`, superviseeIds)
     ]);
 
     const data = supervisees.map(s => {
@@ -88,9 +70,9 @@ export async function getSupervisees(req, res) {
         email: s.email,
         employeeId: s.employeeId,
         division: s.division,
-        startDate: s.onboardingRecord?.startDate ? new Date(s.onboardingRecord.startDate).toLocaleDateString() : null,
-        completedAt: s.onboardingRecord?.completedAt ? new Date(s.onboardingRecord.completedAt).toLocaleDateString() : null,
-        currentPhase: s.onboardingRecord?.phase?.name || 'PREPARATION',
+        startDate: s.startDate ? new Date(s.startDate).toLocaleDateString() : null,
+        completedAt: s.completedAt ? new Date(s.completedAt).toLocaleDateString() : null,
+        currentPhase: s.phaseName || 'PREPARATION',
         stepsComplete,
         stepsTotal,
         progressPercent
@@ -108,14 +90,15 @@ export async function getSuperviseeChecklist(req, res) {
   try {
     const { id } = req.params;
 
-    const supervisee = await prisma.user.findUnique({
-      where: { id },
-      include: {
-        onboardingRecord: {
-          include: { phase: true }
-        }
-      }
-    });
+    const supervisee = await queryOne(
+      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.supervisorId,
+              r.id as recordId, r.phaseId, p.name as phaseName
+       FROM \`User\` u
+       LEFT JOIN OnboardingRecord r ON u.id = r.userId
+       LEFT JOIN Phase p ON r.phaseId = p.id
+       WHERE u.id = ?`,
+      [id]
+    );
 
     if (!supervisee) {
       return res.status(404).json({ error: 'Supervisee not found' });
@@ -125,67 +108,50 @@ export async function getSuperviseeChecklist(req, res) {
       return res.status(403).json({ error: 'Access denied: not your supervisee' });
     }
 
-    // Fetch all phases, ordered by order
-    const phases = await prisma.phase.findMany({
-      where: { isArchived: false },
-      orderBy: { order: 'asc' },
-      include: {
-        requirements: {
-          where: { isArchived: false },
-          orderBy: { order: 'asc' },
-          include: { module: { select: { id: true, type: true } } }
-        },
-        criteria: true
-      }
-    });
+    const phases = await query(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC`, []);
+    const phaseIds = phases.map(p => p.id);
 
-    // Fetch all user context data
-    const [submissions, milestones, meetings, journalCount, quizSubmissions] = await Promise.all([
-      prisma.requirementSubmission.findMany({ where: { userId: id } }),
-      prisma.milestone.findMany({ where: { userId: id } }),
-      prisma.meeting.findMany({ where: { employeeId: id } }),
-      prisma.journalEntry.count({ where: { userId: id } }),
-      prisma.quizSubmission.findMany({
-        where: { userId: id },
-        include: { quiz: true }
-      })
+    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, quizSubmissions] = await Promise.all([
+      phaseIds.length ? query(`SELECT r.*, m.type as moduleType FROM Requirement r LEFT JOIN OnboardingModule m ON r.moduleId = m.id WHERE r.isArchived = false AND r.phaseId IN (${phaseIds.map(() => '?').join(',')}) ORDER BY r.\`order\` ASC`, phaseIds) : [],
+      phaseIds.length ? query(`SELECT * FROM PhaseCriterion WHERE phaseId IN (${phaseIds.map(() => '?').join(',')})`, phaseIds) : [],
+      query(`SELECT * FROM RequirementSubmission WHERE userId = ?`, [id]),
+      query(`SELECT * FROM Milestone WHERE userId = ?`, [id]),
+      query(`SELECT * FROM Meeting WHERE employeeId = ?`, [id]),
+      query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [id]),
+      query(`SELECT qs.*, q.title as quizTitle FROM QuizSubmission qs LEFT JOIN Quiz q ON qs.quizId = q.id WHERE qs.userId = ?`, [id])
     ]);
 
-    const userContext = {
-      submissions: submissions.filter(s => s.status === 'APPROVED'),
-      milestones,
-      meetings: meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED'),
-      journalCount
-    };
+    const journalCount = journalRows[0]?.cnt || 0;
+    const approvedSubs = submissions.filter(s => s.status === 'APPROVED');
+    const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED');
 
-    // Format checklist data per phase
-    const formattedPhases = await Promise.all(phases.map(async phase => {
-      const requirementsStatus = await Promise.all(phase.requirements.map(async req => {
+    const formattedPhases = phases.map(phase => {
+      const phaseReqs = allRequirements.filter(r => r.phaseId === phase.id);
+      const phaseCriteria = allCriteria.filter(c => c.phaseId === phase.id);
+
+      const requirementsStatus = phaseReqs.map(req => {
         const sub = submissions.find(s => s.requirementId === req.id);
-
-        // signedUrl generation moved to on-demand endpoint (/api/files/signed-url)
-
         return {
           id: req.id,
           submissionId: sub ? sub.id : null,
           title: req.title,
           type: req.type,
           moduleId: req.moduleId,
-          moduleType: req.module?.type || null,
+          moduleType: req.moduleType || null,
           status: sub ? sub.status : 'NOT_STARTED',
           feedback: sub?.feedback || null,
           filePath: sub?.filePath || null,
           submittedAt: sub?.submittedAt || null,
           reviewedAt: sub?.reviewedAt || null
         };
-      }));
+      });
 
-      const criteriaStatus = phase.criteria.map(crit => {
+      const criteriaStatus = phaseCriteria.map(crit => {
         let isMet = false;
         let details = '';
         switch (crit.type) {
           case 'REQUIREMENT_APPROVED':
-            isMet = userContext.submissions.some(sub => sub.requirementId === crit.targetRef);
+            isMet = approvedSubs.some(sub => sub.requirementId === crit.targetRef);
             details = `Requirement ID: ${crit.targetRef}`;
             break;
           case 'MILESTONE_COMPLETED':
@@ -193,7 +159,7 @@ export async function getSuperviseeChecklist(req, res) {
             details = `Milestone: ${crit.targetRef}`;
             break;
           case 'MEETING_COMPLETED':
-            isMet = userContext.meetings.some(m => m.meetingType === crit.targetRef);
+            isMet = completedMeetings.some(m => m.meetingType === crit.targetRef);
             details = `Meeting: ${crit.targetRef}`;
             break;
           case 'JOURNAL_MIN_COUNT':
@@ -201,7 +167,6 @@ export async function getSuperviseeChecklist(req, res) {
             details = `Journals: ${journalCount} / ${crit.minCount}`;
             break;
         }
-
         return {
           id: crit.id,
           type: crit.type,
@@ -212,11 +177,6 @@ export async function getSuperviseeChecklist(req, res) {
         };
       });
 
-      const completedReqs = requirementsStatus.filter(r => r.status === 'APPROVED').length;
-      const totalReqs = requirementsStatus.length;
-      const completedCrits = criteriaStatus.filter(c => c.isMet).length;
-      const totalCrits = criteriaStatus.length;
-
       return {
         id: phase.id,
         name: phase.name,
@@ -224,11 +184,13 @@ export async function getSuperviseeChecklist(req, res) {
         order: phase.order,
         requirements: requirementsStatus,
         criteria: criteriaStatus,
-        completedReqs,
-        totalReqs,
-        isCurrent: (supervisee.onboardingRecord?.phaseId || phases[0]?.id) === phase.id
+        completedReqs: requirementsStatus.filter(r => r.status === 'APPROVED').length,
+        totalReqs: requirementsStatus.length,
+        completedCrits: criteriaStatus.filter(c => c.isMet).length,
+        totalCrits: criteriaStatus.length,
+        isCurrent: (supervisee.phaseId || phases[0]?.id) === phase.id
       };
-    }));
+    });
 
     res.json({
       supervisee: {
@@ -237,10 +199,13 @@ export async function getSuperviseeChecklist(req, res) {
         email: supervisee.email,
         employeeId: supervisee.employeeId,
         division: supervisee.division,
-        currentPhase: supervisee.onboardingRecord?.phase?.name || 'PREPARATION'
+        currentPhase: supervisee.phaseName || 'PREPARATION'
       },
       checklist: formattedPhases,
-      quizSubmissions
+      quizSubmissions: quizSubmissions.map(qs => ({
+        ...qs,
+        quiz: qs.quizTitle ? { title: qs.quizTitle } : null
+      }))
     });
   } catch (error) {
     console.error('getSuperviseeChecklist error:', error);
@@ -252,10 +217,7 @@ async function canUserModifyMeeting(meeting, user) {
   if (!meeting) return false;
   if (user.role === 'ADMIN' || user.role === 'DEVELOPER') return true;
   if (meeting.organizerId === user.userId) return true;
-  const employee = await prisma.user.findUnique({
-    where: { id: meeting.employeeId },
-    select: { supervisorId: true }
-  });
+  const employee = await queryOne(`SELECT supervisorId FROM \`User\` WHERE id = ?`, [meeting.employeeId]);
   if (employee && employee.supervisorId === user.userId) return true;
   return false;
 }
@@ -265,29 +227,40 @@ export async function getMeetings(req, res) {
     const userId = req.user.userId;
     const role = req.user.role;
 
-    const supervisees = await prisma.user.findMany({
-      where: { supervisorId: userId, role: 'EMPLOYEE' },
-      select: { id: true }
-    });
-    const superviseeIds = supervisees.map(s => s.id);
-
-    const whereClause = (role === 'ADMIN' || role === 'DEVELOPER')
-      ? {}
-      : {
-          OR: [
-            { organizerId: userId },
-            { employeeId: { in: superviseeIds } }
-          ]
-        };
-
-    const meetings = await prisma.meeting.findMany({
-      where: whereClause,
-      orderBy: { scheduledAt: 'desc' },
-      include: {
-        employee: { select: { id: true, fullName: true, email: true } }
+    let meetings = [];
+    if (role === 'ADMIN' || role === 'DEVELOPER') {
+      meetings = await query(
+        `SELECT m.*, u.id as emp_id, u.fullName as emp_fullName, u.email as emp_email
+         FROM Meeting m
+         LEFT JOIN \`User\` u ON m.employeeId = u.id
+         ORDER BY m.scheduledAt DESC`,
+        []
+      );
+    } else {
+      const supervisees = await query(`SELECT id FROM \`User\` WHERE supervisorId = ? AND role = 'EMPLOYEE'`, [userId]);
+      const superviseeIds = supervisees.map(s => s.id);
+      const params = [userId];
+      let idClause = '';
+      if (superviseeIds.length > 0) {
+        idClause = `OR m.employeeId IN (${superviseeIds.map(() => '?').join(',')})`;
+        params.push(...superviseeIds);
       }
-    });
-    res.json({ meetings });
+      meetings = await query(
+        `SELECT m.*, u.id as emp_id, u.fullName as emp_fullName, u.email as emp_email
+         FROM Meeting m
+         LEFT JOIN \`User\` u ON m.employeeId = u.id
+         WHERE m.organizerId = ? ${idClause}
+         ORDER BY m.scheduledAt DESC`,
+        params
+      );
+    }
+
+    const formatted = meetings.map(m => ({
+      ...m,
+      employee: m.emp_id ? { id: m.emp_id, fullName: m.emp_fullName, email: m.emp_email } : null
+    }));
+
+    res.json({ meetings: formatted });
   } catch (error) {
     console.error('getMeetings error:', error);
     res.status(500).json({ error: 'Failed to fetch meetings' });
@@ -299,11 +272,7 @@ export async function scheduleMeeting(req, res) {
     const { employeeId, meetingType, scheduledAt } = req.body;
     const supervisorId = req.user.userId;
 
-    // Validate employee exists
-    const employee = await prisma.user.findUnique({
-      where: { id: employeeId }
-    });
-
+    const employee = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [employeeId]);
     if (!employee || employee.role !== 'EMPLOYEE') {
       return res.status(400).json({ error: 'Invalid employee ID' });
     }
@@ -312,21 +281,19 @@ export async function scheduleMeeting(req, res) {
       return res.status(403).json({ error: 'Access denied: not your supervisee' });
     }
 
-    // Create meeting
-    const meeting = await prisma.meeting.create({
-      data: {
-        employeeId,
-        organizerId: supervisorId,
-        meetingType,
-        scheduledAt: new Date(scheduledAt),
-        status: 'SCHEDULED'
-      },
-      include: {
-        employee: { select: { fullName: true, email: true } }
+    const id = crypto.randomUUID ? crypto.randomUUID() : `mtg-${Date.now()}`;
+    await query(
+      `INSERT INTO Meeting (id, employeeId, organizerId, meetingType, scheduledAt, status) VALUES (?, ?, ?, ?, ?, 'SCHEDULED')`,
+      [id, employeeId, supervisorId, meetingType, new Date(scheduledAt)]
+    );
+
+    const meeting = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);
+    res.status(201).json({
+      meeting: {
+        ...meeting,
+        employee: { fullName: employee.fullName, email: employee.email }
       }
     });
-
-    res.status(201).json({ meeting });
   } catch (error) {
     console.error('scheduleMeeting error:', error);
     res.status(500).json({ error: 'Failed to schedule meeting' });
@@ -336,31 +303,18 @@ export async function scheduleMeeting(req, res) {
 export async function completeMeeting(req, res) {
   try {
     const { id } = req.params;
-
-    const meeting = await prisma.meeting.findUnique({
-      where: { id }
-    });
-
-    if (!meeting) {
-      return res.status(404).json({ error: 'Meeting not found' });
-    }
+    const meeting = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);
+    if (!meeting) return res.status(404).json({ error: 'Meeting not found' });
 
     const canModify = await canUserModifyMeeting(meeting, req.user);
-    if (!canModify) {
-      return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
-    }
+    if (!canModify) return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
 
-    const updatedMeeting = await prisma.meeting.update({
-      where: { id },
-      data: { completedAt: new Date(), status: 'COMPLETED' }
-    });
-
-    // Trigger phase advancement service
+    await query(`UPDATE Meeting SET completedAt = NOW(), status = 'COMPLETED' WHERE id = ?`, [id]);
     await checkAndAdvancePhase(meeting.employeeId);
 
-    res.json({ meeting: updatedMeeting });
+    const updated = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);
+    res.json({ meeting: updated });
   } catch (error) {
-    console.error('completeMeeting error:', error);
     res.status(500).json({ error: error.message || 'Failed to complete meeting' });
   }
 }
@@ -368,28 +322,16 @@ export async function completeMeeting(req, res) {
 export async function missMeeting(req, res) {
   try {
     const { id } = req.params;
-
-    const meeting = await prisma.meeting.findUnique({
-      where: { id }
-    });
-
-    if (!meeting) {
-      return res.status(404).json({ error: 'Meeting not found' });
-    }
+    const meeting = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);
+    if (!meeting) return res.status(404).json({ error: 'Meeting not found' });
 
     const canModify = await canUserModifyMeeting(meeting, req.user);
-    if (!canModify) {
-      return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
-    }
+    if (!canModify) return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
 
-    const updatedMeeting = await prisma.meeting.update({
-      where: { id },
-      data: { status: 'MISSED', completedAt: null }
-    });
-
-    res.json({ meeting: updatedMeeting });
+    await query(`UPDATE Meeting SET status = 'MISSED', completedAt = NULL WHERE id = ?`, [id]);
+    const updated = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);
+    res.json({ meeting: updated });
   } catch (error) {
-    console.error('missMeeting error:', error);
     res.status(500).json({ error: error.message || 'Failed to mark meeting as missed' });
   }
 }
@@ -398,36 +340,18 @@ export async function postponeMeeting(req, res) {
   try {
     const { id } = req.params;
     const { scheduledAt } = req.body;
+    if (!scheduledAt) return res.status(400).json({ error: 'New scheduledAt date is required' });
 
-    if (!scheduledAt) {
-      return res.status(400).json({ error: 'New scheduledAt date is required' });
-    }
-
-    const meeting = await prisma.meeting.findUnique({
-      where: { id }
-    });
-
-    if (!meeting) {
-      return res.status(404).json({ error: 'Meeting not found' });
-    }
+    const meeting = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);
+    if (!meeting) return res.status(404).json({ error: 'Meeting not found' });
 
     const canModify = await canUserModifyMeeting(meeting, req.user);
-    if (!canModify) {
-      return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
-    }
+    if (!canModify) return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
 
-    const updatedMeeting = await prisma.meeting.update({
-      where: { id },
-      data: {
-        scheduledAt: new Date(scheduledAt),
-        status: 'POSTPONED',
-        completedAt: null
-      }
-    });
-
-    res.json({ meeting: updatedMeeting });
+    await query(`UPDATE Meeting SET scheduledAt = ?, status = 'POSTPONED', completedAt = NULL WHERE id = ?`, [new Date(scheduledAt), id]);
+    const updated = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);
+    res.json({ meeting: updated });
   } catch (error) {
-    console.error('postponeMeeting error:', error);
     res.status(500).json({ error: error.message || 'Failed to postpone meeting' });
   }
 }
@@ -438,54 +362,51 @@ export async function getSupervisorNotifications(req, res) {
     const userRole = req.user.role;
     const isFullAccess = userRole === 'ADMIN' || userRole === 'DEVELOPER';
 
-    // Find all supervisees (or all employees for admin)
-    const supervisees = await prisma.user.findMany({
-      where: isFullAccess ? { role: 'EMPLOYEE' } : { supervisorId, role: 'EMPLOYEE' },
-      select: { id: true, fullName: true }
-    });
+    const supervisees = await query(
+      `SELECT id, fullName FROM \`User\` WHERE role = 'EMPLOYEE' ${isFullAccess ? '' : 'AND supervisorId = ?'}`,
+      isFullAccess ? [] : [supervisorId]
+    );
 
-    if (supervisees.length === 0) {
-      return res.json({ notifications: [] });
-    }
+    if (supervisees.length === 0) return res.json({ notifications: [] });
 
     const superviseeIds = supervisees.map(s => s.id);
+    const placeholders = superviseeIds.map(() => '?').join(',');
     const superviseeMap = {};
-    supervisees.forEach(s => {
-      superviseeMap[s.id] = s.fullName;
-    });
+    supervisees.forEach(s => { superviseeMap[s.id] = s.fullName; });
 
-    // Fetch submissions, quiz submissions, and module completions
     const [submissions, quizSubmissions, moduleProgress] = await Promise.all([
-      // requirement submissions
-      prisma.requirementSubmission.findMany({
-        where: { userId: { in: superviseeIds } },
-        orderBy: { submittedAt: 'desc' },
-        take: 15,
-        include: { requirement: { select: { title: true } } }
-      }),
-      // quiz submissions
-      prisma.quizSubmission.findMany({
-        where: { userId: { in: superviseeIds } },
-        orderBy: { submittedAt: 'desc' },
-        take: 15,
-        include: { quiz: { select: { title: true } } }
-      }),
-      // completed modules
-      prisma.userModuleProgress.findMany({
-        where: { userId: { in: superviseeIds }, status: 'COMPLETED' },
-        orderBy: { completedAt: 'desc' },
-        take: 15,
-        include: { module: { select: { title: true } } }
-      })
+      query(
+        `SELECT rs.*, r.title as reqTitle
+         FROM RequirementSubmission rs
+         LEFT JOIN Requirement r ON rs.requirementId = r.id
+         WHERE rs.userId IN (${placeholders})
+         ORDER BY rs.submittedAt DESC LIMIT 15`,
+        superviseeIds
+      ),
+      query(
+        `SELECT qs.*, q.title as quizTitle
+         FROM QuizSubmission qs
+         LEFT JOIN Quiz q ON qs.quizId = q.id
+         WHERE qs.userId IN (${placeholders})
+         ORDER BY qs.submittedAt DESC LIMIT 15`,
+        superviseeIds
+      ),
+      query(
+        `SELECT ump.*, om.title as moduleTitle
+         FROM UserModuleProgress ump
+         LEFT JOIN OnboardingModule om ON ump.moduleId = om.id
+         WHERE ump.userId IN (${placeholders}) AND ump.status = 'COMPLETED'
+         ORDER BY ump.completedAt DESC LIMIT 15`,
+        superviseeIds
+      )
     ]);
 
     const list = [];
 
-    // Format requirement submissions
     submissions.forEach(sub => {
       if (sub.submittedAt) {
         list.push({
-          text: `${superviseeMap[sub.userId]} uploaded a document: "${sub.requirement?.title || 'Requirement'}"`,
+          text: `${superviseeMap[sub.userId]} uploaded a document: "${sub.reqTitle || 'Requirement'}"`,
           time: new Date(sub.submittedAt).toLocaleString(),
           rawTime: new Date(sub.submittedAt),
           urgent: sub.status === 'PENDING'
@@ -493,11 +414,10 @@ export async function getSupervisorNotifications(req, res) {
       }
     });
 
-    // Format quiz submissions
     quizSubmissions.forEach(sub => {
       if (sub.submittedAt) {
         list.push({
-          text: `${superviseeMap[sub.userId]} completed the quiz: "${sub.quiz?.title || 'Orientation Quiz'}" (Score: ${sub.score}%, ${sub.passed ? 'PASSED' : 'FAILED'})`,
+          text: `${superviseeMap[sub.userId]} completed the quiz: "${sub.quizTitle || 'Orientation Quiz'}" (Score: ${sub.score}%, ${sub.passed ? 'PASSED' : 'FAILED'})`,
           time: new Date(sub.submittedAt).toLocaleString(),
           rawTime: new Date(sub.submittedAt),
           urgent: false
@@ -505,11 +425,10 @@ export async function getSupervisorNotifications(req, res) {
       }
     });
 
-    // Format module completions
     moduleProgress.forEach(prog => {
       if (prog.completedAt) {
         list.push({
-          text: `${superviseeMap[prog.userId]} completed onboarding module: "${prog.module?.title || 'Module'}"`,
+          text: `${superviseeMap[prog.userId]} completed onboarding module: "${prog.moduleTitle || 'Module'}"`,
           time: new Date(prog.completedAt).toLocaleString(),
           rawTime: new Date(prog.completedAt),
           urgent: false
@@ -517,7 +436,6 @@ export async function getSupervisorNotifications(req, res) {
       }
     });
 
-    // Sort by rawTime descending
     const sorted = list
       .sort((a, b) => b.rawTime - a.rawTime)
       .slice(0, 20)
@@ -541,31 +459,23 @@ export async function reviewSuperviseeSubmission(req, res) {
       return res.status(400).json({ error: 'Valid status (APPROVED or REJECTED_NEEDS_REVISION) is required' });
     }
 
-    const submission = await prisma.requirementSubmission.findUnique({
-      where: { id },
-      include: { user: true }
-    });
+    const submission = await queryOne(
+      `SELECT rs.*, u.supervisorId FROM RequirementSubmission rs LEFT JOIN \`User\` u ON rs.userId = u.id WHERE rs.id = ?`,
+      [id]
+    );
 
-    if (!submission) {
-      return res.status(404).json({ error: 'Submission not found' });
-    }
-
-    if (userRole === 'SUPERVISOR' && submission.user.supervisorId !== supervisorId) {
+    if (!submission) return res.status(404).json({ error: 'Submission not found' });
+    if (userRole === 'SUPERVISOR' && submission.supervisorId !== supervisorId) {
       return res.status(403).json({ error: 'Access denied: not your supervisee' });
     }
 
-    const updated = await prisma.requirementSubmission.update({
-      where: { id },
-      data: {
-        status,
-        feedback: feedback || null,
-        reviewedAt: new Date()
-      }
-    });
+    await query(
+      `UPDATE RequirementSubmission SET status = ?, feedback = ?, reviewedAt = NOW() WHERE id = ?`,
+      [status, feedback || null, id]
+    );
 
-    // Automatically trigger phase evaluation on review completion
     await checkAndAdvancePhase(submission.userId);
-
+    const updated = await queryOne(`SELECT * FROM RequirementSubmission WHERE id = ?`, [id]);
     res.json({ submission: updated });
   } catch (error) {
     console.error('reviewSuperviseeSubmission error:', error);

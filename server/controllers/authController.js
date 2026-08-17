@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { query, queryOne } from '../utils/db.js';
+import { query, queryOne, genId } from '../utils/db.js';
 import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, newTokenId, generateAccessToken, generateRefreshToken } from '../services/tokenService.js';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -43,9 +43,10 @@ export async function login(req, res) {
       let record = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]);
       if (!record) {
         const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
+        const recId = genId();
         await query(
-          `INSERT INTO OnboardingRecord (userId, phaseId, startDate, isArchived) VALUES (?, ?, NOW(), false)`,
-          [user.id, firstPhase?.id || null]
+          `INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?, ?, ?, NOW(), false)`,
+          [recId, user.id, firstPhase?.id || null]
         );
         record = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]);
       }
@@ -69,7 +70,8 @@ export async function refresh(req, res) {
     const { refreshToken } = req.cookies;
     if (!refreshToken) return res.status(401).json({ error: 'No refresh token provided' });
 
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+    const secret = process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET;
+    const decoded = jwt.verify(refreshToken, secret);
     const isValid = await isRefreshTokenValid(decoded.userId, decoded.tokenId);
     if (!isValid) return res.status(401).json({ error: 'Invalid refresh token' });
 
@@ -96,7 +98,8 @@ export async function logout(req, res) {
   try {
     const { refreshToken } = req.cookies;
     if (refreshToken) {
-      const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+      const secret = process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET;
+      const decoded = jwt.verify(refreshToken, secret);
       await revokeRefreshToken(decoded.userId, decoded.tokenId);
     }
   } catch {}
@@ -114,7 +117,6 @@ export async function getMe(req, res) {
       return res.status(401).json({ error: 'Developer accounts are disabled in production' });
     }
 
-    // Fetch supervisor and peerPartner
     const [supervisor, peerPartner, record] = await Promise.all([
       user.supervisorId ? queryOne(`SELECT id, fullName, email FROM \`User\` WHERE id = ?`, [user.supervisorId]) : null,
       user.peerPartnerId ? queryOne(`SELECT id, fullName, email FROM \`User\` WHERE id = ?`, [user.peerPartnerId]) : null,
@@ -134,9 +136,10 @@ export async function getMe(req, res) {
       let rec = record;
       if (!rec) {
         const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
+        const recId = genId();
         await query(
-          `INSERT INTO OnboardingRecord (userId, phaseId, startDate, isArchived) VALUES (?, ?, NOW(), false)`,
-          [user.id, firstPhase?.id || null]
+          `INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?, ?, ?, NOW(), false)`,
+          [recId, user.id, firstPhase?.id || null]
         );
         rec = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]);
       }

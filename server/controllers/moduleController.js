@@ -1,4 +1,4 @@
-import prisma from '../utils/db.js';
+import { query, queryOne, genId } from '../utils/db.js';
 import { z } from 'zod';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
@@ -8,19 +8,10 @@ export async function getMyModules(req, res) {
     const userId = req.user.userId;
 
     const [allModules, userProgress, allRequirements, userSubmissions] = await Promise.all([
-      prisma.onboardingModule.findMany({
-        where: { isArchived: false },
-        orderBy: { order: 'asc' }
-      }),
-      prisma.userModuleProgress.findMany({
-        where: { userId }
-      }),
-      prisma.requirement.findMany({
-        where: { isArchived: false }
-      }),
-      prisma.requirementSubmission.findMany({
-        where: { userId }
-      })
+      query(`SELECT * FROM OnboardingModule WHERE isArchived = false ORDER BY \`order\` ASC`, []),
+      query(`SELECT * FROM UserModuleProgress WHERE userId = ?`, [userId]),
+      query(`SELECT * FROM Requirement WHERE isArchived = false`, []),
+      query(`SELECT * FROM RequirementSubmission WHERE userId = ?`, [userId])
     ]);
 
     const progressMap = {};
@@ -28,7 +19,7 @@ export async function getMyModules(req, res) {
       progressMap[p.moduleId] = p.status;
     });
 
-    let previousCompleted = true; // The first module is always sequentially unlocked
+    let previousCompleted = true; // The first module is sequentially unlocked
 
     const modulesWithStatus = allModules.map(module => {
       const now = new Date();
@@ -48,14 +39,12 @@ export async function getMyModules(req, res) {
         if (module.openAt && now < new Date(module.openAt)) {
           finalStatus = 'LOCKED';
           lockedReason = 'SCHEDULED';
-        } 
-        else if (!previousCompleted) {
+        } else if (!previousCompleted) {
           finalStatus = 'LOCKED';
           lockedReason = 'PREVIOUS_INCOMPLETE';
         }
       }
 
-      // Track sequential progress for the next module in the loop
       if (finalStatus !== 'COMPLETED') {
         previousCompleted = false;
       }
@@ -98,38 +87,61 @@ export async function updateProgress(req, res) {
 
     const { watchTimeSecs, status } = parsed.data;
 
-    const dataToUpdate = {};
-    if (watchTimeSecs !== undefined) dataToUpdate.watchTimeSecs = watchTimeSecs;
-    if (status !== undefined) dataToUpdate.status = status;
-    if (status === 'COMPLETED') dataToUpdate.completedAt = new Date();
+    const existing = await queryOne(
+      `SELECT * FROM UserModuleProgress WHERE userId = ? AND moduleId = ?`,
+      [userId, id]
+    );
 
-    const progress = await prisma.userModuleProgress.upsert({
-      where: { userId_moduleId: { userId, moduleId: id } },
-      update: dataToUpdate,
-      create: {
-        userId,
-        moduleId: id,
-        status: status || 'IN_PROGRESS',
-        watchTimeSecs: watchTimeSecs || 0,
-        startedAt: new Date(),
-        ...(status === 'COMPLETED' ? { completedAt: new Date() } : {})
+    if (existing) {
+      const updates = [];
+      const vals = [];
+      if (watchTimeSecs !== undefined) { updates.push('watchTimeSecs = ?'); vals.push(watchTimeSecs); }
+      if (status !== undefined) { updates.push('status = ?'); vals.push(status); }
+      if (status === 'COMPLETED') { updates.push('completedAt = NOW()'); }
+      if (updates.length) {
+        vals.push(userId, id);
+        await query(`UPDATE UserModuleProgress SET ${updates.join(', ')} WHERE userId = ? AND moduleId = ?`, vals);
       }
-    });
+    } else {
+      const progId = genId();
+      await query(
+        `INSERT INTO UserModuleProgress (id, userId, moduleId, status, watchTimeSecs, startedAt, completedAt)
+         VALUES (?, ?, ?, ?, ?, NOW(), ?)`,
+        [progId, userId, id, status || 'IN_PROGRESS', watchTimeSecs || 0, status === 'COMPLETED' ? new Date() : null]
+      );
+    }
 
     if (status === 'COMPLETED') {
-      const reqLink = await prisma.requirement.findFirst({
-        where: { moduleId: id, type: 'MODULE_COMPLETION', isArchived: false }
-      });
+      const reqLink = await queryOne(
+        `SELECT * FROM Requirement WHERE moduleId = ? AND type = 'MODULE_COMPLETION' AND isArchived = false LIMIT 1`,
+        [id]
+      );
       if (reqLink) {
-        await prisma.requirementSubmission.upsert({
-          where: { requirementId_userId: { requirementId: reqLink.id, userId } },
-          update: { status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon module completion' },
-          create: { requirementId: reqLink.id, userId, status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon module completion' }
-        });
+        const ex = await queryOne(
+          `SELECT id FROM RequirementSubmission WHERE requirementId = ? AND userId = ?`,
+          [reqLink.id, userId]
+        );
+        if (ex) {
+          await query(
+            `UPDATE RequirementSubmission SET status = 'APPROVED', reviewedAt = NOW(), feedback = 'Auto-approved upon module completion' WHERE id = ?`,
+            [ex.id]
+          );
+        } else {
+          const subId = genId();
+          await query(
+            `INSERT INTO RequirementSubmission (id, requirementId, userId, status, reviewedAt, feedback)
+             VALUES (?, ?, ?, 'APPROVED', NOW(), 'Auto-approved upon module completion')`,
+            [subId, reqLink.id, userId]
+          );
+        }
       }
       await checkAndAdvancePhase(userId);
     }
 
+    const progress = await queryOne(
+      `SELECT * FROM UserModuleProgress WHERE userId = ? AND moduleId = ?`,
+      [userId, id]
+    );
     res.json({ progress });
   } catch (error) {
     console.error('updateProgress error:', error);
@@ -159,15 +171,12 @@ export async function generateUploadUrl(req, res) {
     const { fileName } = parsed.data;
     const filePath = `onboarding/${userId}/${id}/${Date.now()}_${fileName}`;
 
-    // Issue a signed URL for uploading
     const { data, error } = await supabaseAdmin
       .storage
       .from('onboarding')
       .createSignedUploadUrl(filePath);
 
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
 
     res.json({ uploadUrl: data.signedUrl, path: filePath });
   } catch (error) {
@@ -192,41 +201,54 @@ export async function submitModule(req, res) {
 
     const { filePath } = parsed.data;
 
-    // Ensure the file path starts with the user's secure boundary
-    const expectedPrefix = `onboarding/${userId}/${id}/`;
-    if (!filePath.startsWith(expectedPrefix)) {
-      return res.status(403).json({ error: 'Forbidden file path scope' });
+    const existing = await queryOne(
+      `SELECT id FROM UserModuleProgress WHERE userId = ? AND moduleId = ?`,
+      [userId, id]
+    );
+
+    if (existing) {
+      await query(
+        `UPDATE UserModuleProgress SET status = 'COMPLETED', completedAt = NOW(), submissionData = ? WHERE id = ?`,
+        [JSON.stringify({ filePath }), existing.id]
+      );
+    } else {
+      const progId = genId();
+      await query(
+        `INSERT INTO UserModuleProgress (id, userId, moduleId, status, startedAt, completedAt, submissionData)
+         VALUES (?, ?, ?, 'COMPLETED', NOW(), NOW(), ?)`,
+        [progId, userId, id, JSON.stringify({ filePath })]
+      );
     }
 
-    const progress = await prisma.userModuleProgress.upsert({
-      where: { userId_moduleId: { userId, moduleId: id } },
-      update: {
-        status: 'COMPLETED',
-        completedAt: new Date(),
-        submissionData: { filePath }
-      },
-      create: {
-        userId,
-        moduleId: id,
-        status: 'COMPLETED',
-        startedAt: new Date(),
-        completedAt: new Date(),
-        submissionData: { filePath }
-      }
-    });
-
-    const reqLink = await prisma.requirement.findFirst({
-      where: { moduleId: id, type: 'MODULE_COMPLETION', isArchived: false }
-    });
+    const reqLink = await queryOne(
+      `SELECT * FROM Requirement WHERE moduleId = ? AND type = 'MODULE_COMPLETION' AND isArchived = false LIMIT 1`,
+      [id]
+    );
     if (reqLink) {
-      await prisma.requirementSubmission.upsert({
-        where: { requirementId_userId: { requirementId: reqLink.id, userId } },
-        update: { status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon module submission' },
-        create: { requirementId: reqLink.id, userId, status: 'APPROVED', reviewedAt: new Date(), feedback: 'Auto-approved upon module submission' }
-      });
+      const ex = await queryOne(
+        `SELECT id FROM RequirementSubmission WHERE requirementId = ? AND userId = ?`,
+        [reqLink.id, userId]
+      );
+      if (ex) {
+        await query(
+          `UPDATE RequirementSubmission SET status = 'APPROVED', reviewedAt = NOW(), feedback = 'Auto-approved upon module submission' WHERE id = ?`,
+          [ex.id]
+        );
+      } else {
+        const subId = genId();
+        await query(
+          `INSERT INTO RequirementSubmission (id, requirementId, userId, status, reviewedAt, feedback)
+           VALUES (?, ?, ?, 'APPROVED', NOW(), 'Auto-approved upon module submission')`,
+          [subId, reqLink.id, userId]
+        );
+      }
     }
     await checkAndAdvancePhase(userId);
 
+    const progress = await queryOne(
+      `SELECT * FROM UserModuleProgress WHERE userId = ? AND moduleId = ?`,
+      [userId, id]
+    );
     res.json({ progress });
   } catch (error) {
     console.error('submitModule error:', error);
@@ -237,15 +259,8 @@ export async function submitModule(req, res) {
 export async function resetMyProgress(req, res) {
   try {
     const userId = req.user.userId;
-
-    await prisma.userModuleProgress.deleteMany({
-      where: { userId }
-    });
-
-    await prisma.requirementSubmission.deleteMany({
-      where: { userId }
-    });
-
+    await query(`DELETE FROM UserModuleProgress WHERE userId = ?`, [userId]);
+    await query(`DELETE FROM RequirementSubmission WHERE userId = ?`, [userId]);
     res.json({ message: 'Onboarding progress reset successfully' });
   } catch (error) {
     console.error('resetMyProgress error:', error);

@@ -23,7 +23,8 @@ export async function createUser(req, res) {
     );
     const user = await queryOne(`SELECT id, fullName, email, role FROM \`User\` WHERE id=?`, [id]);
     if ((role || 'EMPLOYEE') === 'EMPLOYEE') {
-      await query(`INSERT INTO OnboardingRecord (userId, startDate, isArchived) VALUES (?,NOW(),false)`, [id]);
+      const recId = genId();
+      await query(`INSERT INTO OnboardingRecord (id, userId, startDate, isArchived) VALUES (?,?,NOW(),false)`, [recId, id]);
     }
     res.status(201).json({ user });
   } catch (error) {
@@ -126,7 +127,10 @@ export async function updateUser(req, res) {
 
     if ((role || existingUser.role) === 'EMPLOYEE') {
       const record = await queryOne(`SELECT id FROM OnboardingRecord WHERE userId=?`, [id]);
-      if (!record) await query(`INSERT INTO OnboardingRecord (userId, startDate, isArchived) VALUES (?,NOW(),false)`, [id]);
+      if (!record) {
+        const recId = genId();
+        await query(`INSERT INTO OnboardingRecord (id, userId, startDate, isArchived) VALUES (?,?,NOW(),false)`, [recId, id]);
+      }
     }
 
     const user = await queryOne(
