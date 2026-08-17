@@ -117,16 +117,17 @@ export async function getMe(req, res) {
       return res.status(401).json({ error: 'Developer accounts are disabled in production' });
     }
 
-    const [supervisor, peerPartner, record] = await Promise.all([
+    const [supervisor, peerPartner, record, userSettings] = await Promise.all([
       user.supervisorId ? queryOne(`SELECT id, fullName, email FROM \`User\` WHERE id = ?`, [user.supervisorId]) : null,
       user.peerPartnerId ? queryOne(`SELECT id, fullName, email FROM \`User\` WHERE id = ?`, [user.peerPartnerId]) : null,
-      queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id])
+      queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]),
+      queryOne(`SELECT * FROM UserSettings WHERE userId = ?`, [user.id])
     ]);
 
     const userData = {
       id: user.id, fullName: user.fullName, email: user.email,
       employeeId: user.employeeId, role: user.role, mustChangePassword: user.mustChangePassword,
-      settings: user.settings || null,
+      settings: userSettings || { emailNotifications: true, darkMode: false, timezone: 'Asia/Manila' },
       supervisor: supervisor || null,
       peerPartner: peerPartner || null,
       onboardingRecord: record ? { startDate: record.startDate } : null

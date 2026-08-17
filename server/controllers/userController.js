@@ -1,19 +1,19 @@
-import { query, queryOne } from '../utils/db.js';
+import { query, queryOne, genId } from '../utils/db.js';
 
 export async function getSettings(req, res) {
   try {
-    const user = await queryOne(`SELECT settings FROM \`User\` WHERE id = ?`, [req.user.userId]);
+    const userId = req.user.userId;
+    let settings = await queryOne(`SELECT * FROM UserSettings WHERE userId = ?`, [userId]);
 
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
+    if (!settings) {
+      settings = {
+        emailNotifications: true,
+        darkMode: false,
+        timezone: 'Asia/Manila'
+      };
     }
 
-    let settings = user.settings;
-    if (typeof settings === 'string') {
-      try { settings = JSON.parse(settings); } catch {}
-    }
-
-    res.json({ settings: settings || {} });
+    res.json({ settings });
   } catch (error) {
     console.error('getSettings error:', error);
     res.status(500).json({ error: 'Failed to get settings' });
@@ -22,16 +22,37 @@ export async function getSettings(req, res) {
 
 export async function updateSettings(req, res) {
   try {
-    const { settings } = req.body;
+    const userId = req.user.userId;
+    const { emailNotifications, darkMode, timezone } = req.body.settings || req.body;
 
-    if (!settings) {
-      return res.status(400).json({ error: 'No settings provided' });
+    const existing = await queryOne(`SELECT id FROM UserSettings WHERE userId = ?`, [userId]);
+    if (existing) {
+      const updates = [];
+      const vals = [];
+      if (emailNotifications !== undefined) { updates.push('emailNotifications = ?'); vals.push(Boolean(emailNotifications)); }
+      if (darkMode !== undefined) { updates.push('darkMode = ?'); vals.push(Boolean(darkMode)); }
+      if (timezone !== undefined) { updates.push('timezone = ?'); vals.push(String(timezone)); }
+
+      if (updates.length) {
+        vals.push(userId);
+        await query(`UPDATE UserSettings SET ${updates.join(', ')} WHERE userId = ?`, vals);
+      }
+    } else {
+      const id = genId();
+      await query(
+        `INSERT INTO UserSettings (id, userId, emailNotifications, darkMode, timezone) VALUES (?, ?, ?, ?, ?)`,
+        [
+          id,
+          userId,
+          emailNotifications !== undefined ? Boolean(emailNotifications) : true,
+          darkMode !== undefined ? Boolean(darkMode) : false,
+          timezone || 'Asia/Manila'
+        ]
+      );
     }
 
-    const settingsJson = typeof settings === 'object' ? JSON.stringify(settings) : settings;
-    await query(`UPDATE \`User\` SET settings = ? WHERE id = ?`, [settingsJson, req.user.userId]);
-
-    res.json({ settings });
+    const updated = await queryOne(`SELECT * FROM UserSettings WHERE userId = ?`, [userId]);
+    res.json({ settings: updated });
   } catch (error) {
     console.error('updateSettings error:', error);
     res.status(500).json({ error: 'Failed to update settings' });
