@@ -76,59 +76,8 @@ export default function Sidebar({
       </div>
     </div>
 
-    {/* Role Switcher for Developer */}
-    {user.role === "DEVELOPER" && (
-      <div style={{
-        padding: "10px 12px 14px",
-        borderBottom: `1px solid ${C.seaFog}`,
-        display: "flex", flexDirection: "column", gap: 8
-      }}>
-        <label style={{ fontSize: 10, fontWeight: 800, color: C.slate, textTransform: "uppercase", display: "block" }}>
-          ⚙️ Superdev Testing Tools
-        </label>
-        <select
-          value={simulatedRole}
-          onChange={(e) => {
-            setSimulatedRole(e.target.value);
-            // Reset active page to dashboard to avoid rendering a missing page
-            sessionStorage.setItem("dti_onboarding_active_page", "dashboard");
-            window.location.reload();
-          }}
-          style={{
-            width: "100%", padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.seaFog}`,
-            fontSize: 12, fontWeight: 700, background: C.canvas, color: C.midnight, cursor: "pointer"
-          }}
-        >
-          <option value="DEVELOPER">Developer (All Access)</option>
-          <option value="EMPLOYEE">Simulate: Employee</option>
-          <option value="SUPERVISOR">Simulate: Supervisor</option>
-          <option value="ADMIN">Simulate: Admin</option>
-        </select>
-        <button
-          onClick={async () => {
-            if (!window.confirm("🔄 Reset your test onboarding progress back to 0% for testing?")) return;
-            try {
-              const token = localStorage.getItem("dti_onboarding_token");
-              if (token) {
-                await api.onboarding.resetProgress(token);
-              }
-              alert("✅ Test progress reset to 0%! Page will now refresh.");
-              window.location.reload();
-            } catch (err) {
-              alert("Failed to reset test progress.");
-            }
-          }}
-          style={{
-            width: "100%", padding: "6px 10px", borderRadius: 8,
-            border: `1px dashed ${C.signal}`, background: C.ice,
-            color: C.signal, fontSize: 11.5, fontWeight: 700,
-            cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6
-          }}
-        >
-          🔄 Reset My Test Progress
-        </button>
-      </div>
-    )}
+
+
 
     {/* nav */}
     <nav style={{

@@ -477,27 +477,6 @@ export default function AdminModulesPage({ token }) {
         </p>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <button
-          onClick={async () => {
-            if (!window.confirm("🔄 Reset your test onboarding progress back to 0% for testing?")) return;
-            try {
-              await api.onboarding.resetProgress(token);
-              alert("✅ Test progress reset to 0%! Page will now refresh.");
-              window.location.reload();
-            } catch (err) {
-              alert("Failed to reset test progress.");
-            }
-          }}
-          style={{
-            display: "inline-flex", alignItems: "center", gap: 8,
-            padding: "10px 16px", borderRadius: 14,
-            border: `1px dashed ${C.signal}`, background: C.ice,
-            color: C.signal, fontFamily: "Figtree, sans-serif", fontSize: 13, fontWeight: 700,
-            cursor: "pointer", boxShadow: shadow.card, flexShrink: 0
-          }}
-        >
-          🔄 Reset Test Progress
-        </button>
 
         <button
           onClick={handleOpenArchivedModal}
