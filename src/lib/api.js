@@ -399,7 +399,20 @@ export const api = {
     qaRejectRequirement: token => request("/me/qa/reject-requirement", {
       method: "POST",
       headers: authHeader(token)
-    })
+    }),
+    getCalendarEvents: (token) => request(`/me/calendar-events`, {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    createCalendarEvent: (token, data) => request(`/me/calendar-events`, {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify(data)
+    }),
+    deleteCalendarEvent: (token, id) => request(`/me/calendar-events/${id}`, {
+      method: "DELETE",
+      headers: authHeader(token)
+    }),
   },
   files: {
     getSignedUrl: (token, path) => request(`/files/signed-url?path=${encodeURIComponent(path)}`, {

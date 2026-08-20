@@ -31,5 +31,8 @@ router.post('/qa/complete-module', employeeController.qaCompleteModule);
 router.post('/qa/reject-requirement', employeeController.qaRejectRequirement);
 router.patch('/meetings/:id/notes', employeeController.updateMeetingNotes);
 router.patch('/profile', employeeController.updateProfile);
+router.get('/calendar-events', employeeController.getCalendarEvents);
+router.post('/calendar-events', employeeController.createCalendarEvent);
+router.delete('/calendar-events/:id', employeeController.deleteCalendarEvent);
 
 export default router;

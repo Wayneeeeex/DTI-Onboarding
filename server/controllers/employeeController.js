@@ -506,3 +506,59 @@ export async function qaRejectRequirement(req, res) {
     res.status(500).json({ error: 'Failed to reject requirement' });
   }
 }
+
+export async function getCalendarEvents(req, res) {
+  try {
+    const userId = req.user.userId;
+    const events = await query(
+      'SELECT * FROM `CalendarEvent` WHERE userId = ? ORDER BY eventDate ASC',
+      [userId]
+    );
+    res.json({ events });
+  } catch (error) {
+    console.error('getCalendarEvents error:', error);
+    res.status(500).json({ error: 'Failed to fetch calendar events' });
+  }
+}
+
+export async function createCalendarEvent(req, res) {
+  try {
+    const userId = req.user.userId;
+    const { title, notes, eventDate, isImportant, reminderAt } = req.body;
+
+    if (!title || !eventDate) {
+      return res.status(400).json({ error: 'title and eventDate are required' });
+    }
+
+    const id = genId();
+    await query(
+      `INSERT INTO \`CalendarEvent\` (id, userId, title, notes, eventDate, isImportant, reminderAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, userId, title.trim(), notes || null, eventDate, !!isImportant, reminderAt || null]
+    );
+
+    const event = await queryOne('SELECT * FROM `CalendarEvent` WHERE id = ?', [id]);
+    res.status(201).json({ event });
+  } catch (error) {
+    console.error('createCalendarEvent error:', error);
+    res.status(500).json({ error: 'Failed to create calendar event' });
+  }
+}
+
+export async function deleteCalendarEvent(req, res) {
+  try {
+    const userId = req.user.userId;
+    const { id } = req.params;
+
+    const event = await queryOne('SELECT * FROM `CalendarEvent` WHERE id = ?', [id]);
+    if (!event || event.userId !== userId) {
+      return res.status(404).json({ error: 'Event not found' });
+    }
+
+    await query('DELETE FROM `CalendarEvent` WHERE id = ?', [id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('deleteCalendarEvent error:', error);
+    res.status(500).json({ error: 'Failed to delete calendar event' });
+  }
+}

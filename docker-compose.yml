@@ -39,4 +39,4 @@ services:
 
 volumes:
   redis-dev-data:
-  postgres-dev-data:
+  mysql-dev-data:

@@ -10,10 +10,12 @@
     "lint": "eslint .",
     "dev:server": "nodemon server/server.js",
     "seed": "node server/seed.js",
-    "postinstall": "echo 'Dependencies installed'"
+    "postinstall": "echo 'Prisma client generation skipped — using raw SQL via mysql2'"
   },
   "dependencies": {
+    "@prisma/client": "^7.9.1",
     "@supabase/supabase-js": "2.45.4",
+    "@vitejs/plugin-react": "^4.3.4",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.3",
     "compression": "^1.8.1",
@@ -29,9 +31,8 @@
     "pg": "^8.22.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "zod": "^4.4.3",
     "vite": "^6.4.3",
-    "@vitejs/plugin-react": "^4.3.4"
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "eslint": "^8.57.0",

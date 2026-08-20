@@ -107,6 +107,7 @@ export default function DashboardView({
   const [loadingModules, setLoadingModules] = useState(isEmployee);
   const [loadingMeetings, setLoadingMeetings] = useState(isEmployee);
   const [modulesError, setModulesError] = useState(null);
+  const [calendarEvents, setCalendarEvents] = useState([]);
   
   // Supervisor notification state
   const [supervisorNotifs, setSupervisorNotifs] = useState([]);
@@ -194,33 +195,35 @@ export default function DashboardView({
     }
   };
 
-  const loadData = useCallback(async () => {
-    if (!isEmployee) return;
-    setLoadingModules(true);
-    setLoadingMeetings(true);
-    setModulesError(null);
-    try {
-      const [modulesRes, meetingsRes, checklistRes] = await Promise.all([
-        api.onboarding.getModules(token),
-        api.employee.getMeetings(token),
-        api.employee.getChecklist(token)
-      ]);
-      setModules(modulesRes.modules || []);
-      setMeetings(meetingsRes.meetings || []);
-      setChecklist(checklistRes.checklist || []);
-      setCurrentPhase(checklistRes.employee?.currentPhase || "");
-    } catch (err) {
-      console.warn("[onboarding] data load failed:", err);
-      setModulesError("We couldn't load some of your onboarding dashboard details.");
-    } finally {
-      setLoadingModules(false);
-      setLoadingMeetings(false);
-    }
-  }, [token, isEmployee]);
+const loadData = useCallback(async () => {
+  if (!isEmployee) return;
+  setLoadingModules(true);
+  setLoadingMeetings(true);
+  setModulesError(null);
+  try {
+    const [modulesRes, meetingsRes, checklistRes, eventsRes] = await Promise.all([
+      api.onboarding.getModules(token),
+      api.employee.getMeetings(token),
+      api.employee.getChecklist(token),
+      api.employee.getCalendarEvents(token)
+    ]);
+    setModules(modulesRes.modules || []);
+    setMeetings(meetingsRes.meetings || []);
+    setChecklist(checklistRes.checklist || []);
+    setCurrentPhase(checklistRes.employee?.currentPhase || "");
+    setCalendarEvents(eventsRes.events || []);
+  } catch (err) {
+    console.warn("[onboarding] data load failed:", err);
+    setModulesError("We couldn't load some of your onboarding dashboard details.");
+  } finally {
+    setLoadingModules(false);
+    setLoadingMeetings(false);
+  }
+}, [token, isEmployee]);
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+useEffect(() => {
+  loadData();
+}, [loadData]);
 
   useEffect(() => {
     if (!isSupervisor && !isAdmin) return;
@@ -242,6 +245,12 @@ export default function DashboardView({
       clearInterval(timer);
     };
   }, [token, isSupervisor, isAdmin]);
+
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 60000); // every 60s
+    return () => clearInterval(timer);
+  }, []);
 
   // The bottom sheet — opened from a module card on the employee Dashboard only.
   const [selectedModule, setSelectedModule] = useState(null);
@@ -285,7 +294,7 @@ export default function DashboardView({
       modules: <ModulesPage token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
-      calendar: <CalendarPage modules={modules} meetings={meetings} />,
+      calendar: <CalendarPage token={token} modules={modules} meetings={meetings} events={calendarEvents} onEventsChanged={loadData} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
       settings: <SettingsPage token={token} />
     };
@@ -393,9 +402,23 @@ export default function DashboardView({
       });
     }
 
+    // 5. Add personal calendar reminders — only once the reminder time has arrived
+    if (calendarEvents && calendarEvents.length > 0) {
+      const now = new Date();
+      calendarEvents
+        .filter(ev => ev.reminderAt && new Date(ev.reminderAt.replace(" ", "T")) <= now)
+        .forEach(ev => {
+          list.push({
+            text: `Reminder: "${ev.title}"${ev.notes ? ` — ${ev.notes}` : ""}`,
+            time: new Date(ev.eventDate + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+            urgent: ev.isImportant
+          });
+        });
+    }
+
     // Sort notifications: put urgent ones at the top
     return list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
-  }, [meetings, modules, checklist, currentPhase]);
+  }, [meetings, modules, checklist, currentPhase, calendarEvents, nowTick]);
 
   return <div 
     className="dashboard-ambient-bg"
