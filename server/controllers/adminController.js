@@ -418,8 +418,8 @@ export async function updatePhaseCriterion(req, res) {
 export async function deletePhaseCriterion(req, res) {
   try {
     const { id } = req.params;
-    await prisma.phaseCriterion.delete({ where: { id } });
-    res.json({ success: true });
+    await query(`DELETE FROM PhaseCriterion WHERE id=?`, [id]);
+    res.json({ message: 'Criterion deleted successfully' });
   } catch (error) {
     console.error('deletePhaseCriterion error:', error);
     res.status(500).json({ error: 'Failed to delete criterion' });

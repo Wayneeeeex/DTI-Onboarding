@@ -921,6 +921,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
   const [minCount, setMinCount] = useState("1");
   const [addingCriterion, setAddingCriterion] = useState(false);
   const [criterionError, setCriterionError] = useState(null);
+  const [deletingCriterionId, setDeletingCriterionId] = useState(null);
 
   useEffect(() => {
     if (!expanded) return;
@@ -969,12 +970,17 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
   }
 
   async function handleDeleteCriterion(criterionId) {
+    if (!window.confirm("Delete this criterion? This cannot be undone.")) return;
+    setDeletingCriterionId(criterionId);
     try {
       await api.admin.deletePhaseCriterion(token, criterionId);
       setCriteria(prev => prev.filter(c => c.id !== criterionId));
       onCriteriaChanged?.();
     } catch (err) {
       console.warn("[admin] delete criterion failed:", err);
+      alert(err instanceof ApiError ? err.message : "Failed to delete criterion.");
+    } finally {
+      setDeletingCriterionId(null);
     }
   }
 
@@ -1133,18 +1139,24 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
                     </span>
                     <button
                       onClick={() => handleDeleteCriterion(c.id)}
+                      disabled={deletingCriterionId === c.id}
                       style={{
                         border: "none",
                         background: "none",
-                        cursor: "pointer",
+                        cursor: deletingCriterionId === c.id ? "default" : "pointer",
                         color: C.red,
                         display: "flex",
                         padding: 3,
-                        borderRadius: 4
+                        borderRadius: 4,
+                        opacity: deletingCriterionId === c.id ? 0.6 : 1
                       }}
                       title="Delete criterion"
                     >
-                      <Trash2 size={14} />
+                      {deletingCriterionId === c.id ? (
+                        <Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} />
+                      ) : (
+                        <Trash2 size={14} />
+                      )}
                     </button>
                   </div>
                 ))
