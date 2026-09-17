@@ -523,7 +523,20 @@ async def chat_with_policy(data: ChatQuery):
     if is_laughter_or_reaction(question_lower):
         return ChatResponse(
             answer="Glad to help! Do you have any other questions regarding DTI HR policies, such as leave rules, RATA allowances, or tardiness guidelines?",
-            escalated=False
+            escalated=False,
+            sources=[]
+        )
+
+    # 2c. Personal, Emotional & Identity Queries Guardrail
+    if any(phrase in question_lower for phrase in ["love you", "marry me", "who are you", "what are you", "are you human", "who made you", "your name", "tell me a joke", "how are you"]):
+        return ChatResponse(
+            answer="I am HeRO AI, your official DTI onboarding and HR policy assistant. I am here to help answer your questions about Civil Service rules, attendance, leave benefits, and requirements.",
+            escalated=False,
+            sources=[],
+            suggested_followups=[
+                "What is the policy on attendance & tardiness?",
+                "How do vacation and sick leaves work?"
+            ]
         )
 
     try:
@@ -633,15 +646,47 @@ async def chat_with_policy(data: ChatQuery):
             elif not docs:
                 answer = NO_ANSWER_PHRASE
 
+        # Check if the query or answer is out-of-scope, conversational deflection, or refusal
+        refusal_markers = [
+            "not capable", "expressing emotions", "personal conversation", "as per critical rules",
+            "cannot find", "not in the policy", "does not contain", "does not mention",
+            "does not specifically", "reach out to hr", "unable to find", "i am an ai",
+            "i'm an ai", "i cannot answer", "no information", "outside the scope", "not related to",
+            "not able to confidently answer", "i'm not a", "i am not a", "help with hr",
+            "discuss hr policies", "instead of", "only answer", "only assist", "not an hr"
+        ]
+        is_refusal_or_generic = any(marker in answer.lower() for marker in refusal_markers)
+
+        # Domain relevance check: Ensure query or answer actually touches DTI/government HR subjects
+        hr_keywords = [
+            "leave", "vacation", "sick", "tardy", "tardiness", "absent", "absenteeism",
+            "attendance", "policy", "rule", "circular", "csc", "dbm", "dti", "rata",
+            "allowance", "salary", "bonus", "pei", "cash gift", "benefit", "requirement",
+            "onboard", "document", "form", "saln", "pds", "supervisor", "employee",
+            "hours", "overtime", "per diem", "travel", "code of ethics", "conduct",
+            "discipline", "sanction", "penalty", "dismissal", "suspension", "reprimand",
+            "evaluation", "performance", "target", "milestone", "coaching", "meeting",
+            "probationary", "regularization", "resignation", "retirement", "habitual"
+        ]
+        is_hr_relevant = any(kw in question_lower for kw in hr_keywords) or any(kw in answer.lower() for kw in hr_keywords)
+
         # Final Verification Path
         escalated = NO_ANSWER_PHRASE.lower() in answer.lower()
         if escalated:
             answer = HR_CONTACT_MESSAGE
 
+        # Only cite documents if the AI actually answered an HR policy question from them!
         sources = sorted({
             os.path.basename(doc.metadata.get("source", "unknown"))
             for doc in docs
-        }) if not escalated else []
+        }) if (not escalated and not is_refusal_or_generic and is_hr_relevant) else []
+
+        # If out of scope or refusal, guide employee back to real HR policy topics
+        if not sources and not escalated:
+            suggested_followups = [
+                "What is the policy on attendance & tardiness?",
+                "How do vacation and sick leaves work?"
+            ]
 
         # Save query interaction to session-scoped log
         add_to_history(session_id, question, answer, escalated)
