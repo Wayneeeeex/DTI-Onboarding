@@ -139,6 +139,13 @@ git pull origin main
 git diff --name-only HEAD@{1} HEAD | grep -E "package(-lock)?\.json" \
   && npm install
 
+# 3b. Apply pending SQL migrations (manual — no migration runner).
+# Example: migrations/001-add-module-completed-criterion.sql
+# Check first whether the deploy added files under migrations/, then apply + verify:
+# git diff --name-only HEAD@{1} HEAD | grep "^migrations/.*\.sql"
+# mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < migrations/001-add-module-completed-criterion.sql
+# mysql -h <DB_HOST> -u <DB_USER> -p -e "SHOW COLUMNS FROM PhaseCriterion LIKE 'type'" <DB_NAME>
+
 # 4. Rebuild the frontend (this NAS has vite installed, so this runs here)
 npm run build
 
@@ -179,7 +186,13 @@ git log --oneline -5            # find the last good commit hash
 git revert <bad-commit-hash>    # creates a safe "undo" commit...
 # ...or, to jump back immediately without a new commit:
 # git reset --hard <good-commit-hash>
-# restart the app (same restart command as step 4, Part B)
+
+# after revert/reset, ALWAYS finish the rollback the same way as a deploy:
+npm run build
+pkill -f "node server/server.js"
+nohup node server/server.js > nohup.out 2>&1 &
+sleep 2 && curl -s http://localhost:3000/api/health
+# then hard-refresh the browser (Ctrl+Shift+R)
 ```
 
 If you used `reset --hard`, tell the team — the next `git pull` on dev PCs may need `git pull --rebase` to line up again. Prefer `git revert` when unsure.
@@ -193,6 +206,7 @@ If you used `reset --hard`, tell the team — the next `git pull` on dev PCs may
 | `ECONNREFUSED` / DB errors in NAS logs | MySQL down or wrong `DATABASE_URL` in NAS `.env` | Start MySQL, check NAS `.env` (never committed to git) |
 | Uploaded files gone after pull | Uploads live outside git (`public/uploads`, `server/uploads`) | They are git-ignored by design; restore from NAS backup, never `git clean -fdx` blindly |
 | `git pull` says "divergent branches" on NAS | Someone edited files directly on the NAS | `git status --short` to find local edits, `git stash` or discard them, pull again — and stop editing on the NAS |
+| New API route 404s after deploy (e.g. `GET /api/admin/requirements`) / admin list empty but employee view shows the rows | Old backend process still serving (new routes need a restart — nodemon restarts locally, NAS needs `pkill` + `nohup`) | `pkill -f "node server/server.js"`, start again, `curl -s http://localhost:3000/api/health`; hard-refresh browser |
 | Port already in use on restart | Old process still running | Find it (`lsof -i :3000`, or `ps aux \| grep server.js` then `kill <PID>`) and stop it before starting the new one |
 | `ssh: connect to host ... Connection refused/timed out` | Wrong host/port, or SSH not enabled on the NAS | Check `<NAS_HOST>`/`<NAS_PORT>` with your colleague; enable SSH in the NAS control panel (Synology: Control Panel → Terminal & SNMP; QNAP: Control Panel → Network & File Services → Telnet/SSH); make sure your PC is on the same LAN/VPN |
 | `ssh` asks for a password every time | Expected with password login | Fine for occasional deploys; for convenience, set up key login and add `IdentityFile` to the `Host nas` block |

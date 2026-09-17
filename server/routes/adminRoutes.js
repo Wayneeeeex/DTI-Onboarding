@@ -22,6 +22,7 @@ router.patch('/training-records/:id', adminController.markTrainingAttended);
 
 // Requirements & Submissions
 router.post('/requirements', adminController.createRequirement);
+router.get('/requirements', adminController.getRequirements);
 router.get('/requirements/:userId', adminController.getEmployeeChecklist);
 router.patch('/submissions/:id', adminController.reviewSubmission);
 
@@ -41,7 +42,6 @@ router.post('/phases/:id/criteria', adminController.createPhaseCriterion);
 router.patch('/criteria/:id', adminController.updatePhaseCriterion);
 router.delete('/criteria/:id', adminController.deletePhaseCriterion);
 // Requirements
-router.post('/requirements', adminController.createRequirement);
 router.delete('/requirements/:id', adminController.deleteRequirement);
 
 // Onboarding Modules

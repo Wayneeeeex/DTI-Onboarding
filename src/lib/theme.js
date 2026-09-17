@@ -12,7 +12,8 @@ export const C = {
   bg: "var(--bg)",
   red: "var(--red)",
   redTint: "var(--red-tint)",
-  tealTint: "var(--teal-tint)"
+  tealTint: "var(--teal-tint)",
+  white: "var(--canvas, #ffffff)"
 };
 export const shadow = {
   card: "0 2px 12px rgba(11,54,88,0.06), 0 1px 3px rgba(11,54,88,0.04)",

@@ -244,10 +244,15 @@ export const api = {
       body: JSON.stringify({ fileName })
     }),
 
-    // ── Not yet implemented on backend (all return 501) ──
-    // Kept here so the frontend call sites are ready the moment these ship.
+    // ── Admin requirements / review / metrics (implemented; setMilestone below is still 501) ──
     createRequirement: (token, payload) => request("/admin/requirements", {
       method: "POST", headers: authHeader(token), body: JSON.stringify(payload)
+    }),
+    getRequirements: (token) => request("/admin/requirements", {
+      method: "GET", headers: authHeader(token)
+    }),
+    deleteRequirement: (token, requirementId) => request(`/admin/requirements/${requirementId}`, {
+      method: "DELETE", headers: authHeader(token)
     }),
     getEmployeeChecklist: (token, userId) => request(`/admin/requirements/${userId}`, {
       method: "GET", headers: authHeader(token)

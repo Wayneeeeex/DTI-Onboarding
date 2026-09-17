@@ -69,16 +69,21 @@ export async function getChecklist(req, res) {
     const phases = await query(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC`, []);
     const phaseIds = phases.map(p => p.id);
 
-    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows] = await Promise.all([
+    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, completedModules, allModules] = await Promise.all([
       phaseIds.length ? query(`SELECT r.*, m.type as moduleType FROM Requirement r LEFT JOIN OnboardingModule m ON r.moduleId = m.id WHERE r.isArchived = false AND r.phaseId IN (${phaseIds.map(() => '?').join(',')}) ORDER BY r.\`order\` ASC`, phaseIds) : [],
       phaseIds.length ? query(`SELECT * FROM PhaseCriterion WHERE phaseId IN (${phaseIds.map(() => '?').join(',')})`, phaseIds) : [],
       query(`SELECT * FROM RequirementSubmission WHERE userId = ?`, [userId]),
       query(`SELECT * FROM Milestone WHERE userId = ?`, [userId]),
       query(`SELECT * FROM Meeting WHERE employeeId = ?`, [userId]),
-      query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [userId])
+      query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [userId]),
+      query(`SELECT moduleId FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [userId]),
+      query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived = false`, [])
     ]);
 
     const journalCount = journalRows[0]?.cnt || 0;
+    const completedModuleIds = new Set((completedModules || []).map(r => r.moduleId));
+    const moduleMap = {};
+    (allModules || []).forEach(m => { moduleMap[m.id] = m; });
     const approvedSubs = submissions.filter(s => s.status === 'APPROVED');
     const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED');
 
@@ -104,8 +109,14 @@ export async function getChecklist(req, res) {
           case 'MILESTONE_COMPLETED': isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null); details = `Milestone: ${crit.targetRef}`; break;
           case 'MEETING_COMPLETED': isMet = completedMeetings.some(m => m.meetingType === crit.targetRef); details = `Meeting: ${crit.targetRef}`; break;
           case 'JOURNAL_MIN_COUNT': isMet = journalCount >= (crit.minCount || 0); details = `Journals: ${journalCount}/${crit.minCount}`; break;
+          case 'MODULE_COMPLETED': {
+            const mod = moduleMap[crit.targetRef];
+            isMet = completedModuleIds.has(crit.targetRef);
+            details = `Module: ${mod ? mod.title : crit.targetRef}`;
+            break;
+          }
         }
-        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, details };
+        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, details, moduleTitle: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.title || null) : undefined, moduleType: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.type || null) : undefined };
       });
 
       return {
@@ -113,6 +124,8 @@ export async function getChecklist(req, res) {
         requirements: requirementsStatus, criteria: criteriaStatus,
         completedReqs: requirementsStatus.filter(r => r.status === 'APPROVED').length,
         totalReqs: requirementsStatus.length,
+        completedCrits: criteriaStatus.filter(c => c.isMet).length,
+        totalCrits: criteriaStatus.length,
         isCurrent: (record?.phaseId || phases[0]?.id) === phase.id
       };
     });

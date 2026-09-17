@@ -48,7 +48,7 @@ export default function StatusBadge({
   type,
   status
 }) {
-  const sKey = (type || status || "").toString().toLowerCase().replace("_", "-");
+  const sKey = (type || status || "").toString().toLowerCase().replace(/_/g, "-");
   const badgeConfig = statusConfig[sKey] || statusConfig["not-started"];
   const {
     label,

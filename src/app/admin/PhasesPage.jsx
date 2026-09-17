@@ -923,6 +923,32 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
   const [criterionError, setCriterionError] = useState(null);
   const [deletingCriterionId, setDeletingCriterionId] = useState(null);
 
+  // Module picker state (for MODULE_COMPLETED criteria)
+  const [allModules, setAllModules] = useState([]);
+  const [loadingModules, setLoadingModules] = useState(false);
+  const [moduleTypeFilter, setModuleTypeFilter] = useState("ALL");
+  const [selectedModuleId, setSelectedModuleId] = useState("");
+
+  // Requirement picker state (for REQUIREMENT_APPROVED criteria + MODULE_COMPLETION links)
+  const [allRequirements, setAllRequirements] = useState([]);
+  const [loadingRequirements, setLoadingRequirements] = useState(false);
+
+  // New requirement (checklist upload row) state for this phase
+  const [reqTitle, setReqTitle] = useState("");
+  const [reqType, setReqType] = useState("DOCUMENT_UPLOAD");
+  const [reqModuleId, setReqModuleId] = useState("");
+  const [addingRequirement, setAddingRequirement] = useState(false);
+  const [requirementError, setRequirementError] = useState(null);
+  const [deletingRequirementId, setDeletingRequirementId] = useState(null);
+
+  const moduleMap = {};
+  allModules.forEach(m => { moduleMap[m.id] = m; });
+  const requirementMap = {};
+  allRequirements.forEach(r => { requirementMap[r.id] = r; });
+  const filteredModules = moduleTypeFilter === "ALL"
+    ? allModules
+    : allModules.filter(m => m.type === moduleTypeFilter);
+
   useEffect(() => {
     if (!expanded) return;
     let cancelled = false;
@@ -937,7 +963,31 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
         if (!cancelled) setLoadingCriteria(false);
       }
     }
+    async function loadModulesForPicker() {
+      setLoadingModules(true);
+      try {
+        const { modules: fetched } = await api.admin.getModules(token, false);
+        if (!cancelled) setAllModules(fetched || []);
+      } catch (err) {
+        console.warn("[admin] modules fetch for criterion picker failed:", err);
+      } finally {
+        if (!cancelled) setLoadingModules(false);
+      }
+    }
+    async function loadRequirementsForPicker() {
+      setLoadingRequirements(true);
+      try {
+        const res = await api.admin.getRequirements(token);
+        if (!cancelled) setAllRequirements(res?.requirements || []);
+      } catch (err) {
+        console.warn("[admin] requirements fetch for criterion picker failed:", err);
+      } finally {
+        if (!cancelled) setLoadingRequirements(false);
+      }
+    }
     loadCriteria();
+    loadModulesForPicker();
+    loadRequirementsForPicker();
     return () => {
       cancelled = true;
     };
@@ -946,6 +996,28 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
   async function handleAddCriterion(e) {
     e.preventDefault();
     setCriterionError(null);
+    if (type === "MODULE_COMPLETED") {
+      if (!selectedModuleId) {
+        setCriterionError("Please select a module for this criterion.");
+        return;
+      }
+      setAddingCriterion(true);
+      try {
+        const { criterion } = await api.admin.createPhaseCriterion(token, phase.id, {
+          type: "MODULE_COMPLETED",
+          targetRef: selectedModuleId,
+          minCount: null
+        });
+        setCriteria(prev => [...prev, criterion]);
+        setSelectedModuleId("");
+        onCriteriaChanged?.();
+      } catch (err) {
+        setCriterionError(err instanceof ApiError ? err.message : "Unable to add criterion.");
+      } finally {
+        setAddingCriterion(false);
+      }
+      return;
+    }
     const resolvedTargetRef = type === "JOURNAL_MIN_COUNT" ? (targetRef.trim() || "JOURNAL") : targetRef.trim();
     if (!type || !resolvedTargetRef) {
       setCriterionError("Please provide a target reference (e.g. requirement ID or meeting type).");
@@ -983,6 +1055,70 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
       setDeletingCriterionId(null);
     }
   }
+
+  async function refreshRequirements() {
+    try {
+      const res = await api.admin.getRequirements(token);
+      setAllRequirements(res?.requirements || []);
+    } catch (err) {
+      console.warn("[admin] requirements refresh failed:", err);
+    }
+  }
+
+  async function handleAddRequirement(e) {
+    e.preventDefault();
+    setRequirementError(null);
+    if (!reqTitle.trim()) {
+      setRequirementError("Requirement title is required (e.g. Pre-employment medical certificate).");
+      return;
+    }
+    if (reqType === "MODULE_COMPLETION" && !reqModuleId) {
+      setRequirementError("Select a module to link for MODULE_COMPLETION.");
+      return;
+    }
+    setAddingRequirement(true);
+    try {
+      const { requirement } = await api.admin.createRequirement(token, {
+        title: reqTitle.trim(),
+        type: reqType,
+        phaseId: phase.id,
+        moduleId: reqType === "MODULE_COMPLETION" ? reqModuleId : null,
+        order: 0
+      });
+      setReqTitle("");
+      setReqModuleId("");
+      if (requirement?.id) {
+        setAllRequirements(prev => {
+          if (prev.some(r => r.id === requirement.id)) return prev;
+          return [...prev, { ...requirement, phase: { id: phase.id, name: phase.name } }];
+        });
+      } else {
+        await refreshRequirements();
+      }
+      onCriteriaChanged?.();
+    } catch (err) {
+      setRequirementError(err instanceof ApiError ? err.message : "Unable to create requirement.");
+    } finally {
+      setAddingRequirement(false);
+    }
+  }
+
+  async function handleDeleteRequirement(requirementId) {
+    if (!window.confirm("Delete this requirement? Employee submissions for it will also be removed. This cannot be undone.")) return;
+    setDeletingRequirementId(requirementId);
+    try {
+      await api.admin.deleteRequirement(token, requirementId);
+      setAllRequirements(prev => prev.filter(r => r.id !== requirementId));
+      if (targetRef === requirementId) setTargetRef("");
+      onCriteriaChanged?.();
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : "Failed to delete requirement.");
+    } finally {
+      setDeletingRequirementId(null);
+    }
+  }
+
+  const phaseRequirements = allRequirements.filter(r => r.phaseId === phase.id);
 
   return (
     <div style={{
@@ -1093,6 +1229,63 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
       {/* Expanded Criteria section */}
       {expanded && (
         <div style={{ borderTop: `1px solid ${C.seaFog}`, padding: "18px 20px", background: "rgba(245,248,252,0.4)" }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: C.slate, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
+            Phase Requirements (employee upload rows)
+          </div>
+          <div style={{ fontSize: 11.5, color: C.slate, marginBottom: 12, lineHeight: 1.5 }}>
+            These are the files employees upload in their checklist. Create one first, then add a <b>Requirement Approved</b> criterion below pointing at it.
+          </div>
+
+          {loadingRequirements ? (
+            <div style={{ fontSize: 12, color: C.slate, padding: "4px 0 12px" }}>Loading requirements…</div>
+          ) : phaseRequirements.length === 0 ? (
+            <div style={{ fontSize: 12, color: C.slate, fontStyle: "italic", marginBottom: 12 }}>
+              No requirements in this phase yet. Create the first upload row below.
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
+              {phaseRequirements.map(r => (
+                <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: C.canvas, border: `1px solid ${C.seaFog}`, borderRadius: 12 }}>
+                  <span style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", padding: "3px 8px", borderRadius: 20, background: C.ice, color: C.signal }}>
+                    {r.type.replace(/_/g, " ")}
+                  </span>
+                  <span style={{ flex: 1, fontSize: 13, color: C.midnight, fontWeight: 500 }}>
+                    {r.title}{r.module?.title ? ` — ${r.module.title}` : ""}
+                  </span>
+                  <button
+                    onClick={() => handleDeleteRequirement(r.id)}
+                    disabled={deletingRequirementId === r.id}
+                    style={{ border: "none", background: "none", cursor: "pointer", color: C.red, display: "flex", padding: 3 }}
+                    title="Delete requirement"
+                  >
+                    {deletingRequirementId === r.id ? <Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} /> : <Trash2 size={14} />}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={handleAddRequirement} style={{ display: "grid", gridTemplateColumns: "2fr 1.4fr auto", gap: 8, alignItems: "center", marginBottom: 20 }}>
+            <input value={reqTitle} onChange={e => setReqTitle(e.target.value)} placeholder="New requirement title (e.g. Medical certificate PDF)" style={inputStyle} />
+            <select value={reqType} onChange={e => setReqType(e.target.value)} style={{ ...inputStyle, cursor: "pointer" }}>
+              <option value="DOCUMENT_UPLOAD">Document Upload</option>
+              <option value="FORM_SUBMISSION">Form Submission</option>
+              <option value="MODULE_COMPLETION">Module Completion</option>
+              <option value="MEETING_ATTENDANCE">Meeting Attendance</option>
+              <option value="EXTERNAL_FORM">External Form</option>
+            </select>
+            <button type="submit" disabled={addingRequirement} style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: C.teal, color: C.canvas, fontSize: 12, fontWeight: 700, cursor: addingRequirement ? "default" : "pointer", fontFamily: "Figtree, sans-serif", whiteSpace: "nowrap" }}>
+              {addingRequirement ? "Adding…" : "Add Requirement"}
+            </button>
+            {reqType === "MODULE_COMPLETION" && (
+              <select value={reqModuleId} onChange={e => setReqModuleId(e.target.value)} style={{ ...inputStyle, cursor: "pointer", gridColumn: "1 / -1" }}>
+                <option value="">Select module to link…</option>
+                {allModules.map(m => <option key={m.id} value={m.id}>{m.title} ({(m.type || "").replace(/_/g, " ")})</option>)}
+              </select>
+            )}
+            {requirementError && <div style={{ gridColumn: "1 / -1", fontSize: 11, color: C.red, fontWeight: 600 }}>{requirementError}</div>}
+          </form>
+
           <div style={{ fontSize: 12, fontWeight: 700, color: C.slate, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 12 }}>
             Completion Criteria
           </div>
@@ -1132,10 +1325,27 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
                       {c.type.replace(/_/g, " ")}
                     </span>
                     <span style={{ flex: 1, fontSize: 13, color: C.midnight, fontWeight: 500 }}>
-                      {c.targetRef}
+                      {c.type === "MODULE_COMPLETED" ? (moduleMap[c.targetRef]?.title || c.targetRef)
+                        : c.type === "REQUIREMENT_APPROVED" ? (requirementMap[c.targetRef]?.title || c.targetRef)
+                        : c.targetRef}
                     </span>
+                    {c.type === "MODULE_COMPLETED" && moduleMap[c.targetRef]?.type && (
+                      <span style={{
+                        fontSize: 10,
+                        fontWeight: 700,
+                        textTransform: "uppercase",
+                        letterSpacing: "0.05em",
+                        padding: "3px 8px",
+                        borderRadius: 20,
+                        background: C.bg,
+                        color: C.slate,
+                        border: `1px solid ${C.seaFog}`
+                      }}>
+                        {moduleMap[c.targetRef].type.replace(/_/g, " ")}
+                      </span>
+                    )}
                     <span style={{ fontSize: 12, color: C.slate, fontWeight: 600 }}>
-                      min: {c.minCount}
+                      {c.type === "MODULE_COMPLETED" ? "watch & complete" : `min: ${c.minCount}`}
                     </span>
                     <button
                       onClick={() => handleDeleteCriterion(c.id)}
@@ -1173,35 +1383,110 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
               alignItems: "center"
             }}
           >
+            {type === "MODULE_COMPLETED" && (
+              <div style={{
+                gridColumn: "1 / -1",
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                fontSize: 11,
+                color: C.slate,
+                fontWeight: 600
+              }}>
+                <span>Filter modules by type:</span>
+                <select
+                  value={moduleTypeFilter}
+                  onChange={e => { setModuleTypeFilter(e.target.value); setSelectedModuleId(""); }}
+                  style={{ ...inputStyle, cursor: "pointer", padding: "6px 10px", fontSize: 11 }}
+                >
+                  <option value="ALL">All types</option>
+                  <option value="VIDEO">Video</option>
+                  <option value="DOCUMENT">Document</option>
+                  <option value="QUIZ">Quiz</option>
+                  <option value="FILE_UPLOAD">File upload</option>
+                  <option value="TEXT_CONTENT">Text content</option>
+                  <option value="EXTERNAL_LINK">External link</option>
+                </select>
+              </div>
+            )}
             <select
               value={type}
               onChange={e => setType(e.target.value)}
               style={{ ...inputStyle, cursor: "pointer" }}
             >
+              <option value="MODULE_COMPLETED">Module Completed</option>
               <option value="REQUIREMENT_APPROVED">Requirement Approved</option>
               <option value="MEETING_COMPLETED">Meeting Completed</option>
               <option value="MILESTONE_COMPLETED">Milestone Completed</option>
               <option value="JOURNAL_MIN_COUNT">Min Journal Entries</option>
             </select>
-            <input
-              value={targetRef}
-              onChange={e => setTargetRef(e.target.value)}
-              placeholder={
-                type === "REQUIREMENT_APPROVED" ? "Requirement ID (e.g. PRE_EMPLOYMENT_DOCS)"
-                : type === "MEETING_COMPLETED" ? "Meeting Type (e.g. ORIENTATION, TARGET_SETTING)"
-                : type === "MILESTONE_COMPLETED" ? "Milestone Type (e.g. 1ST_WEEK_CHECKIN)"
-                : "Reference (optional, e.g. JOURNAL)"
-              }
-              style={inputStyle}
-            />
-            <input
-              value={minCount}
-              onChange={e => setMinCount(e.target.value)}
-              placeholder="Min"
-              type="number"
-              min="1"
-              style={inputStyle}
-            />
+            {type === "MODULE_COMPLETED" ? (
+              <select
+                value={selectedModuleId}
+                onChange={e => setSelectedModuleId(e.target.value)}
+                style={{ ...inputStyle, cursor: "pointer" }}
+              >
+                <option value="">
+                  {loadingModules ? "Loading modules…" : filteredModules.length === 0 ? "No modules of this type" : "Select a module…"}
+                </option>
+                {filteredModules.map(m => (
+                  <option key={m.id} value={m.id}>
+                    {m.title} ({(m.type || "").replace(/_/g, " ")})
+                  </option>
+                ))}
+              </select>
+            ) : type === "REQUIREMENT_APPROVED" ? (
+              <>
+                <select
+                  value={targetRef}
+                  onChange={e => setTargetRef(e.target.value)}
+                  style={{ ...inputStyle, cursor: "pointer" }}
+                >
+                  <option value="">
+                    {loadingRequirements ? "Loading requirements…" : allRequirements.length === 0 ? "No requirements loaded — see Refresh below" : "Select a requirement…"}
+                  </option>
+                  {(phaseRequirements.length > 0 ? phaseRequirements : allRequirements).map(r => (
+                    <option key={r.id} value={r.id}>
+                      {r.title} — {r.phase?.name || "this phase"} ({(r.type || "").replace(/_/g, " ")})
+                    </option>
+                  ))}
+                </select>
+                {allRequirements.length === 0 && !loadingRequirements && (
+                  <button
+                    type="button"
+                    onClick={refreshRequirements}
+                    style={{ fontSize: 11, color: C.signal, background: "none", border: "none", cursor: "pointer", fontWeight: 700, gridColumn: "1 / -1", textAlign: "left", padding: 0 }}
+                  >
+                    ↻ Refresh requirements list (backend restart required for new GET route)
+                  </button>
+                )}
+              </>
+            ) : (
+              <input
+                value={targetRef}
+                onChange={e => setTargetRef(e.target.value)}
+                placeholder={
+                  type === "MEETING_COMPLETED" ? "Meeting Type (e.g. ORIENTATION, TARGET_SETTING)"
+                  : type === "MILESTONE_COMPLETED" ? "Milestone Type (e.g. 1ST_WEEK_CHECKIN)"
+                  : "Reference (optional, e.g. JOURNAL)"
+                }
+                style={inputStyle}
+              />
+            )}
+            {type === "MODULE_COMPLETED" ? (
+              <span style={{ fontSize: 11, color: C.slate, fontWeight: 600, textAlign: "center" }}>
+                no minimum
+              </span>
+            ) : (
+              <input
+                value={minCount}
+                onChange={e => setMinCount(e.target.value)}
+                placeholder="Min"
+                type="number"
+                min="1"
+                style={inputStyle}
+              />
+            )}
             <button
               type="submit"
               disabled={addingCriterion}

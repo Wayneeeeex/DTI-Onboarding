@@ -3,6 +3,7 @@ import { FileText, X, ChevronRight, Download, Loader2 } from "lucide-react";
 import { C, shadow } from "../lib/theme";
 import { moduleIconMap, moduleAccent } from "../lib/utils";
 import StatusBadge from "./ui/StatusBadge";
+import VideoWatchGate, { getModuleVideoUrl } from "./VideoWatchGate";
 import { api } from "../lib/api";
 
 export default function ModuleDetailSheet({
@@ -14,6 +15,7 @@ export default function ModuleDetailSheet({
   onRefreshModules
 }) {
   const [completing, setCompleting] = useState(false);
+  const [watchedVideoId, setWatchedVideoId] = useState(null);
 
   if (!module) return null;
   const contentObj = typeof module.content === "string" 
@@ -27,6 +29,9 @@ export default function ModuleDetailSheet({
   const lessonsList = Array.isArray(rawLessons) ? rawLessons : [];
 
   const attachedFile = contentObj.attachedFile || (contentObj.fileName ? { fileName: contentObj.fileName, fileUrl: contentObj.fileUrl, fileSize: contentObj.fileSize } : null);
+
+  // Video-ended gate: VIDEO modules with a playable file stay locked until watched.
+  const videoGateBlocking = !!getModuleVideoUrl(module) && watchedVideoId !== module.id;
 
   const handleCompleteModule = async () => {
     if (!module || completing) return;
@@ -155,6 +160,9 @@ export default function ModuleDetailSheet({
           }}>
             {module.desc || module.description}
           </p>
+
+          {/* Embedded video player (VIDEO type only; gated until watched) */}
+          <VideoWatchGate key={module.id} module={module} onWatched={setWatchedVideoId} />
 
           {/* progress stats */}
           <div style={{
@@ -325,21 +333,23 @@ export default function ModuleDetailSheet({
               <button 
                 onClick={() => {
                   if (module.status === "locked") return;
+                  if (videoGateBlocking) return;
                   if (module.type === "QUIZ") {
                     onStartQuiz?.(module.id);
                   } else {
                     handleCompleteModule();
                   }
                 }}
-                disabled={completing || module.status === "locked"}
+                disabled={completing || module.status === "locked" || videoGateBlocking}
+                title={videoGateBlocking ? "Watch the full video to unlock completion" : undefined}
                 style={{
                   flex: 1, padding: "13px 20px", borderRadius: 24,
                   border: "none",
-                  background: module.status === "locked" ? C.seaFog : module.status === "action-required" ? C.red : C.signal,
-                  color: module.status === "locked" ? C.slate : C.canvas,
+                  background: (module.status === "locked" || videoGateBlocking) ? C.seaFog : module.status === "action-required" ? C.red : C.signal,
+                  color: (module.status === "locked" || videoGateBlocking) ? C.slate : C.canvas,
                   fontFamily: "Figtree, sans-serif",
-                  fontSize: 13.5, fontWeight: 600, cursor: completing || module.status === "locked" ? "default" : "pointer",
-                  textAlign: "center", opacity: completing ? 0.7 : 1,
+                  fontSize: 13.5, fontWeight: 600, cursor: (completing || module.status === "locked" || videoGateBlocking) ? "default" : "pointer",
+                  textAlign: "center", opacity: (completing || videoGateBlocking) ? 0.7 : 1,
                   display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6
                 }}
               >
@@ -347,6 +357,8 @@ export default function ModuleDetailSheet({
                   <Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} />
                 ) : module.status === "locked" ? (
                   "🔒 Locked Module"
+                ) : videoGateBlocking ? (
+                  "▶ Watch Video to Unlock"
                 ) : module.type === "QUIZ" ? (
                   "Take Quiz"
                 ) : module.status === "action-required" ? (

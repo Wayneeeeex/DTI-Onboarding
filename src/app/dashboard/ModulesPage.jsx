@@ -4,6 +4,7 @@ import { C, shadow } from "../../lib/theme";
 import { moduleIconMap, moduleAccent } from "../../lib/utils";
 import StatusBadge from "../../components/ui/StatusBadge";
 import ModuleCard from "../../components/ModuleCard";
+import VideoWatchGate, { getModuleVideoUrl } from "../../components/VideoWatchGate";
 import { api } from "../../lib/api";
 
 export default function ModulesPage({
@@ -20,7 +21,22 @@ export default function ModulesPage({
   const [activeStep, setActiveStep] = useState(0); // 0 = Overview, 1..N = Lessons
   const [maxReachedStep, setMaxReachedStep] = useState(0);
   const [completing, setCompleting] = useState(false);
+  const [watchedVideoId, setWatchedVideoId] = useState(null);
   const selected = modules.find(m => m.id === selectedId) || null;
+  // Video-ended gate: VIDEO modules with a playable file stay locked until watched.
+  const videoGateBlocking = !!selected && !!getModuleVideoUrl(selected) && watchedVideoId !== selected.id;
+
+  function getLessonsList(mod) {
+    if (!mod) return [];
+    const contentObj = typeof mod.content === "string"
+      ? (() => { try { return JSON.parse(mod.content); } catch { return {}; } })()
+      : (mod.content || {});
+    const raw = mod.lessons || contentObj.lessons || mod.tasks || contentObj.tasks || [];
+    return Array.isArray(raw) ? raw : [];
+  }
+
+  const selectedLessons = getLessonsList(selected);
+  const totalSteps = selectedLessons.length;
 
   // Restore maxReachedStep from localStorage / status whenever selectedId changes
   useEffect(() => {
@@ -50,10 +66,9 @@ export default function ModulesPage({
     const match = modules.find(m => m.id === initialSelectedId);
     if (match) {
       setSelectedId(match.id);
+      onFocusHandled?.();
     }
-    onFocusHandled?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [initialSelectedId, modules]);
 
   const handleStepChange = (newStep) => {
     setActiveStep(newStep);
@@ -71,10 +86,14 @@ export default function ModulesPage({
       const total = Array.isArray(rawLessons) ? rawLessons.length : 0;
       const isCompleted = total > 0 && newStep >= total;
 
+      // Video-ended gate applies to lesson stepping too: reaching the last
+      // lesson of an unwatched VIDEO module only records IN_PROGRESS.
+      const gated = !!getModuleVideoUrl(selected) && watchedVideoId !== selected.id;
+
       // Non-blocking silent background API sync (0ms UI latency, no dashboard re-render)
       if (token) {
         api.onboarding.updateProgress(token, selected.id, {
-          status: isCompleted ? "COMPLETED" : "IN_PROGRESS"
+          status: (isCompleted && !gated) ? "COMPLETED" : "IN_PROGRESS"
         }).catch(err => {
           console.warn("Background step progress sync warning:", err);
         });
@@ -84,13 +103,110 @@ export default function ModulesPage({
 
   const hasModules = modules.length > 0;
 
+  const renderLessonNavigationButtons = () => {
+    if (activeStep < totalSteps) {
+      return (
+        <button
+          onClick={() => handleStepChange(activeStep + 1)}
+          style={{
+            padding: "12px 26px", borderRadius: 20, border: "none",
+            background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
+            fontSize: 13.5, fontWeight: 700, cursor: "pointer",
+            display: "inline-flex", alignItems: "center", gap: 6
+          }}
+        >
+          Next Lesson ({activeStep + 1}/{totalSteps}) →
+        </button>
+      );
+    }
+    return (
+      <button
+        onClick={selected.status === "completed" ? undefined : handleCompleteModule}
+        disabled={completing || selected.status === "completed" || videoGateBlocking}
+        title={videoGateBlocking ? "Watch the full video to unlock completion" : undefined}
+        style={{
+          padding: "12px 28px", borderRadius: 20, border: "none",
+          background: videoGateBlocking ? C.seaFog : C.teal, color: videoGateBlocking ? C.slate : C.canvas, fontFamily: "Figtree, sans-serif",
+          fontSize: 13.5, fontWeight: 700, cursor: (selected.status === "completed" || completing || videoGateBlocking) ? "default" : "pointer",
+          display: "inline-flex", alignItems: "center", gap: 6,
+          opacity: completing || videoGateBlocking ? 0.7 : 1
+        }}
+      >
+        {(() => {
+          if (completing) return <Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} />;
+          if (videoGateBlocking) return "▶ Watch Video to Unlock";
+          if (selected.status === "completed") return "✓ Module Completed (100%)";
+          return "Finish & Complete Module 🎉";
+        })()}
+      </button>
+    );
+  };
+
+  // Render the correct action button for the Overview step (activeStep === 0)
+  const renderOverviewActionButton = () => {
+    if (selected.type === "QUIZ") {
+      return (
+        <button
+          onClick={() => onStartQuiz?.(selected.id)}
+          style={{
+            padding: "14px 32px", borderRadius: 24, border: "none",
+            background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
+            fontSize: 14, fontWeight: 700, cursor: "pointer",
+            display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "fit-content"
+          }}
+        >
+          Take Quiz Now <ChevronRight size={16} />
+        </button>
+      );
+    }
+    if (totalSteps > 0) {
+      return (
+        <button
+          onClick={() => handleStepChange(1)}
+          style={{
+            padding: "14px 32px", borderRadius: 24, border: "none",
+            background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
+            fontSize: 14, fontWeight: 700, cursor: "pointer",
+            display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "fit-content"
+          }}
+        >
+          Start Module & Go to Lesson 1 <ChevronRight size={16} />
+        </button>
+      );
+    }
+    if (selected.status !== "completed") {
+      return (
+        <button
+          onClick={handleCompleteModule}
+          disabled={completing || videoGateBlocking}
+          title={videoGateBlocking ? "Watch the full video to unlock completion" : undefined}
+          style={{
+            padding: "14px 32px", borderRadius: 24, border: "none",
+            background: videoGateBlocking ? C.seaFog : C.signal,
+            color: videoGateBlocking ? C.slate : C.canvas, fontFamily: "Figtree, sans-serif",
+            fontSize: 14, fontWeight: 700, cursor: (completing || videoGateBlocking) ? "default" : "pointer",
+            display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "fit-content",
+            opacity: videoGateBlocking ? 0.8 : 1
+          }}
+        >
+          {completing ? <Loader2 size={16} style={{ animation: "spin 0.8s linear infinite" }} /> : videoGateBlocking ? "▶ Watch Video to Unlock" : "Complete Module & Finish"}
+          <ChevronRight size={16} />
+        </button>
+      );
+    }
+    return null;
+  };
+
   const handleCompleteModule = async () => {
     if (!selected || completing) return;
+    if (videoGateBlocking) {
+      alert("Please watch the full video before completing this module.");
+      return;
+    }
     setCompleting(true);
     try {
       const storageKey = `dti_step_progress_${selected.id}`;
-      const rawLessons = selected.lessons || selected.content?.lessons || selected.content?.tasks || [];
-      const total = Array.isArray(rawLessons) ? rawLessons.length : 1;
+      const total = selectedLessons.length > 0 ? selectedLessons.length : 1;
       localStorage.setItem(storageKey, String(total));
       setMaxReachedStep(total);
 
@@ -340,6 +456,9 @@ export default function ModulesPage({
               </div>
             )}
 
+            {/* Embedded video player (VIDEO type only; gated until watched) */}
+            <VideoWatchGate key={selected.id} module={selected} onWatched={setWatchedVideoId} />
+
             {/* Lesson Roadmap Preview */}
             <div style={{
               background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
@@ -406,48 +525,8 @@ export default function ModulesPage({
               )}
             </div>
 
-            {/* Start Button */}
-            {selected.type === "QUIZ" ? (
-              <button
-                onClick={() => onStartQuiz?.(selected.id)}
-                style={{
-                  padding: "14px 32px", borderRadius: 24, border: "none",
-                  background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
-                  fontSize: 14, fontWeight: 700, cursor: "pointer",
-                  display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "fit-content"
-                }}
-              >
-                Take Quiz Now <ChevronRight size={16} />
-              </button>
-            ) : totalSteps > 0 ? (
-              <button
-                onClick={() => handleStepChange(1)}
-                style={{
-                  padding: "14px 32px", borderRadius: 24, border: "none",
-                  background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
-                  fontSize: 14, fontWeight: 700, cursor: "pointer",
-                  display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "fit-content"
-                }}
-              >
-                Start Module & Go to Lesson 1 <ChevronRight size={16} />
-              </button>
-            ) : (
-              selected.status !== "completed" && (
-                <button
-                  onClick={handleCompleteModule}
-                  disabled={completing}
-                  style={{
-                    padding: "14px 32px", borderRadius: 24, border: "none",
-                    background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
-                    fontSize: 14, fontWeight: 700, cursor: completing ? "default" : "pointer",
-                    display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "fit-content"
-                  }}
-                >
-                  {completing ? <Loader2 size={16} style={{ animation: "spin 0.8s linear infinite" }} /> : "Complete Module & Finish"}
-                  <ChevronRight size={16} />
-                </button>
-              )
-            )}
+{/* Start Button */}
+            {renderOverviewActionButton()}
           </div>
         )}
 
@@ -527,7 +606,7 @@ export default function ModulesPage({
               )}
             </div>
 
-            {/* Bottom Stepper Controls */}
+{/* Bottom Stepper Controls */}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
               <button
                 onClick={() => handleStepChange(Math.max(0, activeStep - 1))}
@@ -541,39 +620,7 @@ export default function ModulesPage({
                 ← Previous Step
               </button>
 
-              {activeStep < totalSteps ? (
-                <button
-                  onClick={() => handleStepChange(activeStep + 1)}
-                  style={{
-                    padding: "12px 26px", borderRadius: 20, border: "none",
-                    background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
-                    fontSize: 13.5, fontWeight: 700, cursor: "pointer",
-                    display: "inline-flex", alignItems: "center", gap: 6
-                  }}
-                >
-                  Next Lesson ({activeStep + 1}/{totalSteps}) →
-                </button>
-              ) : (
-                <button
-                  onClick={selected.status === "completed" ? undefined : handleCompleteModule}
-                  disabled={completing || selected.status === "completed"}
-                  style={{
-                    padding: "12px 28px", borderRadius: 20, border: "none",
-                    background: C.teal, color: C.canvas, fontFamily: "Figtree, sans-serif",
-                    fontSize: 13.5, fontWeight: 700, cursor: selected.status === "completed" ? "default" : completing ? "default" : "pointer",
-                    display: "inline-flex", alignItems: "center", gap: 6,
-                    opacity: completing ? 0.7 : 1
-                  }}
-                >
-                  {completing ? (
-                    <Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} />
-                  ) : selected.status === "completed" ? (
-                    "✓ Module Completed (100%)"
-                  ) : (
-                    "Finish & Complete Module 🎉"
-                  )}
-                </button>
-              )}
+              {renderLessonNavigationButtons()}
             </div>
           </div>
         )}

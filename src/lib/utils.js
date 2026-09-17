@@ -12,7 +12,7 @@ export const moduleIconMap = {
 };
 
 export function moduleAccent(status) {
-  const s = (status || "").toString().toLowerCase().replace("_", "-");
+  const s = (status || "").toString().toLowerCase().replace(/_/g, "-");
   if (s === "action-required") return {
     color: C.red,
     bg: C.redTint

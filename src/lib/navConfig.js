@@ -4,9 +4,6 @@
 //
 // ADMIN, SUPERVISOR, and EMPLOYEE (Peer Partner is an employee-role
 // variant, not a separate role — see employeeRoutes.js).
-// Supervisor tabs are intentionally left out for now since all
-// supervisorRoutes.js endpoints are still 501 stubs; add a
-// supervisorItems array here once that backend work begins.
 import {
   LayoutDashboard,
   LayoutGrid,

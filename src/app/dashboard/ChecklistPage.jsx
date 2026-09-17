@@ -20,7 +20,7 @@ import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 
-export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz }) {
+export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, onOpenModule }) {
   const { isDark } = useTheme();
   const [loading, setLoading] = useState(true);
   const [checklist, setChecklist] = useState([]);
@@ -407,19 +407,33 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz }
                                   {req.status === "NOT_STARTED" ? "Not Submitted" : req.status.replace("_", " ")}
                                 </span>
 
-                                {/* File Input / Take Quiz Button if incomplete */}
+                                {/* File Input / Take Quiz / Open Module Button if incomplete */}
                                 {!isApproved && !isLocked && (
-                                  req.type === "MODULE_COMPLETION" && req.moduleType === "QUIZ" ? (
-                                    <button
-                                      onClick={() => startQuiz(req.moduleId)}
-                                      style={{
-                                        background: C.signal, color: C.white, border: "none",
-                                        borderRadius: 8, padding: "8px 16px", fontSize: 12, fontWeight: 700,
-                                        cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6
-                                      }}
-                                    >
-                                      Take Quiz
-                                    </button>
+                                  req.type === "MODULE_COMPLETION" && req.moduleId ? (
+                                    req.moduleType === "QUIZ" ? (
+                                      <button
+                                        onClick={() => startQuiz(req.moduleId)}
+                                        style={{
+                                          background: C.signal, color: C.white, border: "none",
+                                          borderRadius: 8, padding: "8px 16px", fontSize: 12, fontWeight: 700,
+                                          cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6
+                                        }}
+                                      >
+                                        Take Quiz
+                                      </button>
+                                    ) : (
+                                      <button
+                                        onClick={() => onOpenModule?.(req.moduleId)}
+                                        style={{
+                                          background: C.signal, color: C.white, border: "none",
+                                          borderRadius: 8, padding: "8px 16px", fontSize: 12, fontWeight: 700,
+                                          cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6
+                                        }}
+                                      >
+                                        <BookOpen size={12} />
+                                        Open Module
+                                      </button>
+                                    )
                                   ) : (
                                     <label style={{
                                       background: isRejected ? C.red : (hasUploaded ? (isDark ? "#334155" : "#e2e8f0") : C.signal),
@@ -488,6 +502,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz }
                                     {crit.type === "MILESTONE_COMPLETED" && `Complete Milestone: ${crit.targetRef}`}
                                     {crit.type === "MEETING_COMPLETED" && `Conduct supervisor coaching sync: ${crit.targetRef.replace("_", " ")}`}
                                     {crit.type === "JOURNAL_MIN_COUNT" && `Submit at least ${crit.minCount} journal entries`}
+                                    {crit.type === "MODULE_COMPLETED" && `Watch & complete: ${crit.moduleTitle || crit.targetRef}`}
                                   </div>
                                   <div style={{ fontSize: 10, color: C.slate, marginTop: 2 }}>{crit.details}</div>
                                 </div>
@@ -510,8 +525,19 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz }
                                         Take Quiz
                                       </button>
                                     )}
-
-                                    {!crit.isMet && <span style={{ color: C.slate, fontSize: 11, fontWeight: 700, fontStyle: "italic" }}>Awaiting completion</span>}
+                                    {crit.type === "MODULE_COMPLETED" && phase.isCurrent && onOpenModule ? (
+                                      <button
+                                        onClick={() => onOpenModule(crit.targetRef)}
+                                        style={{
+                                          background: C.signal, color: C.white, border: "none",
+                                          borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
+                                        }}
+                                      >
+                                        Watch now
+                                      </button>
+                                    ) : !crit.isMet && (
+                                      <span style={{ color: C.slate, fontSize: 11, fontWeight: 700, fontStyle: "italic" }}>Awaiting completion</span>
+                                    )}
                                   </>
                                 )}
                               </div>

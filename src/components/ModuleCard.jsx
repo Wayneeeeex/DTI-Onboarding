@@ -90,7 +90,7 @@ export default function ModuleCard({
             fontWeight: 700,
             color: C.midnight
           }}>
-              {mod.progress}%
+              {mod.progress ?? 0}%
             </span>
           </div>
           <div style={{
@@ -100,7 +100,7 @@ export default function ModuleCard({
           overflow: "hidden"
         }}>
             <div style={{
-            width: `${mod.progress}%`,
+            width: `${mod.progress ?? 0}%`,
             height: "100%",
             background: accent.color,
             borderRadius: 99,
@@ -143,7 +143,6 @@ export default function ModuleCard({
               fontWeight: 600,
               color: C.slate
             }}>
-              🔒 Locked
             </span>
           ) : (
             <button onClick={e => {

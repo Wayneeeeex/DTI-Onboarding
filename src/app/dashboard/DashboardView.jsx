@@ -29,7 +29,6 @@ import MeetingsPage from "../supervisor/MeetingsPage";
 
 // NOTE: role values match the Prisma enum used across the backend
 // (see adminController.js / requireRole calls): "ADMIN", "SUPERVISOR", "EMPLOYEE".
-// Supervisor dashboard is intentionally not wired up yet — see navConfig.js note.
 // Peer Partner is NOT a separate role; it's an employee-role variant
 // (an EMPLOYEE who has progressed further in onboarding), so it uses
 // the same employee dashboard/sidebar as everyone else.
@@ -292,7 +291,7 @@ useEffect(() => {
     content = {
       dashboard: <DashboardPage user={user} token={token} modules={modules} meetings={meetings} loadingModules={loadingModules || loadingMeetings} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
       modules: <ModulesPage token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
-      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} />,
+      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       calendar: <CalendarPage token={token} modules={modules} meetings={meetings} events={calendarEvents} onEventsChanged={loadData} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
@@ -306,7 +305,8 @@ useEffect(() => {
       "admin-modules": <AdminModulesPage token={token} />,
       phases: <PhasesPage token={token} />,
       homepageConfig: <HomepageConfigPage token={token} onNavigate={setActivePage} />,
-      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} />,
+      modules: <ModulesPage token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
+      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
       settings: <SettingsPage token={token} />

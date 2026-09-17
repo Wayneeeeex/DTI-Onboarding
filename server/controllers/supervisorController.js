@@ -1,4 +1,5 @@
 import { query, queryOne } from '../utils/db.js';
+import crypto from 'crypto';
 import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
 
 export async function getSupervisees(req, res) {
@@ -111,19 +112,24 @@ export async function getSuperviseeChecklist(req, res) {
     const phases = await query(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC`, []);
     const phaseIds = phases.map(p => p.id);
 
-    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, quizSubmissions] = await Promise.all([
+    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, quizSubmissions, completedModules, allModules] = await Promise.all([
       phaseIds.length ? query(`SELECT r.*, m.type as moduleType FROM Requirement r LEFT JOIN OnboardingModule m ON r.moduleId = m.id WHERE r.isArchived = false AND r.phaseId IN (${phaseIds.map(() => '?').join(',')}) ORDER BY r.\`order\` ASC`, phaseIds) : [],
       phaseIds.length ? query(`SELECT * FROM PhaseCriterion WHERE phaseId IN (${phaseIds.map(() => '?').join(',')})`, phaseIds) : [],
       query(`SELECT * FROM RequirementSubmission WHERE userId = ?`, [id]),
       query(`SELECT * FROM Milestone WHERE userId = ?`, [id]),
       query(`SELECT * FROM Meeting WHERE employeeId = ?`, [id]),
       query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [id]),
-      query(`SELECT qs.*, q.title as quizTitle FROM QuizSubmission qs LEFT JOIN Quiz q ON qs.quizId = q.id WHERE qs.userId = ?`, [id])
+      query(`SELECT qs.*, q.title as quizTitle FROM QuizSubmission qs LEFT JOIN Quiz q ON qs.quizId = q.id WHERE qs.userId = ?`, [id]),
+      query(`SELECT moduleId FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [id]),
+      query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived = false`, [])
     ]);
 
     const journalCount = journalRows[0]?.cnt || 0;
     const approvedSubs = submissions.filter(s => s.status === 'APPROVED');
     const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED');
+    const completedModuleIds = new Set((completedModules || []).map(r => r.moduleId));
+    const moduleMap = {};
+    (allModules || []).forEach(m => { moduleMap[m.id] = m; });
 
     const formattedPhases = phases.map(phase => {
       const phaseReqs = allRequirements.filter(r => r.phaseId === phase.id);
@@ -166,6 +172,12 @@ export async function getSuperviseeChecklist(req, res) {
             isMet = journalCount >= (crit.minCount || 0);
             details = `Journals: ${journalCount} / ${crit.minCount}`;
             break;
+          case 'MODULE_COMPLETED': {
+            const mod = moduleMap[crit.targetRef];
+            isMet = completedModuleIds.has(crit.targetRef);
+            details = `Module: ${mod ? mod.title : crit.targetRef}`;
+            break;
+          }
         }
         return {
           id: crit.id,

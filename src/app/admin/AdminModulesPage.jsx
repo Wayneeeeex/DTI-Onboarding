@@ -13,10 +13,9 @@ import Input from "../../components/ui/Input";
 //
 // NOTE on phase linking: OnboardingModule has no direct phaseId. A module is
 // linked to a phase by creating a Requirement (type MODULE_COMPLETION) that
-// references both. That flow lives in Requirements & Submissions (still a
-// backend stub as of this writing) — this page shows existing links
-// read-only via each module's `requirements` relation, but does not create
-// new links yet.
+// references both. Use the "Link to phase" control on each module card below.
+// Unlinking deletes that Requirement row. Linked phases also appear here and
+// in Phases & Criteria (as MODULE_COMPLETED criteria when configured).
 const MODULE_TYPES = ["VIDEO", "DOCUMENT", "QUIZ", "FILE_UPLOAD", "TEXT_CONTENT", "EXTERNAL_LINK"];
 
 export default function AdminModulesPage({ token }) {
@@ -121,6 +120,12 @@ export default function AdminModulesPage({ token }) {
   const [loadingArchived, setLoadingArchived] = useState(false);
   const [restoringId, setRestoringId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+
+  // Phase linking state: Requirement bridge (moduleId + phaseId)
+  const [phases, setPhases] = useState([]);
+  const [linkPhaseByModule, setLinkPhaseByModule] = useState({});
+  const [linkingId, setLinkingId] = useState(null);
+  const [unlinkingReqId, setUnlinkingReqId] = useState(null);
 
   const handleFileSelected = async (e) => {
     const file = e.target.files?.[0];
@@ -396,13 +401,55 @@ export default function AdminModulesPage({ token }) {
     setLoading(true);
     setError(null);
     try {
-      const { modules: fetched } = await api.admin.getModules(token);
+      const [{ modules: fetched }, phasesRes] = await Promise.all([
+        api.admin.getModules(token),
+        api.admin.getPhases(token, false).catch(() => ({ phases: [] }))
+      ]);
       setModules((fetched || []).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
+      setPhases((phasesRes?.phases || []).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
     } catch (err) {
       console.warn("[admin] modules endpoint failed:", err);
       setError(err instanceof ApiError ? err.message : "We couldn't load onboarding modules.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleLinkModule(moduleId) {
+    const phaseId = linkPhaseByModule[moduleId];
+    if (!phaseId) {
+      alert("Please select a phase to link this module to.");
+      return;
+    }
+    const mod = modules.find(m => m.id === moduleId);
+    setLinkingId(moduleId);
+    try {
+      await api.admin.createRequirement(token, {
+        title: mod?.title || "Module completion",
+        type: "MODULE_COMPLETION",
+        phaseId,
+        moduleId,
+        order: 0
+      });
+      setLinkPhaseByModule(prev => ({ ...prev, [moduleId]: "" }));
+      await loadModules();
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : "Unable to link module to phase.");
+    } finally {
+      setLinkingId(null);
+    }
+  }
+
+  async function handleUnlinkRequirement(moduleId, requirementId) {
+    if (!window.confirm("Unlink this module from the phase? Employees will no longer see it under that phase.")) return;
+    setUnlinkingReqId(requirementId);
+    try {
+      await api.admin.deleteRequirement(token, requirementId);
+      await loadModules();
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : "Unable to unlink module.");
+    } finally {
+      setUnlinkingReqId(null);
     }
   }
 
@@ -473,7 +520,7 @@ export default function AdminModulesPage({ token }) {
           Onboarding Modules
         </h1>
         <p style={{ fontSize: 13, color: C.slate, margin: 0 }}>
-          Create and manage onboarding modules. Phase links shown below are read-only — assign a module to a phase from Requirements & Submissions once that's available.
+          Create and manage onboarding modules. Link a module to a phase below — linked modules appear in the employee checklist under that phase.
         </p>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -766,12 +813,57 @@ export default function AdminModulesPage({ token }) {
                   )}
                 </div>
               )}
-              {mod.requirements?.length > 0 && <div style={{
-                fontSize: 11, color: C.slate, marginTop: 4, display: "flex", alignItems: "center", gap: 4
+              {mod.requirements?.length > 0 ? <div style={{
+                fontSize: 11, color: C.slate, marginTop: 6, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap"
               }}>
                 <Link2 size={11} />
-                Linked to: {mod.requirements.map(r => r.phase?.name).filter(Boolean).join(", ")}
-              </div>}
+                <span>Linked to:</span>
+                {mod.requirements.map(r => r.phase?.name && (
+                  <span key={r.id} style={{
+                    display: "inline-flex", alignItems: "center", gap: 4,
+                    padding: "2px 8px", borderRadius: 12, background: C.ice,
+                    color: C.midnight, fontWeight: 700, fontSize: 10.5
+                  }}>
+                    {r.phase.name}
+                    <button
+                      onClick={() => handleUnlinkRequirement(mod.id, r.id)}
+                      disabled={unlinkingReqId === r.id}
+                      title={`Unlink from ${r.phase.name}`}
+                      style={{ border: "none", background: "none", cursor: "pointer", color: C.red, padding: 0, display: "flex", fontSize: 11 }}
+                    >
+                      {unlinkingReqId === r.id ? <Loader2 size={10} style={{ animation: "spin 0.8s linear infinite" }} /> : "✕"}
+                    </button>
+                  </span>
+                ))}
+              </div> : <div style={{ fontSize: 11, color: C.slate, marginTop: 4 }}>Not linked to any phase yet</div>}
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}>
+                <select
+                  value={linkPhaseByModule[mod.id] || ""}
+                  onChange={e => setLinkPhaseByModule(prev => ({ ...prev, [mod.id]: e.target.value }))}
+                  style={{
+                    padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.seaFog}`,
+                    fontSize: 11.5, fontFamily: "Figtree, sans-serif", color: C.midnight, background: C.canvas, cursor: "pointer"
+                  }}
+                >
+                  <option value="">Link to phase…</option>
+                  {phases.filter(p => !(mod.requirements || []).some(r => r.phaseId === p.id)).map(p => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+                <button
+                  onClick={() => handleLinkModule(mod.id)}
+                  disabled={linkingId === mod.id}
+                  style={{
+                    padding: "6px 12px", borderRadius: 8, border: "none", background: C.signal, color: C.canvas,
+                    fontFamily: "Figtree, sans-serif", fontSize: 11, fontWeight: 700,
+                    cursor: linkingId === mod.id ? "default" : "pointer",
+                    display: "inline-flex", alignItems: "center", gap: 4
+                  }}
+                >
+                  {linkingId === mod.id ? <Loader2 size={11} style={{ animation: "spin 0.8s linear infinite" }} /> : <Link2 size={11} />}
+                  Link
+                </button>
+              </div>
             </div>
             <span style={{
               fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em",

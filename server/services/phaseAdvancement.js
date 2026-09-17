@@ -20,15 +20,16 @@ export async function checkAndAdvancePhase(userId) {
       [record.phaseId]
     );
 
-    const [submissions, milestones, meetings, journalRows] = await Promise.all([
+    const [submissions, milestones, meetings, journalRows, completedModules] = await Promise.all([
       query(`SELECT * FROM RequirementSubmission WHERE userId = ? AND status = 'APPROVED'`, [userId]),
       query(`SELECT * FROM Milestone WHERE userId = ? AND completedAt IS NOT NULL`, [userId]),
       query(`SELECT * FROM Meeting WHERE employeeId = ? AND (completedAt IS NOT NULL OR status = 'COMPLETED')`, [userId]),
-      query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [userId])
+      query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [userId]),
+      query(`SELECT moduleId FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [userId])
     ]);
 
     const journalCount = journalRows[0]?.cnt || 0;
-    const userContext = { submissions, milestones, meetings, journalCount };
+    const userContext = { submissions, milestones, meetings, journalCount, completedModuleIds: new Set((completedModules || []).map(r => r.moduleId)) };
 
     const results = criteria.map(c => evaluateCriterion(c, userContext));
 
@@ -64,6 +65,8 @@ function evaluateCriterion(criterion, context) {
       return context.meetings.some(m => m.meetingType === criterion.targetRef);
     case 'JOURNAL_MIN_COUNT':
       return context.journalCount >= (criterion.minCount || 0);
+    case 'MODULE_COMPLETED':
+      return !!(context.completedModuleIds && context.completedModuleIds.has(criterion.targetRef));
     default:
       return false;
   }

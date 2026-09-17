@@ -390,10 +390,33 @@ export async function getPhaseCriteria(req, res) {
   }
 }
 
+const CRITERION_TYPES = ['REQUIREMENT_APPROVED', 'MILESTONE_COMPLETED', 'MEETING_COMPLETED', 'JOURNAL_MIN_COUNT', 'MODULE_COMPLETED'];
+
+async function validateCriterionInput(type, targetRef) {
+  if (!type || !CRITERION_TYPES.includes(type)) {
+    return 'Valid criterion type is required';
+  }
+  if (type === 'MODULE_COMPLETED') {
+    if (!targetRef) return 'Please select a module for this criterion.';
+    const mod = await queryOne(`SELECT id FROM OnboardingModule WHERE id=? AND isArchived=false`, [targetRef]);
+    if (!mod) return 'Selected module no longer exists. Please pick another module.';
+  } else if (type !== 'JOURNAL_MIN_COUNT' && !targetRef) {
+    return 'Please provide a target reference for this criterion.';
+  }
+  return null;
+}
+
 export async function createPhaseCriterion(req, res) {
   try {
     const { id } = req.params;
     const { type, targetRef, minCount } = req.body;
+    const validationError = await validateCriterionInput(type, targetRef);
+    if (validationError) return res.status(400).json({ error: validationError });
+    // Prevent the same module being added twice to one phase
+    if (type === 'MODULE_COMPLETED') {
+      const dup = await queryOne(`SELECT id FROM PhaseCriterion WHERE phaseId=? AND type='MODULE_COMPLETED' AND targetRef=?`, [id, targetRef]);
+      if (dup) return res.status(400).json({ error: 'This module is already a criterion for this phase.' });
+    }
     const cid = genId();
     await query(`INSERT INTO PhaseCriterion (id, phaseId, type, targetRef, minCount) VALUES (?,?,?,?,?)`, [cid, id, type, targetRef, minCount]);
     const criterion = await queryOne(`SELECT * FROM PhaseCriterion WHERE id=?`, [cid]);
@@ -407,6 +430,8 @@ export async function updatePhaseCriterion(req, res) {
   try {
     const { id } = req.params;
     const { type, targetRef, minCount } = req.body;
+    const validationError = await validateCriterionInput(type, targetRef);
+    if (validationError) return res.status(400).json({ error: validationError });
     await query(`UPDATE PhaseCriterion SET type=?, targetRef=?, minCount=? WHERE id=?`, [type, targetRef, minCount, id]);
     const criterion = await queryOne(`SELECT * FROM PhaseCriterion WHERE id=?`, [id]);
     res.json({ criterion });
@@ -432,6 +457,18 @@ export async function createRequirement(req, res) {
     if (!title || !type || !phaseId) {
       return res.status(400).json({ error: 'Title, type, and phaseId are required' });
     }
+    const allowedTypes = ['DOCUMENT_UPLOAD', 'FORM_SUBMISSION', 'MODULE_COMPLETION', 'MEETING_ATTENDANCE', 'EXTERNAL_FORM'];
+    if (!allowedTypes.includes(type)) {
+      return res.status(400).json({ error: `Valid requirement type is required (${allowedTypes.join(', ')})` });
+    }
+    const phase = await queryOne(`SELECT id FROM Phase WHERE id=? AND isArchived=false`, [phaseId]);
+    if (!phase) return res.status(400).json({ error: 'Selected phase no longer exists.' });
+    if (moduleId) {
+      const mod = await queryOne(`SELECT id FROM OnboardingModule WHERE id=? AND isArchived=false`, [moduleId]);
+      if (!mod) return res.status(400).json({ error: 'Selected module no longer exists.' });
+      const dup = await queryOne(`SELECT id FROM Requirement WHERE phaseId=? AND moduleId=? AND isArchived=false`, [phaseId, moduleId]);
+      if (dup) return res.status(400).json({ error: 'This module is already linked to this phase.' });
+    }
     const id = genId();
     await query(
       `INSERT INTO Requirement (id, title, type, phaseId, moduleId, \`order\`, isArchived) VALUES (?, ?, ?, ?, ?, ?, false)`,
@@ -456,6 +493,27 @@ export async function deleteRequirement(req, res) {
   }
 }
 
+export async function getRequirements(req, res) {
+  try {
+    const requirements = await query(
+      `SELECT r.*, p.name as phaseName, m.title as moduleTitle, m.type as moduleType
+       FROM Requirement r
+       LEFT JOIN Phase p ON r.phaseId=p.id
+       LEFT JOIN OnboardingModule m ON r.moduleId=m.id
+       WHERE r.isArchived=false ORDER BY r.\`order\` ASC`, []
+    );
+    const formatted = requirements.map(r => ({
+      ...r,
+      phase: r.phaseId ? { id: r.phaseId, name: r.phaseName } : null,
+      module: r.moduleId ? { id: r.moduleId, title: r.moduleTitle, type: r.moduleType } : null
+    }));
+    res.json({ requirements: formatted });
+  } catch (error) {
+    console.error('getRequirements error:', error);
+    res.status(500).json({ error: 'Failed to fetch requirements' });
+  }
+}
+
 export async function getEmployeeChecklist(req, res) {
   try {
     const { userId } = req.params;
@@ -464,16 +522,21 @@ export async function getEmployeeChecklist(req, res) {
 
     const phases = await query(`SELECT * FROM Phase WHERE isArchived=false ORDER BY \`order\` ASC`, []);
     const phaseIds = phases.map(p => p.id);
-    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows] = await Promise.all([
+    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, completedModules, allModules] = await Promise.all([
       phaseIds.length ? query(`SELECT r.*, m.type as moduleType FROM Requirement r LEFT JOIN OnboardingModule m ON r.moduleId=m.id WHERE r.isArchived=false AND r.phaseId IN (${phaseIds.map(() => '?').join(',')}) ORDER BY r.\`order\` ASC`, phaseIds) : [],
       phaseIds.length ? query(`SELECT * FROM PhaseCriterion WHERE phaseId IN (${phaseIds.map(() => '?').join(',')})`, phaseIds) : [],
       query(`SELECT * FROM RequirementSubmission WHERE userId=?`, [userId]),
       query(`SELECT * FROM Milestone WHERE userId=?`, [userId]),
       query(`SELECT * FROM Meeting WHERE employeeId=?`, [userId]),
-      query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId=?`, [userId])
+      query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId=?`, [userId]),
+      query(`SELECT moduleId FROM UserModuleProgress WHERE userId=? AND status='COMPLETED'`, [userId]),
+      query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived=false`, [])
     ]);
 
     const journalCount = journalRows[0]?.cnt || 0;
+    const completedModuleIds = new Set((completedModules || []).map(r => r.moduleId));
+    const moduleMap = {};
+    (allModules || []).forEach(m => { moduleMap[m.id] = m; });
     const approvedSubs = submissions.filter(s => s.status === 'APPROVED');
     const completedMeetings = meetings.filter(m => m.completedAt !== null);
 
@@ -491,8 +554,14 @@ export async function getEmployeeChecklist(req, res) {
           case 'MILESTONE_COMPLETED': isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null); details = `Milestone: ${crit.targetRef}`; break;
           case 'MEETING_COMPLETED': isMet = completedMeetings.some(m => m.meetingType === crit.targetRef); details = `Meeting: ${crit.targetRef}`; break;
           case 'JOURNAL_MIN_COUNT': isMet = journalCount >= (crit.minCount || 0); details = `Journals: ${journalCount}/${crit.minCount}`; break;
+          case 'MODULE_COMPLETED': {
+            const mod = moduleMap[crit.targetRef];
+            isMet = completedModuleIds.has(crit.targetRef);
+            details = `Module: ${mod ? mod.title : crit.targetRef}`;
+            break;
+          }
         }
-        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, details };
+        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, details, moduleTitle: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.title || null) : undefined, moduleType: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.type || null) : undefined };
       });
       return {
         id: phase.id, name: phase.name, description: phase.description, order: phase.order,
