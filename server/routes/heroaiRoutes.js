@@ -33,11 +33,12 @@ router.post('/chat', async (req, res) => {
     return res.json(data);
   } catch (err) {
     console.warn('[HeroAI Proxy] Failed to reach HeroAI backend at', HEROAI_URL, ':', err.message);
-    return res.json({
-      answer: "HeRO AI assistant is currently warming up or unavailable. Please reach out to HR directly at hr@dti.gov.ph.",
+    return res.status(503).json({
+      answer: "HeRO AI assistant is currently warming up or unavailable. Please ensure web_api.py is running.",
       escalated: true,
       sources: [],
-      suggested_followups: []
+      suggested_followups: [],
+      error: err.message
     });
   }
 });
