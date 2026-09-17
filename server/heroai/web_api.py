@@ -533,10 +533,7 @@ async def chat_with_policy(data: ChatQuery):
             answer="I am HeRO AI, your official DTI onboarding and HR policy assistant. I am here to help answer your questions about Civil Service rules, attendance, leave benefits, and requirements.",
             escalated=False,
             sources=[],
-            suggested_followups=[
-                "What is the policy on attendance & tardiness?",
-                "How do vacation and sick leaves work?"
-            ]
+            suggested_followups=[]
         )
 
     try:
@@ -681,12 +678,10 @@ async def chat_with_policy(data: ChatQuery):
             for doc in docs
         }) if (not escalated and not is_refusal_or_generic and is_hr_relevant) else []
 
-        # If out of scope or refusal, guide employee back to real HR policy topics
-        if not sources and not escalated:
-            suggested_followups = [
-                "What is the policy on attendance & tardiness?",
-                "How do vacation and sick leaves work?"
-            ]
+        # ONLY suggest follow-ups if the AI actually answered a legitimate policy question from documents!
+        # If out of scope, refusal, chitchat, or no sources cited, DO NOT show follow-ups.
+        if not sources or escalated or is_refusal_or_generic or not is_hr_relevant:
+            suggested_followups = []
 
         # Save query interaction to session-scoped log
         add_to_history(session_id, question, answer, escalated)
