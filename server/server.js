@@ -24,6 +24,7 @@ import supervisorRoutes from './routes/supervisorRoutes.js';
 import employeeRoutes from './routes/employeeRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import fileRoutes from './routes/fileRoutes.js';
+import heroaiRoutes from './routes/heroaiRoutes.js';
 import { initCronJobs } from './services/cronService.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -56,6 +57,7 @@ app.use('/api/supervisor', supervisorRoutes);
 app.use('/api/me', employeeRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/files', fileRoutes);
+app.use('/api/heroai', heroaiRoutes);
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Backend is running via server/server.js' });
