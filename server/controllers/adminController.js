@@ -647,14 +647,15 @@ export async function upsertQuiz(req, res) {
     const { title, questions } = req.body;
     const existing = await queryOne(`SELECT id FROM Quiz WHERE id=?`, [id]);
     if (existing) {
-      await query(`UPDATE Quiz SET title=?, questions=? WHERE id=?`, [title, JSON.stringify(questions), id]);
+      await query(`UPDATE Quiz SET title=?, questions=? WHERE id=?`, [title || 'Module Quiz', JSON.stringify(questions || []), id]);
     } else {
-      await query(`INSERT INTO Quiz (id, title, questions, createdAt) VALUES (?,?,?,NOW())`, [id, title, JSON.stringify(questions)]);
+      await query(`INSERT INTO Quiz (id, title, questions) VALUES (?,?,?)`, [id, title || 'Module Quiz', JSON.stringify(questions || [])]);
     }
     const quiz = await queryOne(`SELECT * FROM Quiz WHERE id=?`, [id]);
     if (quiz?.questions && typeof quiz.questions === 'string') quiz.questions = JSON.parse(quiz.questions);
     res.json({ quiz });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to save quiz details' });
+    console.error('upsertQuiz error:', error);
+    res.status(500).json({ error: 'Failed to save quiz details', detail: error.message });
   }
 }

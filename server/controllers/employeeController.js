@@ -278,12 +278,19 @@ export async function submitQuiz(req, res) {
     let questions = quiz ? (typeof quiz.questions === 'string' ? JSON.parse(quiz.questions) : quiz.questions) : DEFAULT_QUIZ.questions;
 
     if (!quiz) {
-      await query(`INSERT INTO Quiz (id, title, questions, createdAt) VALUES (?,?,?,NOW())`, [id, DEFAULT_QUIZ.title, JSON.stringify(questions)]);
+      await query(`INSERT INTO Quiz (id, title, questions) VALUES (?,?,?)`, [id, DEFAULT_QUIZ.title, JSON.stringify(questions)]);
     }
 
     let correct = 0;
     questions.forEach((q, idx) => {
-      if (Number(answers[idx]) === Number(q.answerIndex)) correct++;
+      const ans = answers[idx];
+      if (q.options && q.options.length > 0) {
+        if (Number(ans) === Number(q.answerIndex)) correct++;
+      } else {
+        if (ans && q.correctAnswerText && String(ans).trim().toLowerCase() === String(q.correctAnswerText).trim().toLowerCase()) {
+          correct++;
+        }
+      }
     });
     const score = questions.length > 0 ? Math.round((correct / questions.length) * 100) : 100;
     const passed = score >= 70;

@@ -387,11 +387,12 @@ export default function AdminModulesPage({ token }) {
     setSavingQuiz(true);
     try {
       const mod = modules.find(m => m.id === quizModuleId);
-      await api.admin.saveQuiz(token, quizModuleId, mod.title, quizQuestions);
+      await api.admin.saveQuiz(token, quizModuleId, mod?.title || "Module Quiz", quizQuestions);
       setQuizModalOpen(false);
       alert("Quiz saved successfully!");
     } catch (err) {
-      alert("Failed to save quiz questions.");
+      console.error("Failed to save quiz:", err);
+      alert(err?.message || "Failed to save quiz questions.");
     } finally {
       setSavingQuiz(false);
     }
