@@ -9,8 +9,6 @@ router.use(requireRole('EMPLOYEE', 'DEVELOPER', 'ADMIN', 'SUPERVISOR', 'PEER_PAR
 import * as employeeController from '../controllers/employeeController.js';
 
 router.get('/onboarding-kit', employeeController.getOnboardingKit);
-router.get('/checklist-pdf', employeeController.getChecklistPdf);
-router.get('/certificate', employeeController.getCertificatePdf);
 
 router.get('/checklist', employeeController.getChecklist);
 router.post('/requirements/:id/upload-url', employeeController.generateRequirementUploadUrl);

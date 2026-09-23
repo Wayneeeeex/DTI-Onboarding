@@ -631,7 +631,36 @@ export async function reviewSubmission(req, res) {
   }
 }
 
-export async function setMilestone(req, res) { res.status(501).json({ error: 'Not implemented' }); }
+export async function setMilestone(req, res) {
+  try {
+    const { userId } = req.params;
+    const { type, dueAt, reference, completed = true } = req.body;
+    if (!type || !String(type).trim()) return res.status(400).json({ error: 'Milestone type is required (e.g. 1ST_WEEK_CHECKIN).' });
+    const user = await queryOne(`SELECT id FROM \`User\` WHERE id=?`, [userId]);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    const cleanType = String(type).trim();
+    const existing = await queryOne(`SELECT id FROM Milestone WHERE userId=? AND type=?`, [userId, cleanType]);
+    if (existing) {
+      const updates = ['completedAt=?'];
+      const vals = [completed ? new Date() : null];
+      if (dueAt !== undefined) { updates.push('dueAt=?'); vals.push(dueAt ? new Date(dueAt) : null); }
+      if (reference !== undefined) { updates.push('reference=?'); vals.push(reference || null); }
+      vals.push(existing.id);
+      await query(`UPDATE Milestone SET ${updates.join(',')} WHERE id=?`, vals);
+    } else {
+      const mId = genId();
+      await query(`INSERT INTO Milestone (id, userId, type, dueAt, completedAt, reference) VALUES (?,?,?,?,?,?)`, [
+        mId, userId, cleanType, dueAt ? new Date(dueAt) : null, completed ? new Date() : null, reference || null
+      ]);
+    }
+    const milestone = await queryOne(`SELECT * FROM Milestone WHERE userId=? AND type=?`, [userId, cleanType]);
+    await checkAndAdvancePhase(userId);
+    res.status(201).json({ milestone });
+  } catch (error) {
+    console.error('setMilestone error:', error);
+    res.status(500).json({ error: 'Failed to set milestone', detail: error.message });
+  }
+}
 
 export async function getHomepageConfig(req, res) {
   try {

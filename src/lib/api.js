@@ -244,7 +244,7 @@ export const api = {
       body: JSON.stringify({ fileName })
     }),
 
-    // ── Admin requirements / review / metrics (implemented; setMilestone below is still 501) ──
+    // ── Admin requirements / review / metrics ──
     createRequirement: (token, payload) => request("/admin/requirements", {
       method: "POST", headers: authHeader(token), body: JSON.stringify(payload)
     }),

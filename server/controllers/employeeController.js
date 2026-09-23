@@ -40,23 +40,6 @@ export async function getOnboardingKit(req, res) {
   }
 }
 
-export async function getChecklistPdf(req, res) {
-  res.json({ message: 'Checklist PDF generated successfully', pdfUrl: 'https://stub-pdf-url.com/checklist.pdf' });
-}
-
-export async function getCertificatePdf(req, res) {
-  try {
-    const userId = req.user.userId;
-    const record = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [userId]);
-    if (!record?.completedAt) {
-      return res.status(403).json({ error: 'Onboarding is not yet complete. Certificate locked.' });
-    }
-    res.json({ message: 'Certificate PDF generated successfully', pdfUrl: 'https://stub-pdf-url.com/certificate.pdf' });
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to generate certificate PDF' });
-  }
-}
-
 export async function getChecklist(req, res) {
   try {
     const userId = req.user.userId;
