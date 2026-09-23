@@ -1345,7 +1345,11 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
                       </span>
                     )}
                     <span style={{ fontSize: 12, color: C.slate, fontWeight: 600 }}>
-                      {c.type === "MODULE_COMPLETED" ? "watch & complete" : `min: ${c.minCount}`}
+                      {c.type === "MODULE_COMPLETED"
+                        ? (moduleMap[c.targetRef]?.type === "QUIZ" ? "take & pass"
+                          : moduleMap[c.targetRef]?.type === "VIDEO" ? "watch & complete"
+                          : moduleMap[c.targetRef]?.type === "DOCUMENT" ? "read & complete" : "complete")
+                        : `min: ${c.minCount}`}
                     </span>
                     <button
                       onClick={() => handleDeleteCriterion(c.id)}

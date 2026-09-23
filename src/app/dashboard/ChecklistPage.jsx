@@ -20,7 +20,7 @@ import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 
-export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, onOpenModule }) {
+export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, onOpenModule, refreshSignal }) {
   const { isDark } = useTheme();
   const [loading, setLoading] = useState(true);
   const [checklist, setChecklist] = useState([]);
@@ -89,6 +89,12 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
     setLoading(true);
     loadAllData();
   }, [token]);
+
+  // Reload when the parent signals fresh data (e.g. quiz submitted via the
+  // global modal in DashboardView, which refreshes its own copy only).
+  useEffect(() => {
+    if (refreshSignal > 0) loadAllData();
+  }, [refreshSignal]);
 
   const togglePhase = (phaseId) => {
     setExpandedPhases(prev => ({
@@ -498,13 +504,15 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                 )}
                                 <div>
                                   <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight }}>
-                                    {crit.type === "REQUIREMENT_APPROVED" && "Complete document requirement approval"}
+                                    {crit.type === "REQUIREMENT_APPROVED" && (crit.requirementTitle ? `Approve: ${crit.requirementTitle}` : "Complete document requirement approval")}
                                     {crit.type === "MILESTONE_COMPLETED" && `Complete Milestone: ${crit.targetRef}`}
                                     {crit.type === "MEETING_COMPLETED" && `Conduct supervisor coaching sync: ${crit.targetRef.replace("_", " ")}`}
                                     {crit.type === "JOURNAL_MIN_COUNT" && `Submit at least ${crit.minCount} journal entries`}
-                                    {crit.type === "MODULE_COMPLETED" && `Watch & complete: ${crit.moduleTitle || crit.targetRef}`}
+                                    {crit.type === "MODULE_COMPLETED" && `${crit.moduleType === "QUIZ" ? "Take & pass" : crit.moduleType === "VIDEO" ? "Watch & complete" : crit.moduleType === "DOCUMENT" ? "Read & complete" : "Complete"}: ${crit.moduleTitle || crit.targetRef}`}
                                   </div>
-                                  <div style={{ fontSize: 10, color: C.slate, marginTop: 2 }}>{crit.details}</div>
+                                  <div style={{ fontSize: 10, color: crit.orphan ? C.red : C.slate, marginTop: 2, fontWeight: crit.orphan ? 700 : 400 }}>
+                                    {crit.orphan ? `⚠ Misconfigured — points at "${crit.targetRef}", which matches no requirement. Please contact your admin.` : crit.details}
+                                  </div>
                                 </div>
                               </div>
 
@@ -525,18 +533,32 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                         Take Quiz
                                       </button>
                                     )}
-                                    {crit.type === "MODULE_COMPLETED" && phase.isCurrent && onOpenModule ? (
-                                      <button
-                                        onClick={() => onOpenModule(crit.targetRef)}
-                                        style={{
-                                          background: C.signal, color: C.white, border: "none",
-                                          borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
-                                        }}
-                                      >
-                                        Watch now
-                                      </button>
+                                    {crit.type === "MODULE_COMPLETED" && phase.isCurrent ? (
+                                      crit.moduleType === "QUIZ" ? (
+                                        <button
+                                          onClick={() => startQuiz(crit.targetRef)}
+                                          style={{
+                                            background: C.signal, color: C.white, border: "none",
+                                            borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
+                                          }}
+                                        >
+                                          Take quiz
+                                        </button>
+                                      ) : onOpenModule ? (
+                                        <button
+                                          onClick={() => onOpenModule(crit.targetRef)}
+                                          style={{
+                                            background: C.signal, color: C.white, border: "none",
+                                            borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer"
+                                          }}
+                                        >
+                                          {crit.moduleType === "VIDEO" ? "Watch now" : "Open now"}
+                                        </button>
+                                      ) : !crit.isMet && (
+                                        <span style={{ fontSize: 11, color: C.slate, fontWeight: 700, fontStyle: "italic" }}>Awaiting completion</span>
+                                      )
                                     ) : !crit.isMet && (
-                                      <span style={{ color: C.slate, fontSize: 11, fontWeight: 700, fontStyle: "italic" }}>Awaiting completion</span>
+                                      <span style={{ fontSize: 11, color: C.slate, fontWeight: 700, fontStyle: "italic" }}>Awaiting completion</span>
                                     )}
                                   </>
                                 )}

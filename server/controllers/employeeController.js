@@ -84,6 +84,8 @@ export async function getChecklist(req, res) {
     const completedModuleIds = new Set((completedModules || []).map(r => r.moduleId));
     const moduleMap = {};
     (allModules || []).forEach(m => { moduleMap[m.id] = m; });
+    const requirementMap = {};
+    (allRequirements || []).forEach(r => { requirementMap[r.id] = r; });
     const approvedSubs = submissions.filter(s => s.status === 'APPROVED');
     const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED');
 
@@ -103,9 +105,15 @@ export async function getChecklist(req, res) {
       });
 
       const criteriaStatus = phaseCriteria.map(crit => {
-        let isMet = false, details = '';
+        let isMet = false, details = '', orphan = false;
         switch (crit.type) {
-          case 'REQUIREMENT_APPROVED': isMet = approvedSubs.some(s => s.requirementId === crit.targetRef); details = `Req: ${crit.targetRef}`; break;
+          case 'REQUIREMENT_APPROVED': {
+            const req = requirementMap[crit.targetRef];
+            orphan = !req;
+            isMet = approvedSubs.some(s => s.requirementId === crit.targetRef);
+            details = req ? `Req: ${req.title}` : `Req: ${crit.targetRef} (no matching requirement — please contact your admin)`;
+            break;
+          }
           case 'MILESTONE_COMPLETED': isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null); details = `Milestone: ${crit.targetRef}`; break;
           case 'MEETING_COMPLETED': isMet = completedMeetings.some(m => m.meetingType === crit.targetRef); details = `Meeting: ${crit.targetRef}`; break;
           case 'JOURNAL_MIN_COUNT': isMet = journalCount >= (crit.minCount || 0); details = `Journals: ${journalCount}/${crit.minCount}`; break;
@@ -116,7 +124,7 @@ export async function getChecklist(req, res) {
             break;
           }
         }
-        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, details, moduleTitle: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.title || null) : undefined, moduleType: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.type || null) : undefined };
+        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, details, orphan, requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined, moduleTitle: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.title || null) : undefined, moduleType: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.type || null) : undefined };
       });
 
       return {

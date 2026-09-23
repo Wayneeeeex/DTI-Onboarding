@@ -117,6 +117,9 @@ export default function DashboardView({
   const [selectedAnswers, setSelectedAnswers] = useState({});
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
   const [quizResult, setQuizResult] = useState(null);
+  // Bumped after every quiz submit so ChecklistPage (which fetches its own
+  // list) reloads instead of showing stale NOT SUBMITTED rows.
+  const [checklistRefresh, setChecklistRefresh] = useState(0);
 
   const startQuiz = async (quizId) => {
     try {
@@ -186,6 +189,8 @@ export default function DashboardView({
         setMeetings(meetingsRes.meetings || []);
         setChecklist(checklistRes.checklist || []);
         setCurrentPhase(checklistRes.employee?.currentPhase || "");
+        // Tell the ChecklistPage instance to refetch its own copy too.
+        setChecklistRefresh(v => v + 1);
       }
     } catch (err) {
       alert("Failed to submit quiz answers.");
@@ -291,7 +296,7 @@ useEffect(() => {
     content = {
       dashboard: <DashboardPage user={user} token={token} modules={modules} meetings={meetings} loadingModules={loadingModules || loadingMeetings} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
       modules: <ModulesPage token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
-      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
+      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} refreshSignal={checklistRefresh} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       calendar: <CalendarPage token={token} modules={modules} meetings={meetings} events={calendarEvents} onEventsChanged={loadData} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
@@ -306,7 +311,7 @@ useEffect(() => {
       phases: <PhasesPage token={token} />,
       homepageConfig: <HomepageConfigPage token={token} onNavigate={setActivePage} />,
       modules: <ModulesPage token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
-      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
+      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} refreshSignal={checklistRefresh} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
       settings: <SettingsPage token={token} />
@@ -609,13 +614,33 @@ useEffect(() => {
                 </div>
 
                 <h4 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, margin: "0 0 4px" }}>
-                  {quizResult.passed ? "Congratulations! You Passed" : "Keep Learning & Try Again"}
+                  {quizResult.passed ? "Congratulations! You Passed" : "Not Passed Yet — Try Again"}
                 </h4>
-                <p style={{ fontSize: 13, color: C.slate, margin: "0 0 20px" }}>
+                <p style={{ fontSize: 13, color: C.slate, margin: "0 0 8px" }}>
                   You scored {quizResult.score}% ({quizResult.correct} out of {quizResult.total} questions correct).
                   The passing grade is 70%.
                 </p>
+                <p style={{
+                  fontSize: 12, fontWeight: 700, margin: "0 0 20px",
+                  color: quizResult.passed ? C.teal : C.red
+                }}>
+                  {quizResult.passed
+                    ? "Passed — your checklist has been marked complete automatically."
+                    : "This attempt was not counted — your checklist is unchanged. Retake the quiz to complete this requirement."}
+                </p>
 
+                {!quizResult.passed && (
+                  <button
+                    onClick={() => setQuizResult(null)}
+                    style={{
+                      width: "100%", padding: 10, borderRadius: 8, border: `1px solid ${C.signal}`,
+                      background: "none", color: C.signal, fontWeight: 700, fontSize: 13, cursor: "pointer",
+                      marginBottom: 8
+                    }}
+                  >
+                    Review & Retake Quiz
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     setActiveQuiz(null);

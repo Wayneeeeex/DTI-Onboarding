@@ -130,6 +130,8 @@ export async function getSuperviseeChecklist(req, res) {
     const completedModuleIds = new Set((completedModules || []).map(r => r.moduleId));
     const moduleMap = {};
     (allModules || []).forEach(m => { moduleMap[m.id] = m; });
+    const requirementMap = {};
+    (allRequirements || []).forEach(r => { requirementMap[r.id] = r; });
 
     const formattedPhases = phases.map(phase => {
       const phaseReqs = allRequirements.filter(r => r.phaseId === phase.id);
@@ -155,11 +157,15 @@ export async function getSuperviseeChecklist(req, res) {
       const criteriaStatus = phaseCriteria.map(crit => {
         let isMet = false;
         let details = '';
+        let orphan = false;
         switch (crit.type) {
-          case 'REQUIREMENT_APPROVED':
+          case 'REQUIREMENT_APPROVED': {
+            const req = requirementMap[crit.targetRef];
+            orphan = !req;
             isMet = approvedSubs.some(sub => sub.requirementId === crit.targetRef);
-            details = `Requirement ID: ${crit.targetRef}`;
+            details = req ? `Req: ${req.title}` : `Requirement ID: ${crit.targetRef} (no matching requirement — misconfigured)`;
             break;
+          }
           case 'MILESTONE_COMPLETED':
             isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null);
             details = `Milestone: ${crit.targetRef}`;
@@ -185,7 +191,9 @@ export async function getSuperviseeChecklist(req, res) {
           targetRef: crit.targetRef,
           minCount: crit.minCount,
           isMet,
-          details
+          details,
+          orphan,
+          requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined
         };
       });
 

@@ -392,6 +392,18 @@ export async function getPhaseCriteria(req, res) {
 
 const CRITERION_TYPES = ['REQUIREMENT_APPROVED', 'MILESTONE_COMPLETED', 'MEETING_COMPLETED', 'JOURNAL_MIN_COUNT', 'MODULE_COMPLETED'];
 
+// MySQL throws a truncation error when the live DB enum is older than the
+// code (e.g. migrations/001 was never applied, so 'MODULE_COMPLETED' is
+// rejected). Surface that as an actionable message instead of a generic 500.
+function criterionDbError(action, error) {
+  console.error(`${action} error:`, error);
+  const msg = String(error?.message || '');
+  if (/truncat|enum|data too long/i.test(msg)) {
+    return 'Database rejected this criterion type — apply migrations/001-add-module-completed-criterion.sql to the database, then retry.';
+  }
+  return `Failed to ${action === 'createPhaseCriterion' ? 'create' : 'update'} criterion`;
+}
+
 async function validateCriterionInput(type, targetRef) {
   if (!type || !CRITERION_TYPES.includes(type)) {
     return 'Valid criterion type is required';
@@ -400,6 +412,13 @@ async function validateCriterionInput(type, targetRef) {
     if (!targetRef) return 'Please select a module for this criterion.';
     const mod = await queryOne(`SELECT id FROM OnboardingModule WHERE id=? AND isArchived=false`, [targetRef]);
     if (!mod) return 'Selected module no longer exists. Please pick another module.';
+  } else if (type === 'REQUIREMENT_APPROVED') {
+    // targetRef must be a real Requirement id — a hand-typed label (e.g.
+    // "UPLOADING_PRE-EMPLOYMENT REQUIREMENTS") can never match the UUID stored
+    // on RequirementSubmission.requirementId, leaving the phase stuck forever.
+    if (!targetRef) return 'Please select a requirement for this criterion.';
+    const req = await queryOne(`SELECT id, title FROM Requirement WHERE id=? AND isArchived=false`, [targetRef]);
+    if (!req) return 'Selected requirement does not exist. Pick one from the requirements dropdown — do not type a label by hand.';
   } else if (type !== 'JOURNAL_MIN_COUNT' && !targetRef) {
     return 'Please provide a target reference for this criterion.';
   }
@@ -417,12 +436,17 @@ export async function createPhaseCriterion(req, res) {
       const dup = await queryOne(`SELECT id FROM PhaseCriterion WHERE phaseId=? AND type='MODULE_COMPLETED' AND targetRef=?`, [id, targetRef]);
       if (dup) return res.status(400).json({ error: 'This module is already a criterion for this phase.' });
     }
+    // Prevent the same requirement being added twice to one phase
+    if (type === 'REQUIREMENT_APPROVED') {
+      const dup = await queryOne(`SELECT id FROM PhaseCriterion WHERE phaseId=? AND type='REQUIREMENT_APPROVED' AND targetRef=?`, [id, targetRef]);
+      if (dup) return res.status(400).json({ error: 'This requirement is already a criterion for this phase.' });
+    }
     const cid = genId();
     await query(`INSERT INTO PhaseCriterion (id, phaseId, type, targetRef, minCount) VALUES (?,?,?,?,?)`, [cid, id, type, targetRef, minCount]);
     const criterion = await queryOne(`SELECT * FROM PhaseCriterion WHERE id=?`, [cid]);
     res.status(201).json({ criterion });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to create criterion' });
+    res.status(500).json({ error: criterionDbError('createPhaseCriterion', error), detail: error.message });
   }
 }
 
@@ -436,7 +460,7 @@ export async function updatePhaseCriterion(req, res) {
     const criterion = await queryOne(`SELECT * FROM PhaseCriterion WHERE id=?`, [id]);
     res.json({ criterion });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update criterion' });
+    res.status(500).json({ error: criterionDbError('updatePhaseCriterion', error), detail: error.message });
   }
 }
 
@@ -537,6 +561,8 @@ export async function getEmployeeChecklist(req, res) {
     const completedModuleIds = new Set((completedModules || []).map(r => r.moduleId));
     const moduleMap = {};
     (allModules || []).forEach(m => { moduleMap[m.id] = m; });
+    const requirementMap = {};
+    (allRequirements || []).forEach(r => { requirementMap[r.id] = r; });
     const approvedSubs = submissions.filter(s => s.status === 'APPROVED');
     const completedMeetings = meetings.filter(m => m.completedAt !== null);
 
@@ -548,9 +574,15 @@ export async function getEmployeeChecklist(req, res) {
         return { id: req.id, title: req.title, type: req.type, status: sub ? sub.status : 'NOT_STARTED', feedback: sub?.feedback || null, filePath: sub?.filePath || null, submittedAt: sub?.submittedAt || null, reviewedAt: sub?.reviewedAt || null };
       });
       const criteriaStatus = phaseCriteria.map(crit => {
-        let isMet = false, details = '';
+        let isMet = false, details = '', orphan = false;
         switch (crit.type) {
-          case 'REQUIREMENT_APPROVED': isMet = approvedSubs.some(s => s.requirementId === crit.targetRef); details = `Req: ${crit.targetRef}`; break;
+          case 'REQUIREMENT_APPROVED': {
+            const req = requirementMap[crit.targetRef];
+            orphan = !req;
+            isMet = approvedSubs.some(s => s.requirementId === crit.targetRef);
+            details = req ? `Req: ${req.title}` : `Req: ${crit.targetRef} (no matching requirement — misconfigured)`;
+            break;
+          }
           case 'MILESTONE_COMPLETED': isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null); details = `Milestone: ${crit.targetRef}`; break;
           case 'MEETING_COMPLETED': isMet = completedMeetings.some(m => m.meetingType === crit.targetRef); details = `Meeting: ${crit.targetRef}`; break;
           case 'JOURNAL_MIN_COUNT': isMet = journalCount >= (crit.minCount || 0); details = `Journals: ${journalCount}/${crit.minCount}`; break;
@@ -561,7 +593,7 @@ export async function getEmployeeChecklist(req, res) {
             break;
           }
         }
-        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, details, moduleTitle: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.title || null) : undefined, moduleType: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.type || null) : undefined };
+        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, details, orphan, requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined, moduleTitle: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.title || null) : undefined, moduleType: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.type || null) : undefined };
       });
       return {
         id: phase.id, name: phase.name, description: phase.description, order: phase.order,
