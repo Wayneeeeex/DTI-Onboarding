@@ -47,6 +47,12 @@ export async function getChecklist(req, res) {
     const employee = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [userId]);
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
+    // Re-evaluate on read: criteria can become satisfied without any write of
+    // ours (admin edits a criterion, a row is fixed directly), and the
+    // employee would otherwise stay in a met-but-not-advanced phase forever.
+    // Runs before the reads below so the response reflects the new phase.
+    await checkAndAdvancePhase(userId);
+
     const record = await queryOne(`SELECT r.*, p.name as phaseName FROM OnboardingRecord r LEFT JOIN Phase p ON r.phaseId = p.id WHERE r.userId = ?`, [userId]);
 
     const phases = await query(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC`, []);

@@ -392,6 +392,11 @@ export async function getPhaseCriteria(req, res) {
 
 const CRITERION_TYPES = ['REQUIREMENT_APPROVED', 'MILESTONE_COMPLETED', 'MEETING_COMPLETED', 'JOURNAL_MIN_COUNT', 'MODULE_COMPLETED'];
 
+// Meeting.meetingType is a MySQL ENUM (see schema.sql). A criterion whose
+// targetRef is not one of these can never be satisfied, because evaluateCriterion
+// compares the raw string against Meeting.meetingType.
+const MEETING_TYPES = ['ORIENTATION', 'TARGET_SETING', 'COACHING_3MO', 'COACHING_6MO', 'COACHING_1YR', 'OATH_TAKING'];
+
 // MySQL throws a truncation error when the live DB enum is older than the
 // code (e.g. migrations/001 was never applied, so 'MODULE_COMPLETED' is
 // rejected). Surface that as an actionable message instead of a generic 500.
@@ -419,27 +424,47 @@ async function validateCriterionInput(type, targetRef) {
     if (!targetRef) return 'Please select a requirement for this criterion.';
     const req = await queryOne(`SELECT id, title FROM Requirement WHERE id=? AND isArchived=false`, [targetRef]);
     if (!req) return 'Selected requirement does not exist. Pick one from the requirements dropdown — do not type a label by hand.';
+  } else if (type === 'MEETING_COMPLETED') {
+    // Meeting.meetingType is an ENUM; anything else can never match, which
+    // would block the phase forever with no visible reason.
+    if (!targetRef) return `Please select a meeting type (${MEETING_TYPES.join(', ')}).`;
+    const clean = String(targetRef).trim().toUpperCase();
+    if (!MEETING_TYPES.includes(clean)) {
+      return `"${targetRef}" is not a valid meeting type. Use one of: ${MEETING_TYPES.join(', ')}.`;
+    }
+    return null;
+  } else if (type === 'MILESTONE_COMPLETED') {
+    // Milestone.type is free text, but normalise it here so the admin-facing
+    // value matches what the "Mark done" control writes back.
+    if (!targetRef) return 'Please provide a milestone type (e.g. 1ST_WEEK_CHECKIN).';
+    return null;
   } else if (type !== 'JOURNAL_MIN_COUNT' && !targetRef) {
     return 'Please provide a target reference for this criterion.';
   }
   return null;
 }
 
+// MEETING.meetingType is a fixed ENUM and evaluateCriterion compares the raw
+// string, so store it uppercased to match. Keeps "orientation" from becoming a
+// criterion that silently never passes.
+function normalizeTargetRef(type, targetRef) {
+  if (targetRef === null || targetRef === undefined) return targetRef;
+  if (type === 'MEETING_COMPLETED') return String(targetRef).trim().toUpperCase();
+  return String(targetRef).trim();
+}
+
 export async function createPhaseCriterion(req, res) {
   try {
     const { id } = req.params;
-    const { type, targetRef, minCount } = req.body;
+    const { type, minCount } = req.body;
+    const targetRef = normalizeTargetRef(type, req.body.targetRef);
     const validationError = await validateCriterionInput(type, targetRef);
     if (validationError) return res.status(400).json({ error: validationError });
-    // Prevent the same module being added twice to one phase
-    if (type === 'MODULE_COMPLETED') {
-      const dup = await queryOne(`SELECT id FROM PhaseCriterion WHERE phaseId=? AND type='MODULE_COMPLETED' AND targetRef=?`, [id, targetRef]);
-      if (dup) return res.status(400).json({ error: 'This module is already a criterion for this phase.' });
-    }
-    // Prevent the same requirement being added twice to one phase
-    if (type === 'REQUIREMENT_APPROVED') {
-      const dup = await queryOne(`SELECT id FROM PhaseCriterion WHERE phaseId=? AND type='REQUIREMENT_APPROVED' AND targetRef=?`, [id, targetRef]);
-      if (dup) return res.status(400).json({ error: 'This requirement is already a criterion for this phase.' });
+    // Prevent the same target being added twice to one phase (any type, not
+    // just modules/requirements — duplicate criteria just confuse the UI).
+    if (targetRef) {
+      const dup = await queryOne(`SELECT id FROM PhaseCriterion WHERE phaseId=? AND type=? AND targetRef=?`, [id, type, targetRef]);
+      if (dup) return res.status(400).json({ error: `This ${criterionNoun(type)} is already a criterion for this phase.` });
     }
     const cid = genId();
     await query(`INSERT INTO PhaseCriterion (id, phaseId, type, targetRef, minCount) VALUES (?,?,?,?,?)`, [cid, id, type, targetRef, minCount]);
@@ -453,15 +478,33 @@ export async function createPhaseCriterion(req, res) {
 export async function updatePhaseCriterion(req, res) {
   try {
     const { id } = req.params;
-    const { type, targetRef, minCount } = req.body;
+    const { type, minCount } = req.body;
+    const targetRef = normalizeTargetRef(type, req.body.targetRef);
     const validationError = await validateCriterionInput(type, targetRef);
     if (validationError) return res.status(400).json({ error: validationError });
+    if (targetRef) {
+      const dup = await queryOne(
+        `SELECT id FROM PhaseCriterion WHERE phaseId=(SELECT phaseId FROM PhaseCriterion WHERE id=?) AND type=? AND targetRef=? AND id<>?`,
+        [id, type, targetRef, id]
+      );
+      if (dup) return res.status(400).json({ error: `This ${criterionNoun(type)} is already a criterion for this phase.` });
+    }
     await query(`UPDATE PhaseCriterion SET type=?, targetRef=?, minCount=? WHERE id=?`, [type, targetRef, minCount, id]);
     const criterion = await queryOne(`SELECT * FROM PhaseCriterion WHERE id=?`, [id]);
     res.json({ criterion });
   } catch (error) {
     res.status(500).json({ error: criterionDbError('updatePhaseCriterion', error), detail: error.message });
   }
+}
+
+function criterionNoun(type) {
+  return {
+    MODULE_COMPLETED: 'module',
+    REQUIREMENT_APPROVED: 'requirement',
+    MEETING_COMPLETED: 'meeting type',
+    MILESTONE_COMPLETED: 'milestone',
+    JOURNAL_MIN_COUNT: 'journal count'
+  }[type] || 'criterion';
 }
 
 export async function deletePhaseCriterion(req, res) {
@@ -544,6 +587,10 @@ export async function getEmployeeChecklist(req, res) {
     const employee = await queryOne(`SELECT u.*, r.phaseId, p.name as phaseName FROM \`User\` u LEFT JOIN OnboardingRecord r ON u.id=r.userId LEFT JOIN Phase p ON r.phaseId=p.id WHERE u.id=?`, [userId]);
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
+    // Re-evaluate on read so already-met criteria advance the employee even
+    // if no write endpoint ran after the criteria were satisfied.
+    await checkAndAdvancePhase(userId);
+
     const phases = await query(`SELECT * FROM Phase WHERE isArchived=false ORDER BY \`order\` ASC`, []);
     const phaseIds = phases.map(p => p.id);
     const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, completedModules, allModules] = await Promise.all([
@@ -564,7 +611,11 @@ export async function getEmployeeChecklist(req, res) {
     const requirementMap = {};
     (allRequirements || []).forEach(r => { requirementMap[r.id] = r; });
     const approvedSubs = submissions.filter(s => s.status === 'APPROVED');
-    const completedMeetings = meetings.filter(m => m.completedAt !== null);
+    // Must mirror phaseAdvancement.js and the employee/supervisor checklist
+    // views: a meeting counts as done when EITHER completedAt is set OR status
+    // is COMPLETED. Filtering on completedAt alone showed admins "Unmet" for
+    // meetings the employee already saw as complete.
+    const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED');
 
     const formattedPhases = phases.map(phase => {
       const phaseReqs = allRequirements.filter(r => r.phaseId === phase.id);

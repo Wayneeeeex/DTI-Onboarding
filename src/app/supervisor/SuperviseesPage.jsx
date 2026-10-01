@@ -4,11 +4,45 @@ import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 
-export default function SuperviseesPage({ token }) {
+// Human labels for the phase criterion types. The raw targetRef is a UUID for
+// REQUIREMENT_APPROVED / MODULE_COMPLETED, so it must never be rendered alone.
+const CRITERION_LABELS = {
+  REQUIREMENT_APPROVED: "Approve document:",
+  MODULE_COMPLETED: "Module:",
+  MILESTONE_COMPLETED: "Milestone:",
+  MEETING_COMPLETED: "Coaching session:",
+  JOURNAL_MIN_COUNT: "Journal entries:"
+};
+
+const MODULE_VERB = { QUIZ: "take & pass", VIDEO: "watch & complete", DOCUMENT: "read & complete" };
+
+function critTypeLabel(type) {
+  return CRITERION_LABELS[type] || `${type}:`;
+}
+
+function critTargetLabel(crit) {
+  if (crit.type === "JOURNAL_MIN_COUNT") {
+    return `at least ${crit.minCount || 0}`;
+  }
+  if (crit.type === "REQUIREMENT_APPROVED") {
+    return crit.requirementTitle || crit.targetRef;
+  }
+  if (crit.type === "MODULE_COMPLETED") {
+    const verb = MODULE_VERB[crit.moduleType] || "complete";
+    return `${crit.moduleTitle || crit.targetRef} (${verb})`;
+  }
+  return (crit.targetRef || "").replace(/_/g, " ");
+}
+
+export default function SuperviseesPage({ token, role }) {
   const [supervisees, setSupervisees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const { isDark } = useTheme();
+
+  // Document approval is an Admin-only action. Supervisors get read-only
+  // visibility of progress; ADMIN/DEVELOPER keep the review controls.
+  const canApprove = role === "ADMIN" || role === "DEVELOPER";
 
   // Selected supervisee details for the drill-down panel
   const [selectedId, setSelectedId] = useState(null);
@@ -23,6 +57,32 @@ export default function SuperviseesPage({ token }) {
   const [reviewStatus, setReviewStatus] = useState("APPROVED");
   const [reviewFeedback, setReviewFeedback] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
+
+  // Milestone completion (admin only) — nothing else can create Milestone rows,
+  // so without this a MILESTONE_COMPLETED criterion can never be satisfied.
+  const [milestoneBusy, setMilestoneBusy] = useState(null);
+
+  const handleToggleMilestone = async (targetRef, isMet) => {
+    if (!selectedId || !targetRef) return;
+    setMilestoneBusy(targetRef);
+    try {
+      await api.admin.setMilestone(token, selectedId, {
+        type: targetRef,
+        completed: !isMet
+      });
+      const [chkRes, supRes] = await Promise.all([
+        api.supervisor.getSuperviseeChecklist(token, selectedId),
+        api.supervisor.getSupervisees(token)
+      ]);
+      setChecklistData(chkRes);
+      setSupervisees(supRes.supervisees || []);
+    } catch (err) {
+      console.error("[supervisees] setMilestone error:", err);
+      alert(err.message || "Failed to update milestone.");
+    } finally {
+      setMilestoneBusy(null);
+    }
+  };
 
   const handleOpenQuizReview = (sub) => {
     setSelectedSubmission(sub);
@@ -56,7 +116,9 @@ export default function SuperviseesPage({ token }) {
     }
     setSubmittingReview(true);
     try {
-      await api.supervisor.reviewSubmission(token, reviewingReq.submissionId, {
+      // Approvals go through the admin endpoint; the supervisor route now
+      // rejects SUPERVISOR with 403.
+      await api.admin.reviewSubmission(token, reviewingReq.submissionId, {
         status: reviewStatus,
         feedback: reviewFeedback
       });
@@ -338,6 +400,13 @@ export default function SuperviseesPage({ token }) {
                                     </span>
                                   </div>
 
+                                  {/* Read-only note for supervisors: approval moved to admins. */}
+                                  {req.submissionId && !canApprove && isPending && (
+                                    <div style={{ fontSize: 11, color: C.slate, fontStyle: "italic" }}>
+                                      Awaiting admin approval
+                                    </div>
+                                  )}
+
                                   {req.filePath && (
                                     <div style={{
                                       display: "flex", alignItems: "center", justifyContent: "space-between",
@@ -353,7 +422,7 @@ export default function SuperviseesPage({ token }) {
                                         <Eye size={13} /> View Uploaded PDF
                                       </button>
 
-                                      {req.submissionId && (
+                                      {req.submissionId && canApprove && (
                                         <button
                                           onClick={() => handleOpenDocumentReview(req)}
                                           style={{
@@ -392,30 +461,61 @@ export default function SuperviseesPage({ token }) {
                             Phase Advancement Criteria
                           </h4>
                           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                            {phase.criteria.map(crit => (
+                            {phase.criteria.map(crit => {
+                              const isMilestone = crit.type === "MILESTONE_COMPLETED";
+                              return (
                               <div key={crit.id} style={{
                                 display: "flex", alignItems: "center", justifyContent: "space-between",
-                                padding: "8px 12px", background: isDark ? "#142436" : "#f8f9fa", borderRadius: 8, fontSize: 12
+                                gap: 10, padding: "8px 12px", background: isDark ? "#142436" : "#f8f9fa", borderRadius: 8, fontSize: 12
                               }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
                                   {crit.isMet ? (
-                                    <CheckCircle2 size={14} color={C.teal} />
+                                    <CheckCircle2 size={14} color={C.teal} style={{ flexShrink: 0 }} />
                                   ) : (
-                                    <PlayCircle size={14} color={C.slate} />
+                                    <PlayCircle size={14} color={C.slate} style={{ flexShrink: 0 }} />
                                   )}
-                                  <span style={{ color: C.midnight }}>
-                                    {crit.type.replace(/_/g, " ")} — <strong>{crit.targetRef || `min count: ${crit.minCount}`}</strong>
+                                  <span style={{ color: C.midnight, minWidth: 0 }}>
+                                    {critTypeLabel(crit.type)}{" "}
+                                    <strong>{critTargetLabel(crit)}</strong>
+                                  </span>
+                                  {crit.orphan && (
+                                    <span title={`No matching record for ${crit.targetRef}`} style={{
+                                      fontSize: 9, fontWeight: 800, padding: "1px 6px", borderRadius: 8,
+                                      background: `${C.red}14`, color: C.red, flexShrink: 0
+                                    }}>
+                                      MISCONFIGURED
+                                    </span>
+                                  )}
+                                </div>
+                                <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                                  {isMilestone && canApprove && (
+                                    <button
+                                      onClick={() => handleToggleMilestone(crit.targetRef, crit.isMet)}
+                                      disabled={milestoneBusy === crit.targetRef}
+                                      style={{
+                                        background: crit.isMet ? (isDark ? "#21364a" : "#e2e8f0") : C.signal,
+                                        color: crit.isMet ? C.midnight : C.white,
+                                        border: "none", borderRadius: 6, padding: "3px 10px",
+                                        fontSize: 10, fontWeight: 700, cursor: milestoneBusy === crit.targetRef ? "default" : "pointer",
+                                        display: "inline-flex", alignItems: "center", gap: 4
+                                      }}
+                                    >
+                                      {milestoneBusy === crit.targetRef
+                                        ? <Loader2 size={11} className="animate-spin" />
+                                        : (crit.isMet ? "Undo" : "Mark done")}
+                                    </button>
+                                  )}
+                                  <span style={{
+                                    fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10,
+                                    background: crit.isMet ? `${C.teal}14` : (isDark ? "#21364a" : "#e2e8f0"),
+                                    color: crit.isMet ? C.teal : C.slate
+                                  }}>
+                                    {crit.isMet ? "Met" : "Unmet"}
                                   </span>
                                 </div>
-                                <span style={{
-                                  fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10,
-                                  background: crit.isMet ? `${C.teal}14` : (isDark ? "#21364a" : "#e2e8f0"),
-                                  color: crit.isMet ? C.teal : C.slate
-                                }}>
-                                  {crit.isMet ? "Met" : "Unmet"}
-                                </span>
                               </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </div>
                       )}

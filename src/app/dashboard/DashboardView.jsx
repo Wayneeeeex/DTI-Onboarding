@@ -272,7 +272,7 @@ useEffect(() => {
   if (isAdmin) {
     content = {
       dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
-      supervisees: <SuperviseesPage token={token} />,
+      supervisees: <SuperviseesPage token={token} role={user?.role} />,
       meetings: <MeetingsPage token={token} user={user} />,
       users: <UsersPage token={token} />,
       "admin-modules": <AdminModulesPage token={token} />,
@@ -284,7 +284,7 @@ useEffect(() => {
   } else if (isSupervisor) {
     content = {
       dashboard: <SupervisorDashboardPage user={user} token={token} onNavigate={setActivePage} />,
-      supervisees: <SuperviseesPage token={token} />,
+      supervisees: <SuperviseesPage token={token} role={user?.role} />,
       meetings: <MeetingsPage token={token} user={user} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
       settings: <SettingsPage token={token} />

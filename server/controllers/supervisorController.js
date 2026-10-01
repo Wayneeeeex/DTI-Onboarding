@@ -109,6 +109,10 @@ export async function getSuperviseeChecklist(req, res) {
       return res.status(403).json({ error: 'Access denied: not your supervisee' });
     }
 
+    // Re-evaluate on read: keeps the progress this view shows in sync with
+    // criteria satisfied outside our write paths. Read-only for supervisors.
+    await checkAndAdvancePhase(id);
+
     const phases = await query(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC`, []);
     const phaseIds = phases.map(p => p.id);
 
@@ -193,7 +197,9 @@ export async function getSuperviseeChecklist(req, res) {
           isMet,
           details,
           orphan,
-          requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined
+          requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined,
+          moduleTitle: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.title || null) : undefined,
+          moduleType: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.type || null) : undefined
         };
       });
 
@@ -472,11 +478,19 @@ export async function reviewSuperviseeSubmission(req, res) {
   try {
     const { id } = req.params;
     const { status, feedback } = req.body;
-    const supervisorId = req.user.userId;
     const userRole = req.user.role;
 
     if (!status || !['APPROVED', 'REJECTED_NEEDS_REVISION'].includes(status)) {
       return res.status(400).json({ error: 'Valid status (APPROVED or REJECTED_NEEDS_REVISION) is required' });
+    }
+
+    // Document approval is an Admin-only responsibility. Supervisors keep
+    // read-only visibility of their mentees' progress but cannot decide
+    // approvals — see the admin endpoint PATCH /api/admin/submissions/:id.
+    if (userRole === 'SUPERVISOR') {
+      return res.status(403).json({
+        error: 'Only administrators can approve or reject document requirements. You can still view your mentee’s progress.'
+      });
     }
 
     const submission = await queryOne(
@@ -485,9 +499,10 @@ export async function reviewSuperviseeSubmission(req, res) {
     );
 
     if (!submission) return res.status(404).json({ error: 'Submission not found' });
-    if (userRole === 'SUPERVISOR' && submission.supervisorId !== supervisorId) {
-      return res.status(403).json({ error: 'Access denied: not your supervisee' });
+    if (userRole !== 'ADMIN' && userRole !== 'DEVELOPER') {
+      return res.status(403).json({ error: 'Access denied: administrator role required' });
     }
+
 
     await query(
       `UPDATE RequirementSubmission SET status = ?, feedback = ?, reviewedAt = NOW() WHERE id = ?`,

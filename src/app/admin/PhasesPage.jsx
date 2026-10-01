@@ -19,6 +19,10 @@ import { api, ApiError } from "../../lib/api";
 import Input from "../../components/ui/Input";
 import Textarea from "../../components/ui/Textarea";
 
+// Meeting.meetingType is a MySQL ENUM (see schema.sql). Keep this list in sync
+// with the schema and with MEETING_TYPES in server/controllers/adminController.js.
+const MEETING_TYPES = ["ORIENTATION", "TARGET_SETTING", "COACHING_3MO", "COACHING_6MO", "COACHING_1YR", "OATH_TAKING"];
+
 export default function PhasesPage({ token }) {
   const [phases, setPhases] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1327,6 +1331,8 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
                     <span style={{ flex: 1, fontSize: 13, color: C.midnight, fontWeight: 500 }}>
                       {c.type === "MODULE_COMPLETED" ? (moduleMap[c.targetRef]?.title || c.targetRef)
                         : c.type === "REQUIREMENT_APPROVED" ? (requirementMap[c.targetRef]?.title || c.targetRef)
+                        : c.type === "MEETING_COMPLETED" ? (c.targetRef || "").replace(/_/g, " ")
+                        : c.type === "JOURNAL_MIN_COUNT" ? `at least ${c.minCount || 0} journal entries`
                         : c.targetRef}
                     </span>
                     {c.type === "MODULE_COMPLETED" && moduleMap[c.targetRef]?.type && (
@@ -1349,7 +1355,8 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
                         ? (moduleMap[c.targetRef]?.type === "QUIZ" ? "take & pass"
                           : moduleMap[c.targetRef]?.type === "VIDEO" ? "watch & complete"
                           : moduleMap[c.targetRef]?.type === "DOCUMENT" ? "read & complete" : "complete")
-                        : `min: ${c.minCount}`}
+                        : c.type === "JOURNAL_MIN_COUNT" ? `min: ${c.minCount}`
+                        : "min: n/a"}
                     </span>
                     <button
                       onClick={() => handleDeleteCriterion(c.id)}
@@ -1465,21 +1472,43 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
                   </button>
                 )}
               </>
+            ) : type === "MEETING_COMPLETED" ? (
+              // Meeting.meetingType is a MySQL ENUM — a free-text value that
+              // isn't one of these can never match a completed meeting.
+              <select
+                value={targetRef}
+                onChange={e => setTargetRef(e.target.value)}
+                style={{ ...inputStyle, cursor: "pointer" }}
+              >
+                <option value="">Select a meeting type…</option>
+                {MEETING_TYPES.map(mt => (
+                  <option key={mt} value={mt}>{mt.replace(/_/g, " ")}</option>
+                ))}
+              </select>
+            ) : type === "MILESTONE_COMPLETED" ? (
+              <input
+                value={targetRef}
+                onChange={e => setTargetRef(e.target.value.toUpperCase().replace(/\s+/g, "_"))}
+                placeholder="Milestone Type (e.g. 1ST_WEEK_CHECKIN)"
+                style={inputStyle}
+              />
             ) : (
               <input
                 value={targetRef}
                 onChange={e => setTargetRef(e.target.value)}
-                placeholder={
-                  type === "MEETING_COMPLETED" ? "Meeting Type (e.g. ORIENTATION, TARGET_SETTING)"
-                  : type === "MILESTONE_COMPLETED" ? "Milestone Type (e.g. 1ST_WEEK_CHECKIN)"
-                  : "Reference (optional, e.g. JOURNAL)"
-                }
+                placeholder="Reference (optional, e.g. JOURNAL)"
                 style={inputStyle}
               />
             )}
             {type === "MODULE_COMPLETED" ? (
               <span style={{ fontSize: 11, color: C.slate, fontWeight: 600, textAlign: "center" }}>
                 no minimum
+              </span>
+            ) : type === "MILESTONE_COMPLETED" || type === "MEETING_COMPLETED" ? (
+              // minCount is only evaluated for JOURNAL_MIN_COUNT; showing an
+              // editable box implies these honour it.
+              <span style={{ fontSize: 11, color: C.slate, fontWeight: 600, textAlign: "center" }}>
+                not used
               </span>
             ) : (
               <input
