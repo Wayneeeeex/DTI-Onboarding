@@ -23,8 +23,9 @@ export async function createUser(req, res) {
     );
     const user = await queryOne(`SELECT id, fullName, email, role FROM \`User\` WHERE id=?`, [id]);
     if ((role || 'EMPLOYEE') === 'EMPLOYEE') {
+      const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
       const recId = genId();
-      await query(`INSERT INTO OnboardingRecord (id, userId, startDate, isArchived) VALUES (?,?,NOW(),false)`, [recId, id]);
+      await query(`INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?,?,?,NOW(),false)`, [recId, id, firstPhase?.id || null]);
     }
     res.status(201).json({ user });
   } catch (error) {
@@ -126,10 +127,16 @@ export async function updateUser(req, res) {
     if (updates.length) { vals.push(id); await query(`UPDATE \`User\` SET ${updates.join(',')} WHERE id=?`, vals); }
 
     if ((role || existingUser.role) === 'EMPLOYEE') {
-      const record = await queryOne(`SELECT id FROM OnboardingRecord WHERE userId=?`, [id]);
+      const record = await queryOne(`SELECT id, phaseId FROM OnboardingRecord WHERE userId=?`, [id]);
       if (!record) {
+        const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
         const recId = genId();
-        await query(`INSERT INTO OnboardingRecord (id, userId, startDate, isArchived) VALUES (?,?,NOW(),false)`, [recId, id]);
+        await query(`INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?,?,?,NOW(),false)`, [recId, id, firstPhase?.id || null]);
+      } else if (!record.phaseId) {
+        const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
+        if (firstPhase) {
+          await query(`UPDATE OnboardingRecord SET phaseId=? WHERE id=?`, [firstPhase.id, record.id]);
+        }
       }
     }
 
@@ -247,6 +254,7 @@ export async function deleteModulePermanent(req, res) {
   try {
     const { id } = req.params;
     await query(`DELETE FROM UserModuleProgress WHERE moduleId=?`, [id]);
+    await query(`DELETE FROM RequirementSubmission WHERE requirementId IN (SELECT id FROM Requirement WHERE moduleId=?)`, [id]);
     await query(`DELETE FROM Requirement WHERE moduleId=?`, [id]);
     await query(`DELETE FROM OnboardingModule WHERE id=?`, [id]);
     res.json({ message: 'Module permanently deleted successfully' });

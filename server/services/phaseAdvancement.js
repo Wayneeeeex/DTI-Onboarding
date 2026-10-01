@@ -1,4 +1,4 @@
-import { query, queryOne } from '../utils/db.js';
+import { query, queryOne, genId } from '../utils/db.js';
 
 // Hard stop against runaway recursion when a phase has zero criteria (every()
 // on an empty array is true, so a phase chain of empty phases would cascade).
@@ -27,9 +27,43 @@ async function cascade(userId, depth) {
     );
 
     if (!record) {
+      const user = await queryOne(`SELECT id, role FROM \`User\` WHERE id = ?`, [userId]);
+      if (user && (user.role === 'EMPLOYEE' || user.role === 'DEVELOPER')) {
+        const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
+        const recId = genId();
+        await query(
+          `INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?, ?, ?, NOW(), false)`,
+          [recId, userId, firstPhase?.id || null]
+        );
+        record = await queryOne(
+          `SELECT r.*, p.id as phase_id, p.name as phase_name, p.order as phase_order
+           FROM OnboardingRecord r
+           LEFT JOIN Phase p ON r.phaseId = p.id
+           WHERE r.userId = ? AND r.isArchived = false`,
+          [userId]
+        );
+      }
+    }
+
+    if (!record) {
       result.issue = 'no_onboarding_record';
       return result;
     }
+
+    if (!record.phaseId) {
+      const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
+      if (firstPhase) {
+        await query(`UPDATE OnboardingRecord SET phaseId = ? WHERE id = ?`, [firstPhase.id, record.id]);
+        record = await queryOne(
+          `SELECT r.*, p.id as phase_id, p.name as phase_name, p.order as phase_order
+           FROM OnboardingRecord r
+           LEFT JOIN Phase p ON r.phaseId = p.id
+           WHERE r.userId = ? AND r.isArchived = false`,
+          [userId]
+        );
+      }
+    }
+
     if (!record.phaseId) {
       result.issue = 'no_phase_assigned';
       console.warn(`[phaseAdvancement] User ${userId} has an OnboardingRecord with no phaseId — cannot evaluate or advance.`);
