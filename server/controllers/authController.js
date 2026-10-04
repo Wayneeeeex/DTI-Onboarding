@@ -164,11 +164,11 @@ async function computeEmployeeProgress(userId) {
     query(`SELECT id FROM Requirement WHERE isArchived = false`, []),
     query(`SELECT id FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [userId]),
     query(`SELECT id FROM RequirementSubmission WHERE userId = ? AND status = 'APPROVED'`, [userId]),
-    query(`SELECT id, completedAt FROM Meeting WHERE employeeId = ?`, [userId])
+    query(`SELECT id, completedAt, status FROM Meeting WHERE employeeId = ?`, [userId])
   ]);
 
   const completedModules = userProgress.length;
-  const completedMeetings = meetings.filter(m => m.completedAt !== null).length;
+  const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED').length;
   const approvedSubmissions = submissions.length;
   const stepsComplete = completedModules + completedMeetings + approvedSubmissions;
   const stepsTotal = allModules.length + allRequirements.length + meetings.length;

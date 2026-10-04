@@ -17,7 +17,7 @@ import {
   ChevronRight
 } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 
 export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, onOpenModule, refreshSignal }) {

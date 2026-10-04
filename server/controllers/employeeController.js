@@ -437,12 +437,16 @@ export async function qaCompletePhase(req, res) {
     };
 
     if (phaseName === 'PREPARATION') {
-      const ex = await queryOne(`SELECT id FROM RequirementSubmission WHERE requirementId='PRE_EMPLOYMENT_DOCS' AND userId=?`, [userId]);
-      if (ex) {
-        await query(`UPDATE RequirementSubmission SET status='APPROVED', reviewedAt=NOW() WHERE id=?`, [ex.id]);
-      } else {
-        const subId = genId();
-        await query(`INSERT INTO RequirementSubmission (id, requirementId, userId, status, submittedAt, reviewedAt) VALUES (?, 'PRE_EMPLOYMENT_DOCS',?,'APPROVED',NOW(),NOW())`, [subId, userId]);
+      const prepPhase = await queryOne(`SELECT id FROM Phase WHERE name='PREPARATION' LIMIT 1`, []);
+      const prepReqs = prepPhase ? await query(`SELECT id FROM Requirement WHERE phaseId=? AND isArchived=false`, [prepPhase.id]) : [];
+      for (const req of prepReqs) {
+        const ex = await queryOne(`SELECT id FROM RequirementSubmission WHERE requirementId=? AND userId=?`, [req.id, userId]);
+        if (ex) {
+          await query(`UPDATE RequirementSubmission SET status='APPROVED', reviewedAt=NOW() WHERE id=?`, [ex.id]);
+        } else {
+          const subId = genId();
+          await query(`INSERT INTO RequirementSubmission (id, requirementId, userId, status, submittedAt, reviewedAt) VALUES (?,?,?,'APPROVED',NOW(),NOW())`, [subId, req.id, userId]);
+        }
       }
     } else if (phaseName === 'INTRODUCTION') {
       await createMeeting('ORIENTATION');
