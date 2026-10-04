@@ -5,6 +5,7 @@ export const requirementsSuite = new TestSuite('Requirements & Supervisor Review
 
 let employeeToken = '';
 let supervisorToken = '';
+let adminToken = '';
 let employeeUser = null;
 let currentSubmissionId = '';
 
@@ -21,6 +22,12 @@ requirementsSuite.beforeAll(async () => {
     body: { email: 'supervisor@dev.local', password: 'devpassword123' }
   });
   supervisorToken = supRes.body.token;
+
+  const adminRes = await apiRequest('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'admin@dev.local', password: 'devpassword123' }
+  });
+  adminToken = adminRes.body.token;
 });
 
 requirementsSuite.test('Employee: Upload requirement file evidence (req-01)', async () => {
@@ -54,17 +61,30 @@ requirementsSuite.test('Supervisor: View supervisee checklist and verify pending
   assertEqual(req1.status, 'PENDING', 'Requirement status should be PENDING');
 });
 
-requirementsSuite.test('Supervisor: Reject submission with revision feedback', async () => {
+requirementsSuite.test('Supervisor: Cannot review submission (403 Forbidden - Admin only)', async () => {
   const res = await apiRequest(`/api/supervisor/submissions/${currentSubmissionId}`, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${supervisorToken}` },
+    body: {
+      status: 'REJECTED_NEEDS_REVISION',
+      feedback: 'Supervisor attempt.'
+    }
+  });
+
+  assertEqual(res.status, 403, 'Supervisor should be forbidden from deciding approvals');
+});
+
+requirementsSuite.test('Admin: Reject submission with revision feedback', async () => {
+  const res = await apiRequest(`/api/admin/submissions/${currentSubmissionId}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}` },
     body: {
       status: 'REJECTED_NEEDS_REVISION',
       feedback: 'Please provide clearer scan of the document.'
     }
   });
 
-  assertEqual(res.status, 200, 'Review submission should return 200');
+  assertEqual(res.status, 200, 'Admin review submission should return 200');
   assertEqual(res.body.submission.status, 'REJECTED_NEEDS_REVISION');
   assertEqual(res.body.submission.feedback, 'Please provide clearer scan of the document.');
 });
@@ -85,10 +105,10 @@ requirementsSuite.test('Employee: Resubmit requirement with updated file', async
   assertEqual(res.body.submission.feedback, null, 'Feedback should be cleared on new submission');
 });
 
-requirementsSuite.test('Supervisor: Approve submission', async () => {
-  const res = await apiRequest(`/api/supervisor/submissions/${currentSubmissionId}`, {
+requirementsSuite.test('Admin: Approve submission', async () => {
+  const res = await apiRequest(`/api/admin/submissions/${currentSubmissionId}`, {
     method: 'PATCH',
-    headers: { Authorization: `Bearer ${supervisorToken}` },
+    headers: { Authorization: `Bearer ${adminToken}` },
     body: {
       status: 'APPROVED',
       feedback: 'All documents verified successfully.'

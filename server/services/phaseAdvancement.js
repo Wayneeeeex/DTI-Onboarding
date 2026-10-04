@@ -18,7 +18,7 @@ export async function checkAndAdvancePhase(userId) {
 async function cascade(userId, depth) {
   const result = { advanced: false, phaseId: null, phaseName: null, unmet: [], issue: null };
   try {
-    const record = await queryOne(
+    let record = await queryOne(
       `SELECT r.*, p.id as phase_id, p.name as phase_name, p.order as phase_order
        FROM OnboardingRecord r
        LEFT JOIN Phase p ON r.phaseId = p.id
@@ -123,6 +123,10 @@ async function cascade(userId, depth) {
       result.phaseId = nextPhase.id;
       result.phaseName = nextPhase.name;
       const deeper = await cascade(userId, depth + 1);
+      if (deeper.phaseId) {
+        result.phaseId = deeper.phaseId;
+        result.phaseName = deeper.phaseName;
+      }
       result.unmet = deeper.unmet;
       if (deeper.issue) result.issue = deeper.issue;
       return result;

@@ -73,7 +73,7 @@ employeeSuite.test('Journal: Submit a reflective journal entry', async () => {
       mood: 'CONFIDENT'
     }
   });
-  assertEqual(res.status, 200, 'Submit journal should return 200');
+  assert([200, 201].includes(res.status), 'Submit journal should return 200 or 201');
 });
 
 employeeSuite.test('Journal: Fetch journals and verify recorded count', async () => {

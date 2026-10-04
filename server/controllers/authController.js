@@ -58,7 +58,7 @@ export async function login(req, res) {
       userData.startDate = record?.startDate ? new Date(record.startDate).toLocaleDateString() : null;
     }
 
-    res.json({ accessToken, user: userData });
+    res.json({ accessToken, token: accessToken, user: userData });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Internal server error' });
