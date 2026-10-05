@@ -3,6 +3,16 @@ import { Video, Calendar, Clock, Save, User, CheckCircle2, AlertCircle, AlertTri
 import { C, shadow, brand } from "../../lib/theme";
 import { api } from "../../lib/api";
 
+const MEETING_LABELS = {
+  ORIENTATION: "General Orientation",
+  TARGET_SETTING: "Target Setting Meeting",
+  COACHING_1MO: "1st Month Coaching",
+  COACHING_3MO: "3rd Month Coaching",
+  COACHING_6MO: "6th Month Coaching",
+  COACHING_1YR: "1st Year Coaching",
+  OATH_TAKING: "Oath Taking ceremony"
+};
+
 export default function EmployeeMeetingsPage({ token, user }) {
   const [meetings, setMeetings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -157,7 +167,7 @@ export default function EmployeeMeetingsPage({ token, user }) {
                       Onboarding Meeting
                     </span>
                     <h2 style={{ fontSize: 17, fontWeight: 800, color: C.midnight, margin: "2px 0 6px" }}>
-                      {m.meetingType.replace('_', ' ')}
+                      {MEETING_LABELS[m.meetingType] || m.meetingType.replace(/_/g, ' ')}
                     </h2>
                     <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", fontSize: 12.5, color: C.slate }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 5 }}>

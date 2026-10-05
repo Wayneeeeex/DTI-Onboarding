@@ -1,6 +1,5 @@
 import { query, queryOne } from '../utils/db.js';
-import crypto from 'crypto';
-import { checkAndAdvancePhase, matchesMeetingType } from '../services/phaseAdvancement.js';
+import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
 
 export async function getSupervisees(req, res) {
   try {
@@ -176,7 +175,7 @@ export async function getSuperviseeChecklist(req, res) {
             break;
           case 'MEETING_COMPLETED':
             isMet = completedMeetings.some(m => matchesMeetingType(m.meetingType, crit.targetRef));
-            details = `Meeting: ${crit.targetRef}`;
+            details = `Meeting: ${MEETING_LABELS[crit.targetRef] || String(crit.targetRef).replace(/_/g, ' ')}`;
             break;
           case 'JOURNAL_MIN_COUNT':
             isMet = journalCount >= (crit.minCount || 0);

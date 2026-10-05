@@ -20,6 +20,16 @@ import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 
+const MEETING_LABELS = {
+  ORIENTATION: "General Orientation",
+  TARGET_SETTING: "Target Setting Meeting",
+  COACHING_1MO: "1st Month Coaching",
+  COACHING_3MO: "3rd Month Coaching",
+  COACHING_6MO: "6th Month Coaching",
+  COACHING_1YR: "1st Year Coaching",
+  OATH_TAKING: "Oath Taking ceremony"
+};
+
 export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, onOpenModule, refreshSignal }) {
   const { isDark } = useTheme();
   const [loading, setLoading] = useState(true);
@@ -525,7 +535,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                   <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight }}>
                                     {crit.type === "REQUIREMENT_APPROVED" && (crit.requirementTitle ? `Approve: ${crit.requirementTitle}` : "Complete document requirement approval")}
                                     {crit.type === "MILESTONE_COMPLETED" && `Complete Milestone: ${crit.targetRef}`}
-                                    {crit.type === "MEETING_COMPLETED" && `Conduct supervisor coaching sync: ${crit.targetRef.replace("_", " ")}`}
+                                    {crit.type === "MEETING_COMPLETED" && `Conduct supervisor coaching sync: ${MEETING_LABELS[crit.targetRef] || (crit.targetRef || "").replace(/_/g, " ")}`}
                                     {crit.type === "JOURNAL_MIN_COUNT" && `Submit at least ${crit.minCount} journal entries`}
                                     {crit.type === "MODULE_COMPLETED" && `${crit.moduleType === "QUIZ" ? "Take & pass" : crit.moduleType === "VIDEO" ? "Watch & complete" : crit.moduleType === "DOCUMENT" ? "Read & complete" : "Complete"}: ${crit.moduleTitle || crit.targetRef}`}
                                   </div>

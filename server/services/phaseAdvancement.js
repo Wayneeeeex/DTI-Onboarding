@@ -84,9 +84,41 @@ async function cascade(userId, depth) {
     // Auto-heal legacy free-text meeting criterion targetRefs to valid ENUM values
     await query(
       `UPDATE PhaseCriterion 
+       SET targetRef = 'COACHING_3MO' 
+       WHERE type = 'MEETING_COMPLETED' 
+         AND targetRef NOT IN ('ORIENTATION', 'TARGET_SETTING', 'COACHING_1MO', 'COACHING_3MO', 'COACHING_6MO', 'COACHING_1YR', 'OATH_TAKING')
+         AND (targetRef LIKE '%3%month%' OR targetRef LIKE '%third%month%')`
+    ).catch(() => {});
+
+    await query(
+      `UPDATE PhaseCriterion 
+       SET targetRef = 'COACHING_6MO' 
+       WHERE type = 'MEETING_COMPLETED' 
+         AND targetRef NOT IN ('ORIENTATION', 'TARGET_SETTING', 'COACHING_1MO', 'COACHING_3MO', 'COACHING_6MO', 'COACHING_1YR', 'OATH_TAKING')
+         AND (targetRef LIKE '%6%month%' OR targetRef LIKE '%sixth%month%')`
+    ).catch(() => {});
+
+    await query(
+      `UPDATE PhaseCriterion 
+       SET targetRef = 'COACHING_1YR' 
+       WHERE type = 'MEETING_COMPLETED' 
+         AND targetRef NOT IN ('ORIENTATION', 'TARGET_SETTING', 'COACHING_1MO', 'COACHING_3MO', 'COACHING_6MO', 'COACHING_1YR', 'OATH_TAKING')
+         AND (targetRef LIKE '%1%year%' OR targetRef LIKE '%first%year%' OR targetRef LIKE '%1%yr%')`
+    ).catch(() => {});
+
+    await query(
+      `UPDATE PhaseCriterion 
        SET targetRef = 'COACHING_1MO' 
        WHERE type = 'MEETING_COMPLETED' 
-         AND targetRef IN ('Coaching and Mentoring with Supervisor', 'Coaching_and_Mentoring_with_Supervisor', 'COACHING_AND_MENTORING_WITH_SUPERVISOR')`
+         AND targetRef NOT IN ('ORIENTATION', 'TARGET_SETTING', 'COACHING_1MO', 'COACHING_3MO', 'COACHING_6MO', 'COACHING_1YR', 'OATH_TAKING')
+         AND (targetRef LIKE '%1%month%' OR targetRef LIKE '%first%month%' OR targetRef LIKE '%coaching%mentoring%' OR targetRef LIKE '%supervisor%')`
+    ).catch(() => {});
+
+    await query(
+      `UPDATE PhaseCriterion 
+       SET targetRef = 'TARGET_SETTING' 
+       WHERE type = 'MEETING_COMPLETED' 
+         AND targetRef IN ('TARGET_SETING', 'Target Seting')`
     ).catch(() => {});
 
     const criteria = await query(
@@ -158,24 +190,108 @@ function describeCriterion(c) {
   return `${base} (${c.targetRef})`;
 }
 
+export const MEETING_LABELS = {
+  ORIENTATION: 'General Orientation',
+  TARGET_SETTING: 'Target Setting Meeting',
+  TARGET_SETING: 'Target Setting Meeting',
+  COACHING_1MO: '1st Month Coaching',
+  COACHING_3MO: '3rd Month Coaching',
+  COACHING_6MO: '6th Month Coaching',
+  COACHING_1YR: '1st Year Coaching',
+  OATH_TAKING: 'Oath Taking ceremony'
+};
+
 export function matchesMeetingType(meetingType, targetRef) {
   if (!meetingType || !targetRef) return false;
   if (meetingType === targetRef) return true;
-  const normM = String(meetingType).trim().toUpperCase().replace(/[\s_-]+/g, '');
-  const normT = String(targetRef).trim().toUpperCase().replace(/[\s_-]+/g, '');
+  const normM = String(meetingType).trim().toUpperCase().replace(/[\s_\-()]+/g, '');
+  const normT = String(targetRef).trim().toUpperCase().replace(/[\s_\-()]+/g, '');
   if (normM === normT) return true;
 
+  // 1st Month Coaching
   const coaching1MoAliases = [
     'COACHING1MO',
+    'COACHING1M',
+    'COACHING1MONTH',
+    'COACHING1MONTHS',
     'COACHINGANDMENTORINGWITHSUPERVISOR',
     'COACHINGANDMENTORING',
     'COACHINGWITHSUPERVISOR',
     '1STMONTHCOACHING',
-    'FIRSTMONTHCOACHING'
+    '1MONTHCOACHING',
+    'FIRSTMONTHCOACHING',
+    '1STMONTH',
+    '1MONTH'
   ];
   if (coaching1MoAliases.includes(normM) && coaching1MoAliases.includes(normT)) return true;
-  if (normM === 'COACHING1MO' && coaching1MoAliases.includes(normT)) return true;
-  if (normT === 'COACHING1MO' && coaching1MoAliases.includes(normM)) return true;
+  if (normM === 'COACHING1MO' && (coaching1MoAliases.includes(normT) || normT.includes('1STMONTH') || normT.includes('1MONTH') || normT.includes('FIRSTMONTH') || normT.includes('COACHINGANDMENTORING'))) return true;
+  if (normT === 'COACHING1MO' && (coaching1MoAliases.includes(normM) || normM.includes('1STMONTH') || normM.includes('1MONTH') || normM.includes('FIRSTMONTH') || normM.includes('COACHINGANDMENTORING'))) return true;
+
+  // 3rd Month Coaching
+  const coaching3MoAliases = [
+    'COACHING3MO',
+    'COACHING3M',
+    'COACHING3MONTH',
+    'COACHING3MONTHS',
+    '3RDMONTHCOACHING',
+    '3MONTHCOACHING',
+    '3MONTHSCOACHING',
+    'THIRDMONTHCOACHING',
+    '3RDMONTH',
+    '3MONTH',
+    '3MONTHS',
+    'THIRDMONTH',
+    'COACHINGANDMENTORING3RDMONTH',
+    'COACHINGANDMENTORING3MONTHS',
+    'COACHINGANDMENTORINGTHIRD'
+  ];
+  if (coaching3MoAliases.includes(normM) && coaching3MoAliases.includes(normT)) return true;
+  if (normM === 'COACHING3MO' && (coaching3MoAliases.includes(normT) || (normT.includes('3') && normT.includes('MONTH')) || normT.includes('THIRD'))) return true;
+  if (normT === 'COACHING3MO' && (coaching3MoAliases.includes(normM) || (normM.includes('3') && normM.includes('MONTH')) || normM.includes('THIRD'))) return true;
+
+  // 6th Month Coaching
+  const coaching6MoAliases = [
+    'COACHING6MO',
+    'COACHING6M',
+    'COACHING6MONTH',
+    'COACHING6MONTHS',
+    '6THMONTHCOACHING',
+    '6MONTHCOACHING',
+    '6MONTHSCOACHING',
+    'SIXTHMONTHCOACHING',
+    '6THMONTH',
+    '6MONTH',
+    '6MONTHS',
+    'SIXTHMONTH',
+    'COACHINGANDMENTORING6THMONTH',
+    'COACHINGANDMENTORING6MONTHS',
+    'COACHINGANDMENTORINGSIXTH'
+  ];
+  if (coaching6MoAliases.includes(normM) && coaching6MoAliases.includes(normT)) return true;
+  if (normM === 'COACHING6MO' && (coaching6MoAliases.includes(normT) || (normT.includes('6') && normT.includes('MONTH')) || normT.includes('SIXTH'))) return true;
+  if (normT === 'COACHING6MO' && (coaching6MoAliases.includes(normM) || (normM.includes('6') && normM.includes('MONTH')) || normM.includes('SIXTH'))) return true;
+
+  // 1st Year Coaching
+  const coaching1YrAliases = [
+    'COACHING1YR',
+    'COACHING1Y',
+    'COACHING1YEAR',
+    'COACHING1YEARS',
+    '1STYEARCOACHING',
+    '1YEARCOACHING',
+    'FIRSTYEARCOACHING',
+    '1STYEAR',
+    '1YEAR',
+    'FIRSTYEAR',
+    'COACHINGANDMENTORING1STYEAR',
+    'COACHINGANDMENTORING1YEAR'
+  ];
+  if (coaching1YrAliases.includes(normM) && coaching1YrAliases.includes(normT)) return true;
+  if (normM === 'COACHING1YR' && (coaching1YrAliases.includes(normT) || (normT.includes('1') && normT.includes('YEAR')) || normT.includes('FIRSTYEAR'))) return true;
+  if (normT === 'COACHING1YR' && (coaching1YrAliases.includes(normM) || (normM.includes('1') && normM.includes('YEAR')) || normM.includes('FIRSTYEAR'))) return true;
+
+  // Target Setting
+  if ((normM === 'TARGETSETTING' || normM === 'TARGETSETING') && (normT === 'TARGETSETTING' || normT === 'TARGETSETING')) return true;
 
   return false;
 }

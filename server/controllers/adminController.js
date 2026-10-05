@@ -1,7 +1,7 @@
 import { query, queryOne } from '../utils/db.js';
 import bcrypt from 'bcryptjs';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
-import { checkAndAdvancePhase, matchesMeetingType } from '../services/phaseAdvancement.js';
+import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
 import crypto from 'crypto';
 
 function genId() { return crypto.randomUUID(); }
@@ -457,7 +457,26 @@ async function validateCriterionInput(type, targetRef) {
 // criterion that silently never passes.
 function normalizeTargetRef(type, targetRef) {
   if (targetRef === null || targetRef === undefined) return targetRef;
-  if (type === 'MEETING_COMPLETED') return String(targetRef).trim().toUpperCase();
+  if (type === 'MEETING_COMPLETED') {
+    const raw = String(targetRef).trim();
+    const norm = raw.toUpperCase().replace(/[\s_\-()]+/g, '');
+    if (['COACHING1MO', 'COACHING1M', '1STMONTHCOACHING', '1MONTHCOACHING', 'FIRSTMONTHCOACHING', 'COACHINGANDMENTORING', 'COACHINGANDMENTORINGWITHSUPERVISOR'].includes(norm) || (norm.includes('1') && norm.includes('MONTH'))) {
+      return 'COACHING_1MO';
+    }
+    if (['COACHING3MO', 'COACHING3M', '3RDMONTHCOACHING', '3MONTHCOACHING', '3MONTHSCOACHING', 'THIRDMONTHCOACHING', 'COACHING3MONTHS'].includes(norm) || (norm.includes('3') && norm.includes('MONTH')) || norm.includes('THIRD')) {
+      return 'COACHING_3MO';
+    }
+    if (['COACHING6MO', 'COACHING6M', '6THMONTHCOACHING', '6MONTHCOACHING', '6MONTHSCOACHING', 'SIXTHMONTHCOACHING', 'COACHING6MONTHS'].includes(norm) || (norm.includes('6') && norm.includes('MONTH')) || norm.includes('SIXTH')) {
+      return 'COACHING_6MO';
+    }
+    if (['COACHING1YR', 'COACHING1Y', '1STYEARCOACHING', '1YEARCOACHING', 'FIRSTYEARCOACHING', 'COACHING1YEAR'].includes(norm) || (norm.includes('1') && norm.includes('YEAR')) || norm.includes('FIRSTYEAR')) {
+      return 'COACHING_1YR';
+    }
+    if (norm === 'TARGETSETTING' || norm === 'TARGETSETING') {
+      return 'TARGET_SETTING';
+    }
+    return raw.toUpperCase();
+  }
   return String(targetRef).trim();
 }
 
@@ -643,7 +662,7 @@ export async function getEmployeeChecklist(req, res) {
             break;
           }
           case 'MILESTONE_COMPLETED': isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null); details = `Milestone: ${crit.targetRef}`; break;
-          case 'MEETING_COMPLETED': isMet = completedMeetings.some(m => matchesMeetingType(m.meetingType, crit.targetRef)); details = `Meeting: ${crit.targetRef}`; break;
+          case 'MEETING_COMPLETED': isMet = completedMeetings.some(m => matchesMeetingType(m.meetingType, crit.targetRef)); details = `Meeting: ${MEETING_LABELS[crit.targetRef] || String(crit.targetRef).replace(/_/g, ' ')}`; break;
           case 'JOURNAL_MIN_COUNT': isMet = journalCount >= (crit.minCount || 0); details = `Journals: ${journalCount}/${crit.minCount}`; break;
           case 'MODULE_COMPLETED': {
             const mod = moduleMap[crit.targetRef];

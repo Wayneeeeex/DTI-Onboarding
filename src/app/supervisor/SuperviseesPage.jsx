@@ -14,6 +14,16 @@ const CRITERION_LABELS = {
   JOURNAL_MIN_COUNT: "Journal entries:"
 };
 
+const MEETING_LABELS = {
+  ORIENTATION: "General Orientation",
+  TARGET_SETTING: "Target Setting Meeting",
+  COACHING_1MO: "1st Month Coaching",
+  COACHING_3MO: "3rd Month Coaching",
+  COACHING_6MO: "6th Month Coaching",
+  COACHING_1YR: "1st Year Coaching",
+  OATH_TAKING: "Oath Taking ceremony"
+};
+
 const MODULE_VERB = { QUIZ: "take & pass", VIDEO: "watch & complete", DOCUMENT: "read & complete" };
 
 function critTypeLabel(type) {
@@ -30,6 +40,9 @@ function critTargetLabel(crit) {
   if (crit.type === "MODULE_COMPLETED") {
     const verb = MODULE_VERB[crit.moduleType] || "complete";
     return `${crit.moduleTitle || crit.targetRef} (${verb})`;
+  }
+  if (crit.type === "MEETING_COMPLETED") {
+    return MEETING_LABELS[crit.targetRef] || (crit.targetRef || "").replace(/_/g, " ");
   }
   return (crit.targetRef || "").replace(/_/g, " ");
 }

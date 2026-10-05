@@ -19,9 +19,19 @@ import { api, ApiError } from "../../lib/api";
 import Input from "../../components/ui/Input";
 import Textarea from "../../components/ui/Textarea";
 
+const MEETING_LABELS = {
+  ORIENTATION: "General Orientation",
+  TARGET_SETTING: "Target Setting Meeting",
+  COACHING_1MO: "1st Month Coaching",
+  COACHING_3MO: "3rd Month Coaching",
+  COACHING_6MO: "6th Month Coaching",
+  COACHING_1YR: "1st Year Coaching",
+  OATH_TAKING: "Oath Taking ceremony"
+};
+
 // Meeting.meetingType is a MySQL ENUM (see schema.sql). Keep this list in sync
 // with the schema and with MEETING_TYPES in server/controllers/adminController.js.
-const MEETING_TYPES = ["ORIENTATION", "TARGET_SETTING", "COACHING_3MO", "COACHING_6MO", "COACHING_1YR", "OATH_TAKING", "COACHING_1MO"];
+const MEETING_TYPES = ["ORIENTATION", "TARGET_SETTING", "COACHING_1MO", "COACHING_3MO", "COACHING_6MO", "COACHING_1YR", "OATH_TAKING"];
 
 export default function PhasesPage({ token }) {
   const [phases, setPhases] = useState([]);
@@ -1331,7 +1341,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
                     <span style={{ flex: 1, fontSize: 13, color: C.midnight, fontWeight: 500 }}>
                       {c.type === "MODULE_COMPLETED" ? (moduleMap[c.targetRef]?.title || c.targetRef)
                         : c.type === "REQUIREMENT_APPROVED" ? (requirementMap[c.targetRef]?.title || c.targetRef)
-                          : c.type === "MEETING_COMPLETED" ? (c.targetRef || "").replace(/_/g, " ")
+                          : c.type === "MEETING_COMPLETED" ? (MEETING_LABELS[c.targetRef] || (c.targetRef || "").replace(/_/g, " "))
                             : c.type === "JOURNAL_MIN_COUNT" ? `at least ${c.minCount || 0} journal entries`
                               : c.targetRef}
                     </span>
@@ -1482,7 +1492,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
               >
                 <option value="">Select a meeting type…</option>
                 {MEETING_TYPES.map(mt => (
-                  <option key={mt} value={mt}>{mt.replace(/_/g, " ")}</option>
+                  <option key={mt} value={mt}>{MEETING_LABELS[mt] || mt.replace(/_/g, " ")}</option>
                 ))}
               </select>
             ) : type === "MILESTONE_COMPLETED" ? (

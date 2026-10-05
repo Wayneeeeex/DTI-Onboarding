@@ -7,11 +7,11 @@ import { useTheme } from "../../lib/ThemeContext";
 const meetingTypes = [
   { value: "ORIENTATION", label: "General Orientation" },
   { value: "TARGET_SETTING", label: "Target Setting Meeting" },
+  { value: "COACHING_1MO", label: "1st Month Coaching" },
   { value: "COACHING_3MO", label: "3rd Month Coaching" },
   { value: "COACHING_6MO", label: "6th Month Coaching" },
   { value: "COACHING_1YR", label: "1st Year Coaching" },
-  { value: "OATH_TAKING", label: "Oath Taking ceremony" },
-  { value: "COACHING_1MO", label: "1st Month Coaching" }
+  { value: "OATH_TAKING", label: "Oath Taking ceremony" }
 ];
 
 export default function MeetingsPage({ token, user }) {
