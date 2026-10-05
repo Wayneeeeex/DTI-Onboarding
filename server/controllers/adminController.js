@@ -1,7 +1,7 @@
 import { query, queryOne } from '../utils/db.js';
 import bcrypt from 'bcryptjs';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
-import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
+import { checkAndAdvancePhase, matchesMeetingType } from '../services/phaseAdvancement.js';
 import crypto from 'crypto';
 
 function genId() { return crypto.randomUUID(); }
@@ -643,7 +643,7 @@ export async function getEmployeeChecklist(req, res) {
             break;
           }
           case 'MILESTONE_COMPLETED': isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null); details = `Milestone: ${crit.targetRef}`; break;
-          case 'MEETING_COMPLETED': isMet = completedMeetings.some(m => m.meetingType === crit.targetRef); details = `Meeting: ${crit.targetRef}`; break;
+          case 'MEETING_COMPLETED': isMet = completedMeetings.some(m => matchesMeetingType(m.meetingType, crit.targetRef)); details = `Meeting: ${crit.targetRef}`; break;
           case 'JOURNAL_MIN_COUNT': isMet = journalCount >= (crit.minCount || 0); details = `Journals: ${journalCount}/${crit.minCount}`; break;
           case 'MODULE_COMPLETED': {
             const mod = moduleMap[crit.targetRef];

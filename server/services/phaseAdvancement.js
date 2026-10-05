@@ -81,6 +81,14 @@ async function cascade(userId, depth) {
     result.phaseId = record.phaseId;
     result.phaseName = record.phase_name;
 
+    // Auto-heal legacy free-text meeting criterion targetRefs to valid ENUM values
+    await query(
+      `UPDATE PhaseCriterion 
+       SET targetRef = 'COACHING_1MO' 
+       WHERE type = 'MEETING_COMPLETED' 
+         AND targetRef IN ('Coaching and Mentoring with Supervisor', 'Coaching_and_Mentoring_with_Supervisor', 'COACHING_AND_MENTORING_WITH_SUPERVISOR')`
+    ).catch(() => {});
+
     const criteria = await query(
       `SELECT * FROM PhaseCriterion WHERE phaseId = ?`,
       [record.phaseId]
@@ -150,6 +158,28 @@ function describeCriterion(c) {
   return `${base} (${c.targetRef})`;
 }
 
+export function matchesMeetingType(meetingType, targetRef) {
+  if (!meetingType || !targetRef) return false;
+  if (meetingType === targetRef) return true;
+  const normM = String(meetingType).trim().toUpperCase().replace(/[\s_-]+/g, '');
+  const normT = String(targetRef).trim().toUpperCase().replace(/[\s_-]+/g, '');
+  if (normM === normT) return true;
+
+  const coaching1MoAliases = [
+    'COACHING1MO',
+    'COACHINGANDMENTORINGWITHSUPERVISOR',
+    'COACHINGANDMENTORING',
+    'COACHINGWITHSUPERVISOR',
+    '1STMONTHCOACHING',
+    'FIRSTMONTHCOACHING'
+  ];
+  if (coaching1MoAliases.includes(normM) && coaching1MoAliases.includes(normT)) return true;
+  if (normM === 'COACHING1MO' && coaching1MoAliases.includes(normT)) return true;
+  if (normT === 'COACHING1MO' && coaching1MoAliases.includes(normM)) return true;
+
+  return false;
+}
+
 function evaluateCriterion(criterion, context) {
   switch (criterion.type) {
     case 'REQUIREMENT_APPROVED':
@@ -157,7 +187,7 @@ function evaluateCriterion(criterion, context) {
     case 'MILESTONE_COMPLETED':
       return context.milestones.some(ms => ms.type === criterion.targetRef);
     case 'MEETING_COMPLETED':
-      return context.meetings.some(m => m.meetingType === criterion.targetRef);
+      return context.meetings.some(m => matchesMeetingType(m.meetingType, criterion.targetRef));
     case 'JOURNAL_MIN_COUNT':
       return context.journalCount >= (criterion.minCount || 0);
     case 'MODULE_COMPLETED':
