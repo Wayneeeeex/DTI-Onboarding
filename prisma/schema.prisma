@@ -53,6 +53,7 @@ enum MeetingType {
   COACHING_6MO
   COACHING_1YR
   OATH_TAKING
+  COACHING_1MO
 }
 
 enum CriterionType {

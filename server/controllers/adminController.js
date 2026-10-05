@@ -403,7 +403,7 @@ const CRITERION_TYPES = ['REQUIREMENT_APPROVED', 'MILESTONE_COMPLETED', 'MEETING
 // Meeting.meetingType is a MySQL ENUM (see schema.sql). A criterion whose
 // targetRef is not one of these can never be satisfied, because evaluateCriterion
 // compares the raw string against Meeting.meetingType.
-const MEETING_TYPES = ['ORIENTATION', 'TARGET_SETING', 'COACHING_3MO', 'COACHING_6MO', 'COACHING_1YR', 'OATH_TAKING'];
+const MEETING_TYPES = ['ORIENTATION', 'TARGET_SETTING', 'TARGET_SETING', 'COACHING_1MO', 'COACHING_3MO', 'COACHING_6MO', 'COACHING_1YR', 'OATH_TAKING'];
 
 // MySQL throws a truncation error when the live DB enum is older than the
 // code (e.g. migrations/001 was never applied, so 'MODULE_COMPLETED' is

@@ -42,6 +42,25 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
 
   // Uploading state
   const [uploadingReqId, setUploadingReqId] = useState(null);
+  const [milestoneBusy, setMilestoneBusy] = useState(null);
+  const canManageMilestones = user?.role === "ADMIN" || user?.role === "DEVELOPER";
+
+  const toggleMilestone = async (targetRef, currentMet) => {
+    if (!targetRef || !user?.id) return;
+    setMilestoneBusy(targetRef);
+    try {
+      await api.admin.setMilestone(token, user.id, {
+        type: targetRef,
+        completed: !currentMet,
+      });
+      await loadAllData();
+    } catch (err) {
+      console.error("[checklist] toggleMilestone error:", err);
+      alert(err.message || "Failed to update milestone.");
+    } finally {
+      setMilestoneBusy(null);
+    }
+  };
 
   async function loadAllData() {
     try {
@@ -516,7 +535,35 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                 </div>
                               </div>
 
-                              <div>
+                              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                                {canManageMilestones && crit.type === "MILESTONE_COMPLETED" && !crit.targetRef?.startsWith("QUIZ") && (
+                                  <button
+                                    onClick={() => toggleMilestone(crit.targetRef, crit.isMet)}
+                                    disabled={milestoneBusy === crit.targetRef}
+                                    style={{
+                                      background: crit.isMet ? (isDark ? "#21364a" : "#e2e8f0") : C.signal,
+                                      color: crit.isMet ? (isDark ? "#cbd5e1" : C.midnight) : C.white,
+                                      border: "none",
+                                      borderRadius: 6,
+                                      padding: "4px 10px",
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                      cursor: milestoneBusy === crit.targetRef ? "default" : "pointer",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 4
+                                    }}
+                                  >
+                                    {milestoneBusy === crit.targetRef ? (
+                                      <Loader2 size={11} className="animate-spin" />
+                                    ) : crit.isMet ? (
+                                      "Undo"
+                                    ) : (
+                                      "Mark done"
+                                    )}
+                                  </button>
+                                )}
+
                                 {crit.isMet ? (
                                   <span style={{ color: C.teal, fontSize: 12, fontWeight: 800, textTransform: "uppercase" }}>Completed</span>
                                 ) : (

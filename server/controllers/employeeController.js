@@ -452,6 +452,7 @@ export async function qaCompletePhase(req, res) {
       await createMeeting('ORIENTATION');
     } else if (phaseName === 'FIRST_MONTH') {
       await createMeeting('TARGET_SETTING');
+      await createMeeting('COACHING_1MO');
     } else if (phaseName === 'DISCOVERY') {
       await createMeeting('COACHING_3MO');
       await createMeeting('COACHING_6MO');
