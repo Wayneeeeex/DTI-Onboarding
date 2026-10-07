@@ -16,15 +16,27 @@ let transporter = null;
 async function getTransporter() {
   if (transporter) return transporter;
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    // Surface this once at boot rather than silently mocking every send.
+    if (!getTransporter.warnedNoConfig) {
+      getTransporter.warnedNoConfig = true;
+      console.warn('[EmailService] SMTP_USER / SMTP_PASS not set — emails will be logged instead of sent. See docs for required env vars.');
+    }
     return null;
   }
 
   try {
     const nodemailer = await import('nodemailer');
+    const port = parseInt(process.env.SMTP_PORT || '465', 10);
+    // Implicit TLS on 465, STARTTLS on 587/25. SMTP_SECURE overrides when set;
+    // the previous `=== 'true' || true` always evaluated to true, which broke
+    // STARTTLS ports.
+    const secure = process.env.SMTP_SECURE !== undefined
+      ? process.env.SMTP_SECURE === 'true'
+      : port === 465;
     transporter = nodemailer.default.createTransport({
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
-      port: parseInt(process.env.SMTP_PORT || '465', 10),
-      secure: process.env.SMTP_SECURE === 'true' || true,
+      port,
+      secure,
       auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS.replace(/\s+/g, '')

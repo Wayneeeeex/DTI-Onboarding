@@ -30,13 +30,18 @@ const MEETING_LABELS = {
   OATH_TAKING: "Oath Taking ceremony"
 };
 
-const MEETING_TYPES = ["ORIENTATION", "ORIENTATION_1ON1", "TARGET_SETTING", "COACHING_1MO", "COACHING_3MO", "COACHING_6MO", "COACHING_1YR", "OATH_TAKING"];
+// Meeting types are dynamic since migrations/005 (CustomMeetingType table), so
+// they are fetched from the API rather than hardcoded here. This list is only a
+// placeholder used before the fetch resolves or if it fails.
+const FALLBACK_MEETING_TYPES = ["ORIENTATION", "TARGET_SETTING", "COACHING_1MO", "COACHING_3MO", "COACHING_6MO", "COACHING_1YR", "OATH_TAKING"];
 
 export default function PhasesPage({ token }) {
   const [phases, setPhases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
+  // Dynamic meeting types from GET /admin/meeting-types (see CustomMeetingType)
+  const [meetingTypes, setMeetingTypes] = useState([]);
 
   // Add Phase state
   const [focused, setFocused] = useState(null);
@@ -104,6 +109,13 @@ export default function PhasesPage({ token }) {
   useEffect(() => {
     loadPhases();
     loadArchivedItems();
+    // Meeting types are admin-managed (CustomMeetingType), so keep in sync
+    // rather than hardcoding the list in this component.
+    let cancelled = false;
+    api.admin.getMeetingTypes(token)
+      .then(res => { if (!cancelled) setMeetingTypes(res?.meetingTypes || []); })
+      .catch(err => console.warn("[admin] meeting types fetch failed, using built-in list:", err));
+    return () => { cancelled = true; };
   }, [token]);
 
   async function handleCreatePhase(e) {
@@ -408,6 +420,7 @@ export default function PhasesPage({ token }) {
               onEdit={() => handleStartEdit(phase)}
               onArchive={() => handleArchivePhase(phase.id)}
               onCriteriaChanged={loadPhases}
+              meetingTypes={meetingTypes}
             />
           ))}
         </div>
@@ -925,7 +938,7 @@ export default function PhasesPage({ token }) {
   );
 }
 
-function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCriteriaChanged }) {
+function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCriteriaChanged, meetingTypes }) {
   const [criteria, setCriteria] = useState(phase.criteria || []);
   const [loadingCriteria, setLoadingCriteria] = useState(false);
 
@@ -1490,8 +1503,10 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
                 style={{ ...inputStyle, cursor: "pointer" }}
               >
                 <option value="">Select a meeting type…</option>
-                {MEETING_TYPES.map(mt => (
-                  <option key={mt} value={mt}>{MEETING_LABELS[mt] || mt.replace(/_/g, " ")}</option>
+                {(meetingTypes?.length ? meetingTypes.map(mt => mt.code) : FALLBACK_MEETING_TYPES).map(mt => (
+                  <option key={mt} value={mt}>
+                    {MEETING_LABELS[mt] || meetingTypes?.find(x => x.code === mt)?.label || mt.replace(/_/g, " ")}
+                  </option>
                 ))}
               </select>
             ) : type === "MILESTONE_COMPLETED" ? (

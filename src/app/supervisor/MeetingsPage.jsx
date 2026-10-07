@@ -4,9 +4,12 @@ import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 
+// Fallback only — loadMeetingTypes() fetches the real list from
+// GET /api/supervisor/meeting-types (CustomMeetingType table, migrations/005).
+// Codes must match CustomMeetingType.code or a scheduled Meeting will not
+// match any MEETING_COMPLETED criterion.
 const defaultMeetingTypes = [
   { value: "ORIENTATION", label: "Orientation for New Employees" },
-  { value: "ORIENTATION_1ON1", label: "1 on 1 Orientation with Onboarding Partner" },
   { value: "TARGET_SETTING", label: "Target Setting Meeting" },
   { value: "COACHING_1MO", label: "1st Month Coaching" },
   { value: "COACHING_3MO", label: "3rd Month Coaching" },

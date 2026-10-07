@@ -6,7 +6,10 @@ import * as adminController from '../controllers/adminController.js';
 const router = express.Router();
 
 router.use(authenticate);
-router.use(requireRole('ADMIN'));
+// DEVELOPER is included deliberately: the developer dashboard exposes admin
+// pages (Phases, Modules, milestone "Mark done"), so gating on ADMIN alone
+// 403'd buttons the UI still renders for that role.
+router.use(requireRole('ADMIN', 'DEVELOPER'));
 
 // Users & Roles
 router.post('/users', adminController.createUser);

@@ -519,7 +519,8 @@ useEffect(() => {
         }}>
           <div style={{
             background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
-            boxShadow: shadow.md, width: "100%", maxWidth: 500, padding: 24,
+            boxShadow: shadow.md, width: "100%", maxWidth: 860, padding: 28,
+            maxHeight: "90vh", display: "flex", flexDirection: "column",
             fontFamily: "Figtree, sans-serif"
           }}>
             <h3 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, marginTop: 0, marginBottom: 12 }}>
@@ -527,8 +528,8 @@ useEffect(() => {
             </h3>
 
             {!quizResult ? (
-              <div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 24, maxHeight: 320, overflowY: "auto" }}>
+              <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 24, flex: 1, minHeight: 0, overflowY: "auto", paddingRight: 4 }}>
                   {quizQuestions.map((q, qIdx) => (
                     <div key={qIdx} style={{ padding: 12, border: `1px solid ${C.seaFog}`, borderRadius: 10, background: isDark ? "#1e293b" : "#f8f9fa" }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, marginBottom: 8 }}>

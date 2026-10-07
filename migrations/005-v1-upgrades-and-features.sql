@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS `FeedbackResponse` (
 -- 5. Seed default/static meeting types
 INSERT IGNORE INTO `CustomMeetingType` (`id`, `code`, `label`, `isSystem`) VALUES
 ('cmt-01', 'ORIENTATION', 'Orientation for New Employees', true),
-('cmt-02', 'PARTNER_ORIENTATION', '1 on 1 Orientation with Onboarding Partner', true),
+('cmt-02', 'ORIENTATION_1ON1', '1 on 1 Orientation with Onboarding Partner', true),
 ('cmt-03', 'TARGET_SETTING', 'Target Setting Meeting', true),
 ('cmt-04', 'COACHING_1MO', '1st Month Coaching', true),
 ('cmt-05', 'COACHING_3MO', '3rd Month Coaching', true),

@@ -196,6 +196,7 @@ CREATE TABLE `HomepageConfig` (
     `tourVideoUrl` VARCHAR(191) NULL,
     `historyVideoUrl` VARCHAR(191) NULL,
     `hrisLink` VARCHAR(191) NULL,
+    `feedbackFormUrl` VARCHAR(500) NULL,
 
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

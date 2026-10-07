@@ -271,20 +271,50 @@ export default function AdminModulesPage({ token }) {
   const [quizModuleId, setQuizModuleId] = useState("");
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [savingQuiz, setSavingQuiz] = useState(false);
+  const [quizLoadError, setQuizLoadError] = useState(null);
 
   const handleOpenQuizBuilder = async (mod) => {
     setQuizModuleId(mod.id);
     setSavingQuiz(false);
-    try {
-      const res = await api.employee.getQuiz(token, mod.id);
-      setQuizQuestions(res.quiz.questions || []);
-    } catch (err) {
-      setQuizQuestions([]);
-    }
+    setQuizLoadError(null);
+    // Open immediately so the modal is never blocked by a slow/failed fetch.
+    setQuizQuestions([]);
     setQuizModalOpen(true);
+    try {
+      // Uses the employee-facing GET, which returns the 3-question DEFAULT_QUIZ
+      // placeholder when no Quiz row exists yet. Don't preload that placeholder
+      // into the builder — an admin would otherwise save DTI boilerplate as this
+      // module's questions. Start blank unless a real Quiz row came back.
+      const res = await api.employee.getQuiz(token, mod.id);
+      const questions = res?.quiz?.questions || [];
+      const isPlaceholder = questions.length === 3 &&
+        questions[0]?.question?.includes("primary focus");
+      setQuizQuestions(isPlaceholder ? [] : questions.map(normalizeQuestion));
+    } catch (err) {
+      console.error("[admin] failed to load quiz questions:", err);
+      setQuizLoadError(err instanceof ApiError ? err.message : "Could not load existing questions. You can still build the quiz from scratch.");
+    }
   };
 
-  const handleAddQuestion = () => {
+  // DEFAULT_QUIZ rows (and anything hand-edited in the DB) can be missing `type`
+// or `options`, which the options editor dereferences. Normalise on load so the
+// builder and handleSaveQuiz always see a complete shape.
+function normalizeQuestion(q) {
+  const type = q?.type === "short-text" ? "short-text" : "multiple-choice";
+  const options = Array.isArray(q?.options) && q.options.length ? q.options : ["Option 1", "Option 2"];
+  const answerIndex = Number.isInteger(q?.answerIndex) && q.answerIndex < options.length
+    ? q.answerIndex
+    : 0;
+  return {
+    question: q?.question || "",
+    type,
+    options: type === "short-text" ? options : options,
+    answerIndex,
+    correctAnswerText: q?.correctAnswerText || ""
+  };
+}
+
+const handleAddQuestion = () => {
     setQuizQuestions(prev => [...prev, {
       question: "",
       type: "multiple-choice",
@@ -366,18 +396,19 @@ export default function AdminModulesPage({ token }) {
         return;
       }
       if (q.type === 'multiple-choice' || !q.type) {
-        if (q.options.length < 2) {
+        const options = Array.isArray(q.options) ? q.options : [];
+        if (options.length < 2) {
           alert(`Question ${i + 1} must have at least 2 choices.`);
           return;
         }
-        for (let j = 0; j < q.options.length; j++) {
-          if (!q.options[j].trim()) {
+        for (let j = 0; j < options.length; j++) {
+          if (!String(options[j] ?? "").trim()) {
             alert(`Choice ${j + 1} of Question ${i + 1} cannot be blank.`);
             return;
           }
         }
       } else {
-        if (!q.correctAnswerText.trim()) {
+        if (!String(q.correctAnswerText || "").trim()) {
           alert(`Question ${i + 1} must have a correct answer key.`);
           return;
         }
@@ -902,18 +933,25 @@ export default function AdminModulesPage({ token }) {
       {quizModalOpen && (
         <div style={{
           position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)",
-          display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000,
+          // Above ChatWidget (1000) so the builder is never covered by the chat bubble/panel.
+display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
           fontFamily: "Figtree, sans-serif"
         }}>
           <div style={{
             background: C.canvas, borderRadius: 20, boxShadow: shadow.xl,
-            width: "100%", maxWidth: 650, maxHeight: "85vh", display: "flex", flexDirection: "column",
+            // Wide enough for a full question + answer-options row side by side.
+            width: "100%", maxWidth: 1040, maxHeight: "88vh", display: "flex", flexDirection: "column",
             overflow: "hidden"
           }}>
             {/* Header */}
             <div style={{ padding: "18px 24px", borderBottom: `1px solid ${C.seaFog}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <div style={{ fontSize: 16, fontWeight: 800, color: C.midnight }}>
                 Setup Quiz Questions
+                {modules.find(m => m.id === quizModuleId) && (
+                  <span style={{ fontSize: 12, fontWeight: 600, color: C.slate, marginLeft: 8 }}>
+                    {modules.find(m => m.id === quizModuleId).title}
+                  </span>
+                )}
               </div>
               <button onClick={() => setQuizModalOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate }}>
                 ✕
@@ -922,9 +960,17 @@ export default function AdminModulesPage({ token }) {
 
             {/* Questions List */}
             <div style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
+              {quizLoadError && (
+                <div style={{
+                  padding: "10px 14px", borderRadius: 10, background: `${C.red}12`,
+                  border: `1px solid ${C.red}55`, color: C.red, fontSize: 12, fontWeight: 600
+                }}>
+                  {quizLoadError}
+                </div>
+              )}
               {quizQuestions.length === 0 ? (
                 <div style={{ textAlign: "center", padding: 24, color: C.slate, fontSize: 13 }}>
-                  No questions built yet. Click "Add Question" to start.
+                  No questions built yet. Click "+ Add Question Card" below to start.
                 </div>
               ) : (
                 quizQuestions.map((q, qIdx) => (
@@ -932,6 +978,7 @@ export default function AdminModulesPage({ token }) {
                     padding: 16, border: `1px solid ${C.seaFog}`, borderRadius: 14,
                     background: C.canvas, position: "relative", display: "flex", flexDirection: "column", gap: 12
                   }}>
+                    
                     <button onClick={() => handleRemoveQuestion(qIdx)} style={{
                       position: "absolute", top: 12, right: 12, border: "none", background: "none",
                       color: C.red, cursor: "pointer", fontSize: 11, fontWeight: 700

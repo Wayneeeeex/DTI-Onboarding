@@ -410,10 +410,22 @@ export async function getPhaseCriteria(req, res) {
 
 const CRITERION_TYPES = ['REQUIREMENT_APPROVED', 'MILESTONE_COMPLETED', 'MEETING_COMPLETED', 'JOURNAL_MIN_COUNT', 'MODULE_COMPLETED'];
 
-// Meeting.meetingType is a MySQL ENUM (see schema.sql). A criterion whose
-// targetRef is not one of these can never be satisfied, because evaluateCriterion
-// compares the raw string against Meeting.meetingType.
-const MEETING_TYPES = ['ORIENTATION', 'TARGET_SETTING', 'TARGET_SETING', 'COACHING_1MO', 'COACHING_3MO', 'COACHING_6MO', 'COACHING_1YR', 'OATH_TAKING'];
+// Meeting.meetingType is VARCHAR(191) since migrations/005, so the valid codes
+// are whatever the CustomMeetingType table holds. A criterion whose targetRef is
+// not one of them can never be satisfied, because evaluateCriterion compares
+// the raw string against Meeting.meetingType.
+// FALLBACK is only used when that table is unavailable.
+const FALLBACK_MEETING_TYPES = ['ORIENTATION', 'TARGET_SETTING', 'COACHING_1MO', 'COACHING_3MO', 'COACHING_6MO', 'COACHING_1YR', 'OATH_TAKING'];
+
+async function validMeetingTypeCodes() {
+  try {
+    const rows = await query('SELECT code FROM CustomMeetingType');
+    if (rows.length) return rows.map(r => String(r.code).trim().toUpperCase());
+  } catch {
+    // Table missing (migration 005 not applied) - fall through to the list.
+  }
+  return FALLBACK_MEETING_TYPES;
+}
 
 // MySQL throws a truncation error when the live DB enum is older than the
 // code (e.g. migrations/001 was never applied, so 'MODULE_COMPLETED' is
@@ -443,12 +455,14 @@ async function validateCriterionInput(type, targetRef) {
     const req = await queryOne(`SELECT id, title FROM Requirement WHERE id=? AND isArchived=false`, [targetRef]);
     if (!req) return 'Selected requirement does not exist. Pick one from the requirements dropdown — do not type a label by hand.';
   } else if (type === 'MEETING_COMPLETED') {
-    // Meeting.meetingType is an ENUM; anything else can never match, which
-    // would block the phase forever with no visible reason.
-    if (!targetRef) return `Please select a meeting type (${MEETING_TYPES.join(', ')}).`;
+    // Meeting.meetingType is VARCHAR and the valid codes live in
+    // CustomMeetingType (migrations/005). Anything outside that set can never
+    // match, which would block the phase forever with no visible reason.
+    const valid = await validMeetingTypeCodes();
+    if (!targetRef) return `Please select a meeting type (${valid.join(', ')}).`;
     const clean = String(targetRef).trim().toUpperCase();
-    if (!MEETING_TYPES.includes(clean)) {
-      return `"${targetRef}" is not a valid meeting type. Use one of: ${MEETING_TYPES.join(', ')}.`;
+    if (!valid.includes(clean)) {
+      return `"${targetRef}" is not a valid meeting type. Use one of: ${valid.join(', ')}.`;
     }
     return null;
   } else if (type === 'MILESTONE_COMPLETED') {

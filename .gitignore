@@ -55,6 +55,10 @@ Thumbs.db
 /public/uploads/
 /server/uploads/
 /uploads/
+# dist/ IS committed for NAS deploys, but employee submissions live under
+# dist/uploads/ and must never be tracked — vite's emptyOutDir wipes dist/ on
+# every build, so a tracked file here is deleted on the next `npm run build`.
+/dist/uploads/
 
 # Python / HeroAI
 .venv/
