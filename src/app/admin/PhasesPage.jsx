@@ -20,7 +20,8 @@ import Input from "../../components/ui/Input";
 import Textarea from "../../components/ui/Textarea";
 
 const MEETING_LABELS = {
-  ORIENTATION: "General Orientation",
+  ORIENTATION: "Orientation for New Employees",
+  ORIENTATION_1ON1: "1 on 1 Orientation with Onboarding Partner",
   TARGET_SETTING: "Target Setting Meeting",
   COACHING_1MO: "1st Month Coaching",
   COACHING_3MO: "3rd Month Coaching",
@@ -29,9 +30,7 @@ const MEETING_LABELS = {
   OATH_TAKING: "Oath Taking ceremony"
 };
 
-// Meeting.meetingType is a MySQL ENUM (see schema.sql). Keep this list in sync
-// with the schema and with MEETING_TYPES in server/controllers/adminController.js.
-const MEETING_TYPES = ["ORIENTATION", "TARGET_SETTING", "COACHING_1MO", "COACHING_3MO", "COACHING_6MO", "COACHING_1YR", "OATH_TAKING"];
+const MEETING_TYPES = ["ORIENTATION", "ORIENTATION_1ON1", "TARGET_SETTING", "COACHING_1MO", "COACHING_3MO", "COACHING_6MO", "COACHING_1YR", "OATH_TAKING"];
 
 export default function PhasesPage({ token }) {
   const [phases, setPhases] = useState([]);

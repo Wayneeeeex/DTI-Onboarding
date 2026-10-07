@@ -18,7 +18,23 @@ router.post('/users/:id/peer-partner', adminController.assignPeerPartner);
 router.post('/users/:userId/onboarding-kit', adminController.pushOnboardingKitFile);
 
 // Training Records
+router.get('/training-records', adminController.getTrainingRecords);
 router.patch('/training-records/:id', adminController.markTrainingAttended);
+router.patch('/training-records/:id/review', adminController.reviewTrainingRecord);
+
+// Dynamic Meeting Types
+router.get('/meeting-types', adminController.getMeetingTypes);
+router.post('/meeting-types', adminController.createMeetingType);
+router.delete('/meeting-types/:id', adminController.deleteMeetingType);
+
+// Supervisor Learning Videos
+router.get('/learning-videos', adminController.getSupervisorLearningVideos);
+router.post('/learning-videos', adminController.createSupervisorLearningVideo);
+router.delete('/learning-videos/:id', adminController.deleteSupervisorLearningVideo);
+
+// Feedback Survey Responses & Export
+router.get('/feedback-responses', adminController.getFeedbackResponses);
+router.get('/feedback-responses/export', adminController.exportFeedbackResponsesCsv);
 
 // Requirements & Submissions
 router.post('/requirements', adminController.createRequirement);

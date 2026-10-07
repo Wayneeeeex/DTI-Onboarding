@@ -1,4 +1,5 @@
 import { query, queryOne, genId } from '../utils/db.js';
+import { sendCompletionCertificateEmail } from './emailService.js';
 
 // Hard stop against runaway recursion when a phase has zero criteria (every()
 // on an empty array is true, so a phase chain of empty phases would cascade).
@@ -175,6 +176,21 @@ async function cascade(userId, depth) {
     if (!record.completedAt) {
       await query(`UPDATE OnboardingRecord SET completedAt = NOW() WHERE userId = ?`, [userId]);
       console.log(`User ${userId} completed onboarding.`);
+
+      // Dispatch Certificate of Completion Card
+      try {
+        const emp = await queryOne(`SELECT fullName, email FROM \`User\` WHERE id = ?`, [userId]);
+        const config = await queryOne(`SELECT feedbackFormUrl FROM HomepageConfig LIMIT 1`).catch(() => null);
+        if (emp?.email) {
+          sendCompletionCertificateEmail({
+            to: emp.email,
+            employeeName: emp.fullName,
+            feedbackUrl: config?.feedbackFormUrl || null
+          }).catch(err => console.error('[phaseAdvancement] Completion email dispatch error:', err.message));
+        }
+      } catch (mailErr) {
+        console.warn('[phaseAdvancement] Could not send completion email:', mailErr.message);
+      }
     }
     return result;
   } catch (error) {
@@ -191,7 +207,8 @@ function describeCriterion(c) {
 }
 
 export const MEETING_LABELS = {
-  ORIENTATION: 'General Orientation',
+  ORIENTATION: 'Orientation for New Employees',
+  ORIENTATION_1ON1: '1 on 1 Orientation with Onboarding Partner',
   TARGET_SETTING: 'Target Setting Meeting',
   TARGET_SETING: 'Target Setting Meeting',
   COACHING_1MO: '1st Month Coaching',
@@ -207,6 +224,25 @@ export function matchesMeetingType(meetingType, targetRef) {
   const normM = String(meetingType).trim().toUpperCase().replace(/[\s_\-()]+/g, '');
   const normT = String(targetRef).trim().toUpperCase().replace(/[\s_\-()]+/g, '');
   if (normM === normT) return true;
+
+  // General / New Employee Orientation
+  const orientationAliases = [
+    'ORIENTATION',
+    'GENERALORIENTATION',
+    'ORIENTATIONFORNEWEMPLOYEES',
+    'NEWEMPLOYEEORIENTATION'
+  ];
+  if (orientationAliases.includes(normM) && orientationAliases.includes(normT)) return true;
+
+  // 1 on 1 Orientation with Onboarding Partner
+  const orientation1on1Aliases = [
+    'ORIENTATION1ON1',
+    '1ON1ORIENTATIONWITHONBOARDINGPARTNER',
+    '1ON1ORIENTATION',
+    'ORIENTATIONWITHONBOARDINGPARTNER',
+    'ONBOARDINGPARTNERORIENTATION'
+  ];
+  if (orientation1on1Aliases.includes(normM) && orientation1on1Aliases.includes(normT)) return true;
 
   // 1st Month Coaching
   const coaching1MoAliases = [

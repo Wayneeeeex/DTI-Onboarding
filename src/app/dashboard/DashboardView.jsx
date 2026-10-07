@@ -107,6 +107,7 @@ export default function DashboardView({
   const [loadingMeetings, setLoadingMeetings] = useState(isEmployee);
   const [modulesError, setModulesError] = useState(null);
   const [calendarEvents, setCalendarEvents] = useState([]);
+  const [journals, setJournals] = useState([]);
   
   // Supervisor notification state
   const [supervisorNotifs, setSupervisorNotifs] = useState([]);
@@ -205,17 +206,19 @@ const loadData = useCallback(async () => {
   setLoadingMeetings(true);
   setModulesError(null);
   try {
-    const [modulesRes, meetingsRes, checklistRes, eventsRes] = await Promise.all([
+    const [modulesRes, meetingsRes, checklistRes, eventsRes, journalsRes] = await Promise.all([
       api.onboarding.getModules(token),
       api.employee.getMeetings(token),
       api.employee.getChecklist(token),
-      api.employee.getCalendarEvents(token)
+      api.employee.getCalendarEvents(token),
+      api.employee.getJournals(token).catch(() => ({ journals: [] }))
     ]);
     setModules(modulesRes.modules || []);
     setMeetings(meetingsRes.meetings || []);
     setChecklist(checklistRes.checklist || []);
     setCurrentPhase(checklistRes.employee?.currentPhase || "");
     setCalendarEvents(eventsRes.events || []);
+    setJournals(journalsRes?.journals || []);
   } catch (err) {
     console.warn("[onboarding] data load failed:", err);
     setModulesError("We couldn't load some of your onboarding dashboard details.");
@@ -298,7 +301,7 @@ useEffect(() => {
       modules: <ModulesPage token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} refreshSignal={checklistRefresh} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
-      calendar: <CalendarPage token={token} modules={modules} meetings={meetings} events={calendarEvents} onEventsChanged={loadData} />,
+      calendar: <CalendarPage token={token} modules={modules} meetings={meetings} events={calendarEvents} journals={journals} onEventsChanged={loadData} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
       settings: <SettingsPage token={token} />
     };

@@ -146,17 +146,63 @@ export default function ModulesPage({
   const renderOverviewActionButton = () => {
     if (selected.type === "QUIZ") {
       return (
-        <button
-          onClick={() => onStartQuiz?.(selected.id)}
-          style={{
-            padding: "14px 32px", borderRadius: 24, border: "none",
-            background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
-            fontSize: 14, fontWeight: 700, cursor: "pointer",
-            display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "fit-content"
-          }}
-        >
-          Take Quiz Now <ChevronRight size={16} />
-        </button>
+        <div style={{
+          marginTop: 12,
+          padding: "24px 28px",
+          borderRadius: 20,
+          background: isDark
+            ? "linear-gradient(135deg, rgba(11,54,88,0.4) 0%, rgba(78,154,217,0.15) 100%)"
+            : "linear-gradient(135deg, #f0f7fc 0%, #e8f4fc 100%)",
+          border: `2px solid ${C.signal}`,
+          boxShadow: "0 8px 24px rgba(78, 154, 217, 0.15)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 16
+        }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: C.signal, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>
+              Knowledge Assessment Required
+            </div>
+            <h3 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, margin: "0 0 4px" }}>
+              Ready to take the {selected.title} Quiz?
+            </h3>
+            <p style={{ fontSize: 13, color: C.slate, margin: 0, maxWidth: 440 }}>
+              Test your understanding of the onboarding materials covered in this module. Achieve a passing score to complete this requirement.
+            </p>
+          </div>
+          <button
+            onClick={() => onStartQuiz?.(selected.id)}
+            style={{
+              padding: "16px 36px",
+              borderRadius: 16,
+              border: "none",
+              background: "linear-gradient(135deg, #0b3658 0%, #4e9ad9 100%)",
+              color: "#ffffff",
+              fontFamily: "Figtree, sans-serif",
+              fontSize: 15,
+              fontWeight: 800,
+              cursor: "pointer",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 10,
+              boxShadow: "0 6px 20px rgba(11, 54, 88, 0.25)",
+              transition: "all 0.2s ease"
+            }}
+            onMouseEnter={e => {
+              e.currentTarget.style.transform = "translateY(-1px)";
+              e.currentTarget.style.boxShadow = "0 8px 25px rgba(78, 154, 217, 0.35)";
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.transform = "translateY(0)";
+              e.currentTarget.style.boxShadow = "0 6px 20px rgba(11, 54, 88, 0.25)";
+            }}
+          >
+            Start Quiz Assessment <ChevronRight size={18} strokeWidth={2.5} />
+          </button>
+        </div>
       );
     }
     if (totalSteps > 0) {
@@ -399,20 +445,6 @@ export default function ModulesPage({
               <p style={{ fontSize: 14, color: C.slate, lineHeight: 1.65, margin: "0 0 20px" }}>
                 {selected.description || "This onboarding module guides you step-by-step through key topics, materials, and guidelines to prepare you for success."}
               </p>
-
-              <div style={{
-                background: C.bg, padding: "16px 20px", borderRadius: 14, border: `1px solid ${C.seaFog}`,
-                fontSize: 13, color: C.midnight, display: "flex", flexDirection: "column", gap: 6
-              }}>
-                <div style={{ fontWeight: 700, color: C.signal }}>
-                  💡 How this module works:
-                </div>
-                <div style={{ color: C.slate }}>
-                  • Work through the <strong>{totalSteps} lesson{totalSteps === 1 ? "" : "s"}</strong> progressively using the stepper navigation.<br/>
-                  • Read each lesson's instructions and download any attached reference files.<br/>
-                  • Once you complete the final lesson, click <strong>Finish & Complete Module</strong> to update your onboarding record.
-                </div>
-              </div>
             </div>
 
             {/* Attached Overview Material */}

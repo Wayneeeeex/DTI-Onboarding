@@ -4,7 +4,8 @@ import { C, shadow, brand } from "../../lib/theme";
 import { api } from "../../lib/api";
 
 const MEETING_LABELS = {
-  ORIENTATION: "General Orientation",
+  ORIENTATION: "Orientation for New Employees",
+  ORIENTATION_1ON1: "1 on 1 Orientation with Onboarding Partner",
   TARGET_SETTING: "Target Setting Meeting",
   COACHING_1MO: "1st Month Coaching",
   COACHING_3MO: "3rd Month Coaching",

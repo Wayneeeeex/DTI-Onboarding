@@ -25,17 +25,58 @@ import StatusBadge from "../../components/ui/StatusBadge";
 import ModuleCard from "../../components/ModuleCard";
 import { useTheme } from "../../lib/ThemeContext";
 
-function getEmbedUrl(url) {
+function getEmbedInfo(url) {
   if (!url) return null;
-  const ytMatch = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
+  const cleanUrl = url.trim();
+
+  // YouTube
+  const ytMatch = cleanUrl.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
   if (ytMatch && ytMatch[1]) {
-    return `https://www.youtube.com/embed/${ytMatch[1]}`;
+    const origin = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
+    return {
+      type: 'iframe',
+      url: `https://www.youtube.com/embed/${ytMatch[1]}?rel=0&modestbranding=1${origin ? `&origin=${origin}` : ''}`
+    };
   }
-  const vimeoMatch = url.match(/(?:vimeo\.com\/(?:video\/)?|player\.vimeo\.com\/video\/)(\d+)/i);
+
+  // Google Drive
+  const gdriveMatch = cleanUrl.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([^"&?\/\s]+)/i);
+  if (gdriveMatch && gdriveMatch[1]) {
+    return {
+      type: 'iframe',
+      url: `https://drive.google.com/file/d/${gdriveMatch[1]}/preview`
+    };
+  }
+
+  // Vimeo
+  const vimeoMatch = cleanUrl.match(/(?:vimeo\.com\/(?:video\/)?|player\.vimeo\.com\/video\/)(\d+)/i);
   if (vimeoMatch && vimeoMatch[1]) {
-    return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
+    return {
+      type: 'iframe',
+      url: `https://player.vimeo.com/video/${vimeoMatch[1]}`
+    };
   }
-  return url;
+
+  // Direct video file (.mp4, .webm, etc.) or storage path
+  const isDirect = /\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i.test(cleanUrl) || cleanUrl.startsWith('/uploads') || cleanUrl.includes('/storage/v1/object/public/');
+  if (isDirect) {
+    return {
+      type: 'video',
+      url: cleanUrl
+    };
+  }
+
+  if (cleanUrl.includes('embed') || cleanUrl.includes('player')) {
+    return {
+      type: 'iframe',
+      url: cleanUrl
+    };
+  }
+
+  return {
+    type: 'video',
+    url: cleanUrl
+  };
 }
 
 export default function DashboardPage({
@@ -96,7 +137,7 @@ export default function DashboardPage({
       ? config?.tourVideoUrl
       : config?.historyVideoUrl;
 
-  const activeEmbedUrl = getEmbedUrl(activeVideoUrl);
+  const activeEmbedInfo = getEmbedInfo(activeVideoUrl);
 
   return <div style={{
     fontFamily: "Figtree, sans-serif"
@@ -418,19 +459,20 @@ export default function DashboardPage({
                 <Loader2 size={24} style={{ animation: "spin 1s linear infinite" }} />
                 <span style={{ fontSize: 11 }}>Loading videos...</span>
               </div>
-            ) : activeEmbedUrl ? (
-              activeEmbedUrl.includes("://") ? (
+            ) : activeEmbedInfo ? (
+              activeEmbedInfo.type === 'iframe' ? (
                 <iframe
                   title={activeVideoTab}
-                  src={activeEmbedUrl}
+                  src={activeEmbedInfo.url}
                   style={{ border: "none", width: "100%", height: "100%", position: "absolute", top: 0, left: 0 }}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
                 />
               ) : (
                 <video
-                  src={activeEmbedUrl}
+                  src={activeEmbedInfo.url}
                   controls
+                  playsInline
                   style={{ width: "100%", height: "100%", objectFit: "contain" }}
                 />
               )
@@ -878,23 +920,30 @@ export default function DashboardPage({
           </h2>
           <p style={{
             fontSize: 13,
-            color: C.slate,
+            color: "rgba(255, 255, 255, 0.78)",
             margin: 0,
             lineHeight: 1.6,
             fontWeight: 400
           }}>
             {firstUrgent ? firstUrgent.desc : hasModules ? "Keep checking back for new modules as your onboarding progresses." : "Once your team assigns onboarding tasks, they'll be listed above."}
-            {user.startDate && <>
-              {" "}Your start date is{" "}
-              <strong style={{
-                color: C.midnight,
-                fontWeight: 600
-              }}>
-                {user.startDate}
-              </strong>
-              .
-            </>}
           </p>
+          {user.startDate && (
+            <div style={{
+              marginTop: 10,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              background: "rgba(255, 255, 255, 0.12)",
+              border: "1px solid rgba(255, 255, 255, 0.2)",
+              padding: "4px 12px",
+              borderRadius: 8,
+              fontSize: 12,
+              color: "#ffffff"
+            }}>
+              <span style={{ color: "rgba(255, 255, 255, 0.7)" }}>Official Start Date:</span>
+              <strong style={{ color: "#38bdf8", fontWeight: 700 }}>{user.startDate}</strong>
+            </div>
+          )}
         </div>
 
         {firstUrgent && <div style={{

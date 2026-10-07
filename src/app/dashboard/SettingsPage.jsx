@@ -67,17 +67,9 @@ export default function SettingsPage({
     label: "Email Notifications",
     sub: "Receive updates about onboarding progress via government email"
   }, {
-    key: "sms",
-    label: "SMS Alerts",
-    sub: "Receive urgent alerts via SMS for critical deadlines"
-  }, {
     key: "twofa",
-    label: "Two-Factor Authentication",
+    label: "Two-Factor Authentication (2FA)",
     sub: "Add an extra security layer using your government authenticator app"
-  }, {
-    key: "weekly",
-    label: "Weekly Progress Digest",
-    sub: "A summary of completed tasks and upcoming deadlines every Monday"
   }];
   return <div style={{
     fontFamily: "Figtree, sans-serif"

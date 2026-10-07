@@ -15,7 +15,8 @@ const CRITERION_LABELS = {
 };
 
 const MEETING_LABELS = {
-  ORIENTATION: "General Orientation",
+  ORIENTATION: "Orientation for New Employees",
+  ORIENTATION_1ON1: "1 on 1 Orientation with Onboarding Partner",
   TARGET_SETTING: "Target Setting Meeting",
   COACHING_1MO: "1st Month Coaching",
   COACHING_3MO: "3rd Month Coaching",
@@ -213,7 +214,7 @@ export default function SuperviseesPage({ token, role }) {
     <div style={{ fontFamily: "Figtree, sans-serif", position: "relative" }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ fontSize: 24, fontWeight: 800, color: C.midnight, letterSpacing: "-0.03em", margin: 0 }}>
-          Supervisee Progress Tracker
+          Employee Progress Tracker
         </h1>
         <p style={{ fontSize: 13, color: C.slate, marginTop: 4 }}>
           Monitor onboarding progress, review and approve PDF document uploads, and manage phase criteria for employees.
@@ -523,7 +524,7 @@ export default function SuperviseesPage({ token, role }) {
                                     background: crit.isMet ? `${C.teal}14` : (isDark ? "#21364a" : "#e2e8f0"),
                                     color: crit.isMet ? C.teal : C.slate
                                   }}>
-                                    {crit.isMet ? "Met" : "Unmet"}
+                                    {crit.isMet ? (crit.completedDate ? `Met (${crit.completedDate})` : "Met") : "Unmet"}
                                   </span>
                                 </div>
                               </div>
@@ -551,7 +552,7 @@ export default function SuperviseesPage({ token, role }) {
                       padding: "16px 20px", borderBottom: `1px solid ${C.seaFog}`, background: isDark ? "#142436" : "#fafbfc"
                     }}>
                       <h3 style={{ fontSize: 14, fontWeight: 800, color: C.midnight, margin: 0 }}>
-                        Quiz Submissions & Grades
+                        Modules
                       </h3>
                       <p style={{ fontSize: 11, color: C.slate, margin: "2px 0 0" }}>
                         Review details and double-check answers submitted by the employee.
@@ -790,7 +791,7 @@ export default function SuperviseesPage({ token, role }) {
 
               <div>
                 <label style={{ fontSize: 12, fontWeight: 700, color: C.midnight, display: "block", marginBottom: 6 }}>
-                  Supervisor Feedback / Notes
+                  Comment
                 </label>
                 <textarea
                   value={reviewFeedback}
@@ -826,7 +827,7 @@ export default function SuperviseesPage({ token, role }) {
                   }}
                 >
                   {submittingReview && <Loader2 className="animate-spin" size={14} />}
-                  Save Decision
+                  Save
                 </button>
               </div>
             </div>

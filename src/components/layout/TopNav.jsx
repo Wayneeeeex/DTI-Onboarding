@@ -52,7 +52,7 @@ export default function TopNav({
             letterSpacing: "-0.025em",
             lineHeight: 1.2
           }}>
-            {isMobile ? "DTI Region XI" : "Department of Trade and Industry Region - XI"}
+            {isMobile ? "DTI Region 11" : "Department of Trade and Industry Region 11"}
           </div>
           <div style={{
             fontSize: isMobile ? 10 : 11,

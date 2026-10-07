@@ -136,7 +136,7 @@ CREATE TABLE `Meeting` (
     `id` VARCHAR(191) NOT NULL,
     `employeeId` VARCHAR(191) NOT NULL,
     `organizerId` VARCHAR(191) NOT NULL,
-    `meetingType` ENUM('ORIENTATION', 'TARGET_SETTING', 'COACHING_3MO', 'COACHING_6MO', 'COACHING_1YR', 'OATH_TAKING', 'COACHING_1MO') NOT NULL,
+    `meetingType` VARCHAR(191) NOT NULL,
     `scheduledAt` DATETIME(3) NOT NULL,
     `completedAt` DATETIME(3) NULL,
     `status` VARCHAR(191) NOT NULL DEFAULT 'SCHEDULED',
@@ -330,4 +330,41 @@ ALTER TABLE `PhaseCriterion` ADD CONSTRAINT `PhaseCriterion_phaseId_fkey` FOREIG
 
 -- AddForeignKey
 ALTER TABLE `CalendarEvent` ADD CONSTRAINT `CalendarEvent_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS `CustomMeetingType` (
+    `id` VARCHAR(191) NOT NULL,
+    `code` VARCHAR(191) NOT NULL,
+    `label` VARCHAR(191) NOT NULL,
+    `isSystem` BOOLEAN NOT NULL DEFAULT false,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    UNIQUE INDEX `CustomMeetingType_code_key`(`code`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS `SupervisorLearningVideo` (
+    `id` VARCHAR(191) NOT NULL,
+    `title` VARCHAR(191) NOT NULL,
+    `description` TEXT NULL,
+    `videoUrl` VARCHAR(500) NOT NULL,
+    `thumbnailUrl` VARCHAR(500) NULL,
+    `category` VARCHAR(191) NOT NULL DEFAULT 'Coaching & Mentoring',
+    `order` INTEGER NOT NULL DEFAULT 0,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS `FeedbackResponse` (
+    `id` VARCHAR(191) NOT NULL,
+    `userId` VARCHAR(191) NOT NULL,
+    `batch` VARCHAR(191) NULL,
+    `answers` JSON NOT NULL,
+    `submittedAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 

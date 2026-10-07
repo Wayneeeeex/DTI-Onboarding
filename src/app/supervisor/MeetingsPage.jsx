@@ -4,8 +4,9 @@ import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 
-const meetingTypes = [
-  { value: "ORIENTATION", label: "General Orientation" },
+const defaultMeetingTypes = [
+  { value: "ORIENTATION", label: "Orientation for New Employees" },
+  { value: "ORIENTATION_1ON1", label: "1 on 1 Orientation with Onboarding Partner" },
   { value: "TARGET_SETTING", label: "Target Setting Meeting" },
   { value: "COACHING_1MO", label: "1st Month Coaching" },
   { value: "COACHING_3MO", label: "3rd Month Coaching" },
@@ -17,6 +18,7 @@ const meetingTypes = [
 export default function MeetingsPage({ token, user }) {
   const [meetings, setMeetings] = useState([]);
   const [supervisees, setSupervisees] = useState([]);
+  const [meetingTypes, setMeetingTypes] = useState(defaultMeetingTypes);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [actionMeetingId, setActionMeetingId] = useState(null);
@@ -25,7 +27,7 @@ export default function MeetingsPage({ token, user }) {
   // Schedule Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [employeeId, setEmployeeId] = useState("");
-  const [meetingType, setMeetingType] = useState("TARGET_SETTING");
+  const [meetingType, setMeetingType] = useState("ORIENTATION");
   const [scheduledAt, setScheduledAt] = useState("");
 
   // Postpone Modal State
@@ -39,6 +41,17 @@ export default function MeetingsPage({ token, user }) {
       setMeetings(res.meetings || []);
     } catch (err) {
       console.warn("[supervisor] failed to load meetings:", err);
+    }
+  }
+
+  async function loadMeetingTypes() {
+    try {
+      const res = await api.supervisor.getMeetingTypes(token);
+      if (res.meetingTypes && res.meetingTypes.length > 0) {
+        setMeetingTypes(res.meetingTypes.map(m => ({ value: m.code, label: m.label })));
+      }
+    } catch (err) {
+      console.warn("[supervisor] failed to load dynamic meeting types:", err);
     }
   }
 
@@ -58,7 +71,7 @@ export default function MeetingsPage({ token, user }) {
     let cancelled = false;
     (async () => {
       setLoading(true);
-      await Promise.all([loadMeetings(), loadSupervisees()]);
+      await Promise.all([loadMeetings(), loadSupervisees(), loadMeetingTypes()]);
       if (!cancelled) setLoading(false);
     })();
     return () => { cancelled = true; };
@@ -360,7 +373,7 @@ export default function MeetingsPage({ token, user }) {
             <form onSubmit={handleSchedule} style={{ padding: "24px", display: "flex", flexDirection: "column", gap: 16 }}>
               <div>
                 <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase", marginBottom: 6 }}>
-                  Select Supervisee
+                  Select Employee
                 </label>
                 <select
                   value={employeeId}
@@ -371,7 +384,7 @@ export default function MeetingsPage({ token, user }) {
                   }}
                 >
                   {supervisees.map(s => (
-                    <option key={s.id} value={s.id}>{s.fullName} ({s.division || "No Division"})</option>
+                    <option key={s.id} value={s.id}>{s.fullName} - {s.position || "Employee"}</option>
                   ))}
                 </select>
               </div>

@@ -65,11 +65,12 @@ export async function getChecklist(req, res) {
       query(`SELECT * FROM Milestone WHERE userId = ?`, [userId]),
       query(`SELECT * FROM Meeting WHERE employeeId = ?`, [userId]),
       query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [userId]),
-      query(`SELECT moduleId FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [userId]),
+      query(`SELECT moduleId, completedAt FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [userId]),
       query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived = false`, [])
     ]);
 
     const journalCount = journalRows[0]?.cnt || 0;
+    const completedModuleMap = new Map((completedModules || []).map(r => [r.moduleId, r.completedAt]));
     const completedModuleIds = new Set((completedModules || []).map(r => r.moduleId));
     const moduleMap = {};
     (allModules || []).forEach(m => { moduleMap[m.id] = m; });
@@ -94,26 +95,66 @@ export async function getChecklist(req, res) {
       });
 
       const criteriaStatus = phaseCriteria.map(crit => {
-        let isMet = false, details = '', orphan = false;
+        let isMet = false, details = '', orphan = false, completedDate = null;
         switch (crit.type) {
           case 'REQUIREMENT_APPROVED': {
             const req = requirementMap[crit.targetRef];
             orphan = !req;
-            isMet = approvedSubs.some(s => s.requirementId === crit.targetRef);
+            const sub = approvedSubs.find(s => s.requirementId === crit.targetRef);
+            isMet = !!sub;
+            if (sub?.reviewedAt || sub?.submittedAt) {
+              completedDate = new Date(sub.reviewedAt || sub.submittedAt).toLocaleDateString();
+            }
             details = req ? `Req: ${req.title}` : `Req: ${crit.targetRef} (no matching requirement — please contact your admin)`;
             break;
           }
-          case 'MILESTONE_COMPLETED': isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null); details = `Milestone: ${crit.targetRef}`; break;
-          case 'MEETING_COMPLETED': isMet = completedMeetings.some(m => matchesMeetingType(m.meetingType, crit.targetRef)); details = `Meeting: ${MEETING_LABELS[crit.targetRef] || String(crit.targetRef).replace(/_/g, ' ')}`; break;
-          case 'JOURNAL_MIN_COUNT': isMet = journalCount >= (crit.minCount || 0); details = `Journals: ${journalCount}/${crit.minCount}`; break;
+          case 'MILESTONE_COMPLETED': {
+            const ms = milestones.find(m => m.type === crit.targetRef && m.completedAt !== null);
+            isMet = !!ms;
+            if (ms?.completedAt) {
+              completedDate = new Date(ms.completedAt).toLocaleDateString();
+            }
+            details = `Milestone: ${crit.targetRef}`;
+            break;
+          }
+          case 'MEETING_COMPLETED': {
+            const mt = completedMeetings.find(m => matchesMeetingType(m.meetingType, crit.targetRef));
+            isMet = !!mt;
+            if (mt?.completedAt) {
+              completedDate = new Date(mt.completedAt).toLocaleDateString();
+            }
+            details = `Meeting: ${MEETING_LABELS[crit.targetRef] || String(crit.targetRef).replace(/_/g, ' ')}`;
+            break;
+          }
+          case 'JOURNAL_MIN_COUNT': {
+            isMet = journalCount >= (crit.minCount || 0);
+            details = `Journals: ${journalCount}/${crit.minCount}`;
+            break;
+          }
           case 'MODULE_COMPLETED': {
             const mod = moduleMap[crit.targetRef];
             isMet = completedModuleIds.has(crit.targetRef);
+            const compAt = completedModuleMap.get(crit.targetRef);
+            if (compAt) {
+              completedDate = new Date(compAt).toLocaleDateString();
+            }
             details = `Module: ${mod ? mod.title : crit.targetRef}`;
             break;
           }
         }
-        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, details, orphan, requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined, moduleTitle: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.title || null) : undefined, moduleType: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.type || null) : undefined };
+        return {
+          id: crit.id,
+          type: crit.type,
+          targetRef: crit.targetRef,
+          minCount: crit.minCount,
+          isMet,
+          completedDate: isMet ? completedDate : null,
+          details,
+          orphan,
+          requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined,
+          moduleTitle: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.title || null) : undefined,
+          moduleType: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.type || null) : undefined
+        };
       });
 
       return {

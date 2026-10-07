@@ -8,10 +8,11 @@ export async function getSupervisees(req, res) {
     const isFullAccess = userRole === 'ADMIN' || userRole === 'DEVELOPER';
 
     let supervisees = await query(
-      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division,
+      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, ep.position,
               r.id as recordId, r.startDate, r.completedAt,
               p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
        FROM \`User\` u
+       LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
        LEFT JOIN OnboardingRecord r ON u.id = r.userId
        LEFT JOIN Phase p ON r.phaseId = p.id
        WHERE u.role = 'EMPLOYEE' ${isFullAccess ? '' : 'AND u.supervisorId = ?'}`,
@@ -27,10 +28,11 @@ export async function getSupervisees(req, res) {
       if (unassigned) {
         await query(`UPDATE \`User\` SET supervisorId = ? WHERE id = ?`, [supervisorId, unassigned.id]);
         supervisees = await query(
-          `SELECT u.id, u.fullName, u.email, u.employeeId, u.division,
+          `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, ep.position,
                   r.id as recordId, r.startDate, r.completedAt,
                   p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
            FROM \`User\` u
+           LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
            LEFT JOIN OnboardingRecord r ON u.id = r.userId
            LEFT JOIN Phase p ON r.phaseId = p.id
            WHERE u.role = 'EMPLOYEE' AND u.supervisorId = ?`,
@@ -59,14 +61,35 @@ export async function getSupervisees(req, res) {
       const completedMeetings = meetings.filter(m => m.employeeId === s.id && (m.completedAt !== null || m.status === 'COMPLETED')).length;
       const approvedSubmissions = submissions.filter(sub => sub.userId === s.id).length;
 
-      const stepsComplete = completedModules + completedMeetings + approvedSubmissions;
-      const stepsTotal = allModules.length + allRequirements.length + meetings.filter(m => m.employeeId === s.id).length;
+      let stepsComplete = completedModules + completedMeetings + approvedSubmissions;
+      let stepsTotal = allModules.length + allRequirements.length + completedMeetings;
 
-      const progressPercent = stepsTotal > 0 ? Math.round((stepsComplete / stepsTotal) * 100) : 0;
+      // Root Cause Glitch Fix: If onboarding is officially completed or all modules & requirements are done
+      if (s.completedAt || (allModules.length > 0 && completedModules >= allModules.length && approvedSubmissions >= allRequirements.length)) {
+        stepsTotal = Math.max(stepsTotal, stepsComplete);
+        stepsComplete = stepsTotal;
+        return {
+          id: s.id,
+          fullName: s.fullName,
+          position: s.position || 'Employee',
+          email: s.email,
+          employeeId: s.employeeId,
+          division: s.division,
+          startDate: s.startDate ? new Date(s.startDate).toLocaleDateString() : null,
+          completedAt: s.completedAt ? new Date(s.completedAt).toLocaleDateString() : null,
+          currentPhase: s.phaseName || 'PREPARATION',
+          stepsComplete,
+          stepsTotal,
+          progressPercent: 100
+        };
+      }
+
+      const progressPercent = stepsTotal > 0 ? Math.min(100, Math.round((stepsComplete / stepsTotal) * 100)) : 0;
 
       return {
         id: s.id,
         fullName: s.fullName,
+        position: s.position || 'Employee',
         email: s.email,
         employeeId: s.employeeId,
         division: s.division,
@@ -514,5 +537,25 @@ export async function reviewSuperviseeSubmission(req, res) {
   } catch (error) {
     console.error('reviewSuperviseeSubmission error:', error);
     res.status(500).json({ error: 'Failed to review requirement submission' });
+  }
+}
+
+export async function getMeetingTypes(req, res) {
+  try {
+    const meetingTypes = await query(`SELECT * FROM CustomMeetingType ORDER BY isSystem DESC, createdAt ASC`);
+    res.json({ meetingTypes });
+  } catch (error) {
+    console.error('supervisor getMeetingTypes error:', error);
+    res.status(500).json({ error: 'Failed to retrieve meeting types' });
+  }
+}
+
+export async function getSupervisorLearningVideos(req, res) {
+  try {
+    const videos = await query(`SELECT * FROM SupervisorLearningVideo ORDER BY \`order\` ASC, createdAt ASC`);
+    res.json({ videos });
+  } catch (error) {
+    console.error('getSupervisorLearningVideos error:', error);
+    res.status(500).json({ error: 'Failed to retrieve learning videos' });
   }
 }

@@ -276,9 +276,42 @@ export const api = {
       method: "PUT",
       headers: authHeader(token),
       body: JSON.stringify({ title, questions })
+    }),
+    getTrainingRecords: token => request("/admin/training-records", {
+      method: "GET", headers: authHeader(token)
+    }),
+    reviewTrainingRecord: (token, id, payload) => request(`/admin/training-records/${id}/review`, {
+      method: "PATCH", headers: authHeader(token), body: JSON.stringify(payload)
+    }),
+    getMeetingTypes: token => request("/admin/meeting-types", {
+      method: "GET", headers: authHeader(token)
+    }),
+    createMeetingType: (token, payload) => request("/admin/meeting-types", {
+      method: "POST", headers: authHeader(token), body: JSON.stringify(payload)
+    }),
+    deleteMeetingType: (token, id) => request(`/admin/meeting-types/${id}`, {
+      method: "DELETE", headers: authHeader(token)
+    }),
+    getLearningVideos: token => request("/admin/learning-videos", {
+      method: "GET", headers: authHeader(token)
+    }),
+    createLearningVideo: (token, payload) => request("/admin/learning-videos", {
+      method: "POST", headers: authHeader(token), body: JSON.stringify(payload)
+    }),
+    deleteLearningVideo: (token, id) => request(`/admin/learning-videos/${id}`, {
+      method: "DELETE", headers: authHeader(token)
+    }),
+    getFeedbackResponses: token => request("/admin/feedback-responses", {
+      method: "GET", headers: authHeader(token)
     })
   },
   supervisor: {
+    getMeetingTypes: token => request("/supervisor/meeting-types", {
+      method: "GET", headers: authHeader(token)
+    }),
+    getLearningVideos: token => request("/supervisor/learning-videos", {
+      method: "GET", headers: authHeader(token)
+    }),
     getSupervisees: token => request("/supervisor/supervisees", {
       method: "GET",
       headers: authHeader(token)

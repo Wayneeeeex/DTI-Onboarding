@@ -243,22 +243,22 @@ export default function LoginView({ onAuthSuccess }) {
                 Republic of the Philippines
               </div>
               <div style={{ fontSize: 13, fontWeight: 700, color: "#ffffff" }}>
-                Department of Trade & Industry
+                Department of Trade and Industry Region 11
               </div>
             </div>
           </div>
 
           <h1
             style={{
-              fontSize: 36,
+              fontSize: 34,
               fontWeight: 800,
               color: "#ffffff",
               letterSpacing: "-0.04em",
-              lineHeight: 1.15,
+              lineHeight: 1.18,
               margin: "0 0 14px"
             }}
           >
-            Empowering Your <br />
+            Welcome to DTI Region 11 — <br />
             <span
               style={{
                 background: "linear-gradient(135deg, #4e9ad9 0%, #42b3b1 100%)",
@@ -266,20 +266,20 @@ export default function LoginView({ onAuthSuccess }) {
                 WebkitTextFillColor: "transparent"
               }}
             >
-              Onboarding Journey
+              Your Journey Starts Here
             </span>
           </h1>
           <p
             style={{
               fontSize: 14,
-              color: "rgba(255,255,255,0.72)",
+              color: "rgba(255,255,255,0.78)",
               lineHeight: 1.65,
-              maxWidth: 400,
+              maxWidth: 420,
               fontWeight: 400,
               margin: 0
             }}
           >
-            Official Staff Portal for Region XI — unified induction, electronic document submission, and security compliance management.
+            This is your official gateway to a smooth, secure, and guided onboarding experience, designed to help every new employee become DTI 11-ready from Day One.
           </p>
         </div>
 
@@ -299,10 +299,10 @@ export default function LoginView({ onAuthSuccess }) {
             }}
           >
             {[
-              { icon: FileText, title: "Staff Induction", desc: "Checklist tracking & docs", color: "#42b3b1" },
+              { icon: FileText, title: "Employee Induction & Requirements", desc: "Complete your onboarding checklist, access essential information, and submit your required documents electronically.", color: "#42b3b1" },
               { icon: TrendingUp, title: "Supervisor Hub", desc: "Coaching & review", color: "#4e9ad9" },
               { icon: Shield, title: "Admin Governance", desc: "System & user control", color: "#a78bfa" },
-              { icon: MapPin, title: "Region XI Center", desc: "Davao headquarters", color: "#42b3b1" }
+              { icon: MapPin, title: "DTI Region 11", desc: "Mintrade Bldg., Monteverde-Sales Sts., Davao City", color: "#42b3b1" }
             ].map(({ icon: Icon, title, desc, color }) => (
               <div
                 key={title}
@@ -341,9 +341,7 @@ export default function LoginView({ onAuthSuccess }) {
               lineHeight: 1.6
             }}
           >
-            © 2026 Department of Trade and Industry • All rights reserved.
-            <br />
-            Government Staff Induction & Authentication System.
+            © 2026 Department of Trade and Industry - Region XI. All rights reserved. | DTI 11 Employee Onboarding & Authentication System.
           </div>
         </div>
       </div>
@@ -664,37 +662,22 @@ export default function LoginView({ onAuthSuccess }) {
               Account Recovery
             </h3>
             <p style={{ fontSize: 13, color: C.slate, lineHeight: 1.6, margin: "0 0 18px" }}>
-              If you have lost access to your DTI account, please follow the protocol below:
+              If you have lost access to your DTI 11 onboarding account, please follow the instructions below:
             </p>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 24 }}>
               <div
                 style={{
-                  padding: 12,
+                  padding: 14,
                   borderRadius: 12,
                   background: isDark ? "rgba(255,255,255,0.04)" : C.bg,
                   fontSize: 13,
                   color: C.midnight
                 }}
               >
-                <strong>1. HR / Supervisor Request</strong>
-                <div style={{ fontSize: 12, color: C.slate, marginTop: 2 }}>
-                  Contact your Region XI onboarding officer or supervisor to issue a temporary password reset token.
-                </div>
-              </div>
-
-              <div
-                style={{
-                  padding: 12,
-                  borderRadius: 12,
-                  background: isDark ? "rgba(255,255,255,0.04)" : C.bg,
-                  fontSize: 13,
-                  color: C.midnight
-                }}
-              >
-                <strong>2. IT Helpdesk Email</strong>
-                <div style={{ fontSize: 12, color: C.slate, marginTop: 2 }}>
-                  Send an official email from your agency domain to <code>support@dti.gov.ph</code> with your Employee ID.
+                <strong style={{ display: "block", marginBottom: 4, color: C.signal }}>Admin Request</strong>
+                <div style={{ fontSize: 12, color: C.slate, lineHeight: 1.5 }}>
+                  Please log in to your HRIS account and proceed to the "Request Form" to submit a reset request. If you are unable to access your HRIS account, you may contact the HR Team through email, Viber, or Messenger for assistance.
                 </div>
               </div>
             </div>

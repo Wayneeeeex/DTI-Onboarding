@@ -24,7 +24,7 @@ const employeeItems = [
 ];
 
 const adminItems = [
-  { id: "supervisees", icon: ClipboardList, label: "Staff Supervision" },
+  { id: "supervisees", icon: ClipboardList, label: "Employee Tracking" },
   { id: "meetings", icon: Calendar, label: "Meetings & Coaching" },
   { id: "users", icon: UserPlus, label: "Users & Assignments" },
   { id: "admin-modules", icon: LayoutGrid, label: "Module Creation" },

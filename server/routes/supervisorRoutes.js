@@ -11,6 +11,8 @@ router.get('/supervisees', supervisorController.getSupervisees);
 router.get('/notifications', supervisorController.getSupervisorNotifications);
 router.get('/supervisees/:id/checklist', supervisorController.getSuperviseeChecklist);
 router.get('/meetings', supervisorController.getMeetings);
+router.get('/meeting-types', supervisorController.getMeetingTypes);
+router.get('/learning-videos', supervisorController.getSupervisorLearningVideos);
 router.post('/meetings', supervisorController.scheduleMeeting);
 router.patch('/meetings/:id/complete', supervisorController.completeMeeting);
 router.patch('/meetings/:id/missed', supervisorController.missMeeting);

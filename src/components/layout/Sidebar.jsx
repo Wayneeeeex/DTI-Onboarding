@@ -62,7 +62,7 @@ export default function Sidebar({
           letterSpacing: "-0.025em",
           lineHeight: 1.2
         }}>
-          DTI Region - XI
+          DTI Region 11
         </div>
         <div style={{
           fontSize: 10,

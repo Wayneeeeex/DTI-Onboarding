@@ -1,52 +1,79 @@
 import { useState, useEffect } from "react";
-import { Save, Video, Link, ArrowLeft, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
+import {
+  Save, Video, Link, ArrowLeft, Loader2, AlertCircle, CheckCircle2,
+  Calendar, Award, Download, Plus, Trash2, ExternalLink, HelpCircle
+} from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
+import { useTheme } from "../../lib/ThemeContext";
 
 export default function HomepageConfigPage({ token, onNavigate }) {
+  const { isDark } = useTheme();
+  const [activeTab, setActiveTab] = useState("general"); // "general" | "meetings" | "videos" | "feedback"
+
+  // General Config State
   const [welcomeVideoUrl, setWelcomeVideoUrl] = useState("");
   const [tourVideoUrl, setTourVideoUrl] = useState("");
   const [historyVideoUrl, setHistoryVideoUrl] = useState("");
   const [hrisLink, setHrisLink] = useState("");
+  const [feedbackFormUrl, setFeedbackFormUrl] = useState("");
 
+  // Dynamic Meeting Types State
+  const [meetingTypes, setMeetingTypes] = useState([]);
+  const [newMeetingLabel, setNewMeetingLabel] = useState("");
+  const [addingMeetingType, setAddingMeetingType] = useState(false);
+
+  // Supervisor Videos State
+  const [learningVideos, setLearningVideos] = useState([]);
+  const [newVideoTitle, setNewVideoTitle] = useState("");
+  const [newVideoDesc, setNewVideoDesc] = useState("");
+  const [newVideoUrl, setNewVideoUrl] = useState("");
+  const [addingVideo, setAddingVideo] = useState(false);
+
+  // Feedback Responses State
+  const [feedbackResponses, setFeedbackResponses] = useState([]);
+  const [loadingFeedback, setLoadingFeedback] = useState(false);
+
+  // Global State
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadConfig() {
-      setLoading(true);
-      setError(null);
-      try {
-        const { config } = await api.admin.getHomepageConfig(token);
-        if (!cancelled && config) {
-          setWelcomeVideoUrl(config.welcomeVideoUrl || "");
-          setTourVideoUrl(config.tourVideoUrl || "");
-          setHistoryVideoUrl(config.historyVideoUrl || "");
-          setHrisLink(config.hrisLink || "");
-        }
-      } catch (err) {
-        console.error("[admin] getHomepageConfig failed:", err);
-        if (!cancelled) {
-          setError(
-            err instanceof ApiError
-              ? err.message
-              : "Failed to load homepage configuration settings."
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+  async function loadData() {
+    setLoading(true);
+    setError(null);
+    try {
+      const [configRes, meetingRes, videosRes, feedbackRes] = await Promise.all([
+        api.admin.getHomepageConfig(token),
+        api.admin.getMeetingTypes(token).catch(() => ({ meetingTypes: [] })),
+        api.admin.getLearningVideos(token).catch(() => ({ videos: [] })),
+        api.admin.getFeedbackResponses(token).catch(() => ({ responses: [] }))
+      ]);
+
+      if (configRes?.config) {
+        setWelcomeVideoUrl(configRes.config.welcomeVideoUrl || "");
+        setTourVideoUrl(configRes.config.tourVideoUrl || "");
+        setHistoryVideoUrl(configRes.config.historyVideoUrl || "");
+        setHrisLink(configRes.config.hrisLink || "");
+        setFeedbackFormUrl(configRes.config.feedbackFormUrl || "");
       }
+      setMeetingTypes(meetingRes.meetingTypes || []);
+      setLearningVideos(videosRes.videos || []);
+      setFeedbackResponses(feedbackRes.responses || []);
+    } catch (err) {
+      console.error("[admin] loadData failed:", err);
+      setError("Failed to load configuration settings.");
+    } finally {
+      setLoading(false);
     }
-    loadConfig();
-    return () => {
-      cancelled = true;
-    };
+  }
+
+  useEffect(() => {
+    loadData();
   }, [token]);
 
-  async function handleSave(e) {
+  async function handleSaveGeneral(e) {
     e.preventDefault();
     if (saving) return;
 
@@ -60,19 +87,82 @@ export default function HomepageConfigPage({ token, onNavigate }) {
         tourVideoUrl,
         historyVideoUrl,
         hrisLink,
+        feedbackFormUrl
       });
       setSuccess(true);
       setTimeout(() => setSuccess(false), 4000);
     } catch (err) {
-      console.error("[admin] updateHomepageConfig failed:", err);
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Failed to save homepage settings. Please verify the URL formats."
-      );
+      setError(err instanceof ApiError ? err.message : "Failed to save settings.");
     } finally {
       setSaving(false);
     }
+  }
+
+  // Meeting Type CRUD
+  async function handleAddMeetingType(e) {
+    e.preventDefault();
+    if (!newMeetingLabel.trim()) return;
+    setAddingMeetingType(true);
+    try {
+      await api.admin.createMeetingType(token, { label: newMeetingLabel.trim() });
+      setNewMeetingLabel("");
+      const res = await api.admin.getMeetingTypes(token);
+      setMeetingTypes(res.meetingTypes || []);
+    } catch (err) {
+      alert(err.message || "Failed to add meeting type.");
+    } finally {
+      setAddingMeetingType(false);
+    }
+  }
+
+  async function handleDeleteMeetingType(id) {
+    if (!confirm("Are you sure you want to remove this meeting type?")) return;
+    try {
+      await api.admin.deleteMeetingType(token, id);
+      const res = await api.admin.getMeetingTypes(token);
+      setMeetingTypes(res.meetingTypes || []);
+    } catch (err) {
+      alert(err.message || "Failed to delete meeting type.");
+    }
+  }
+
+  // Learning Video CRUD
+  async function handleAddVideo(e) {
+    e.preventDefault();
+    if (!newVideoTitle.trim() || !newVideoUrl.trim()) return;
+    setAddingVideo(true);
+    try {
+      await api.admin.createLearningVideo(token, {
+        title: newVideoTitle.trim(),
+        description: newVideoDesc.trim(),
+        videoUrl: newVideoUrl.trim(),
+        order: learningVideos.length + 1
+      });
+      setNewVideoTitle("");
+      setNewVideoDesc("");
+      setNewVideoUrl("");
+      const res = await api.admin.getLearningVideos(token);
+      setLearningVideos(res.videos || []);
+    } catch (err) {
+      alert(err.message || "Failed to add video guide.");
+    } finally {
+      setAddingVideo(false);
+    }
+  }
+
+  async function handleDeleteVideo(id) {
+    if (!confirm("Are you sure you want to remove this learning guide video?")) return;
+    try {
+      await api.admin.deleteLearningVideo(token, id);
+      const res = await api.admin.getLearningVideos(token);
+      setLearningVideos(res.videos || []);
+    } catch (err) {
+      alert(err.message || "Failed to delete video.");
+    }
+  }
+
+  function handleExportCsv() {
+    window.open(`/api/admin/feedback-responses/export`, "_blank");
   }
 
   if (loading) {
@@ -86,7 +176,7 @@ export default function HomepageConfigPage({ token, onNavigate }) {
   return (
     <div style={{ fontFamily: "Figtree, sans-serif" }}>
       {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 28 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
         <button
           onClick={() => onNavigate?.("dashboard")}
           style={{
@@ -107,300 +197,388 @@ export default function HomepageConfigPage({ token, onNavigate }) {
         </button>
         <div>
           <h1 style={{ fontSize: 26, fontWeight: 800, color: C.midnight, letterSpacing: "-0.03em", margin: 0 }}>
-            Homepage Configuration
+            System Configuration & Feedback Engine
           </h1>
           <p style={{ fontSize: 13, color: C.slate, marginTop: 4 }}>
-            Update videos and integration links shown on the employee onboarding dashboard.
+            Configure videos, dynamic coaching types, supervisor guides, and MS Form feedback links.
           </p>
         </div>
       </div>
 
+      {/* Tabs */}
+      <div style={{ display: "flex", gap: 10, marginBottom: 24, borderBottom: `1px solid ${C.seaFog}`, paddingBottom: 10 }}>
+        {[
+          { id: "general", label: "Orientation & Portals", icon: Video },
+          { id: "meetings", label: "Dynamic Meeting Types", icon: Calendar },
+          { id: "videos", label: "Supervisor Learning Videos", icon: Award },
+          { id: "feedback", label: "Feedback Engine & Export", icon: Download }
+        ].map(t => {
+          const Icon = t.icon;
+          const active = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setActiveTab(t.id)}
+              style={{
+                display: "flex", alignItems: "center", gap: 8,
+                padding: "8px 16px", borderRadius: 12, border: "none",
+                background: active ? C.signal : "transparent",
+                color: active ? "#ffffff" : C.slate,
+                fontWeight: active ? 700 : 500, fontSize: 13,
+                cursor: "pointer", transition: "all 0.15s"
+              }}
+            >
+              <Icon size={15} />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Messages */}
       {error && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            background: C.redTint,
-            border: "1px solid rgba(212,24,61,0.2)",
-            borderRadius: 14,
-            padding: "12px 18px",
-            color: C.red,
-            fontSize: 13,
-            marginBottom: 20,
-          }}
-        >
+        <div style={{
+          display: "flex", alignItems: "center", gap: 8,
+          background: C.redTint, border: "1px solid rgba(212,24,61,0.22)", borderRadius: 14,
+          padding: "12px 18px", fontSize: 13, color: C.red, marginBottom: 20
+        }}>
           <AlertCircle size={16} />
           {error}
         </div>
       )}
 
       {success && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            background: C.tealTint,
-            border: "1px solid rgba(78,154,217,0.2)",
-            borderRadius: 14,
-            padding: "12px 18px",
-            color: C.teal,
-            fontSize: 13,
-            marginBottom: 20,
-          }}
-        >
+        <div style={{
+          display: "flex", alignItems: "center", gap: 8,
+          background: "#ecfdf5", border: "1px solid #10b981", borderRadius: 14,
+          padding: "12px 18px", fontSize: 13, color: "#065f46", marginBottom: 20
+        }}>
           <CheckCircle2 size={16} />
-          Homepage settings saved successfully! Changes are live on the dashboard.
+          Configuration saved successfully!
         </div>
       )}
 
-      {/* Form Card */}
-      <form
-        onSubmit={handleSave}
-        style={{
-          background: C.canvas,
-          borderRadius: 20,
-          border: `1px solid ${C.seaFog}`,
-          boxShadow: shadow.card,
-          padding: "28px 32px",
-          maxWidth: 720,
-        }}
-      >
-        <h2 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, marginBottom: 20 }}>
-          Dashboard Content Resources
-        </h2>
+      {/* ── TAB 1: Orientation & Portals ── */}
+      {activeTab === "general" && (
+        <form onSubmit={handleSaveGeneral} style={{ maxWidth: 740, display: "flex", flexDirection: "column", gap: 20 }}>
+          <div style={{ background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`, padding: 24, boxShadow: shadow.card }}>
+            <h3 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, margin: "0 0 16px" }}>Orientation Videos</h3>
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.slate, marginBottom: 6, textTransform: "uppercase" }}>
+                  RD Welcome Video URL
+                </label>
+                <input
+                  type="url"
+                  value={welcomeVideoUrl}
+                  onChange={e => setWelcomeVideoUrl(e.target.value)}
+                  placeholder="https://www.youtube.com/watch?v=... or .mp4 link"
+                  style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`, background: C.canvas, fontSize: 13, color: C.midnight }}
+                />
+              </div>
 
-        {/* Welcome Video */}
-        <div style={{ marginBottom: 20 }}>
-          <label
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.slate, marginBottom: 6, textTransform: "uppercase" }}>
+                  Tour of DTI 11 Video URL
+                </label>
+                <input
+                  type="url"
+                  value={tourVideoUrl}
+                  onChange={e => setTourVideoUrl(e.target.value)}
+                  placeholder="https://www.youtube.com/watch?v=... or .mp4 link"
+                  style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`, background: C.canvas, fontSize: 13, color: C.midnight }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.slate, marginBottom: 6, textTransform: "uppercase" }}>
+                  DTI History & Mandate Video URL
+                </label>
+                <input
+                  type="url"
+                  value={historyVideoUrl}
+                  onChange={e => setHistoryVideoUrl(e.target.value)}
+                  placeholder="https://www.youtube.com/watch?v=... or .mp4 link"
+                  style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`, background: C.canvas, fontSize: 13, color: C.midnight }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div style={{ background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`, padding: 24, boxShadow: shadow.card }}>
+            <h3 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, margin: "0 0 16px" }}>Portal Links & Feedback Form</h3>
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.slate, marginBottom: 6, textTransform: "uppercase" }}>
+                  Official HRIS Portal Link
+                </label>
+                <input
+                  type="url"
+                  value={hrisLink}
+                  onChange={e => setHrisLink(e.target.value)}
+                  placeholder="https://hris.dti.gov.ph"
+                  style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`, background: C.canvas, fontSize: 13, color: C.midnight }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.slate, marginBottom: 6, textTransform: "uppercase" }}>
+                  MS Form Embed / Employee Feedback Survey URL (Section 3.5)
+                </label>
+                <input
+                  type="url"
+                  value={feedbackFormUrl}
+                  onChange={e => setFeedbackFormUrl(e.target.value)}
+                  placeholder="https://forms.office.com/r/... or internal feedback link"
+                  style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`, background: C.canvas, fontSize: 13, color: C.midnight }}
+                />
+                <div style={{ fontSize: 11, color: C.slate, marginTop: 4 }}>
+                  Sent automatically in the Certificate of Completion email upon reaching 100% onboarding milestone.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving}
             style={{
-              display: "block",
-              fontSize: 13,
-              fontWeight: 600,
-              color: C.midnight,
-              marginBottom: 6,
+              padding: "12px 28px", borderRadius: 14, border: "none",
+              background: C.signal, color: "#ffffff", fontWeight: 700, fontSize: 14,
+              cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+              boxShadow: "0 4px 14px rgba(78,154,217,0.3)", width: "fit-content"
             }}
           >
-            Regional Director (RD) Welcome Video URL
-          </label>
-          <div style={{ position: "relative" }}>
-            <span
-              style={{
-                position: "absolute",
-                left: 14,
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: C.slate,
-              }}
-            >
-              <Video size={16} />
-            </span>
-            <input
-              type="url"
-              placeholder="e.g. https://www.youtube.com/watch?v=..."
-              value={welcomeVideoUrl}
-              onChange={(e) => setWelcomeVideoUrl(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "12px 14px 12px 42px",
-                borderRadius: 12,
-                border: `1px solid ${C.seaFog}`,
-                background: C.bg,
-                fontSize: 13,
-                outline: "none",
-                fontFamily: "inherit",
-                boxSizing: "border-box",
-              }}
-            />
-          </div>
-          <p style={{ fontSize: 11, color: C.slate, marginTop: 4 }}>
-            Direct link to welcome video on YouTube, Vimeo, or generic MP4 path.
-          </p>
-        </div>
+            {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+            Save Configuration
+          </button>
+        </form>
+      )}
 
-        {/* Tour Video */}
-        <div style={{ marginBottom: 20 }}>
-          <label
-            style={{
-              display: "block",
-              fontSize: 13,
-              fontWeight: 600,
-              color: C.midnight,
-              marginBottom: 6,
-            }}
-          >
-            Virtual Tour of DTI 11 Video URL
-          </label>
-          <div style={{ position: "relative" }}>
-            <span
-              style={{
-                position: "absolute",
-                left: 14,
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: C.slate,
-              }}
-            >
-              <Video size={16} />
-            </span>
-            <input
-              type="url"
-              placeholder="e.g. https://www.youtube.com/watch?v=..."
-              value={tourVideoUrl}
-              onChange={(e) => setTourVideoUrl(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "12px 14px 12px 42px",
-                borderRadius: 12,
-                border: `1px solid ${C.seaFog}`,
-                background: C.bg,
-                fontSize: 13,
-                outline: "none",
-                fontFamily: "inherit",
-                boxSizing: "border-box",
-              }}
-            />
-          </div>
-          <p style={{ fontSize: 11, color: C.slate, marginTop: 4 }}>
-            Tour of the DTI 11 facilities and office environment.
-          </p>
-        </div>
+      {/* ── TAB 2: Dynamic Meeting Types (Section 3.3) ── */}
+      {activeTab === "meetings" && (
+        <div style={{ maxWidth: 740, display: "flex", flexDirection: "column", gap: 20 }}>
+          <div style={{ background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`, padding: 24, boxShadow: shadow.card }}>
+            <h3 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, margin: "0 0 8px" }}>Add Custom Meeting Type</h3>
+            <p style={{ fontSize: 12, color: C.slate, margin: "0 0 16px" }}>
+              Configure custom meeting or coaching sessions. These dynamically populate the supervisor scheduling dropdown.
+            </p>
 
-        {/* History Video */}
-        <div style={{ marginBottom: 20 }}>
-          <label
-            style={{
-              display: "block",
-              fontSize: 13,
-              fontWeight: 600,
-              color: C.midnight,
-              marginBottom: 6,
-            }}
-          >
-            DTI History, Mandate & Management Video URL
-          </label>
-          <div style={{ position: "relative" }}>
-            <span
-              style={{
-                position: "absolute",
-                left: 14,
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: C.slate,
-              }}
-            >
-              <Video size={16} />
-            </span>
-            <input
-              type="url"
-              placeholder="e.g. https://www.youtube.com/watch?v=..."
-              value={historyVideoUrl}
-              onChange={(e) => setHistoryVideoUrl(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "12px 14px 12px 42px",
-                borderRadius: 12,
-                border: `1px solid ${C.seaFog}`,
-                background: C.bg,
-                fontSize: 13,
-                outline: "none",
-                fontFamily: "inherit",
-                boxSizing: "border-box",
-              }}
-            />
+            <form onSubmit={handleAddMeetingType} style={{ display: "flex", gap: 10 }}>
+              <input
+                type="text"
+                required
+                value={newMeetingLabel}
+                onChange={e => setNewMeetingLabel(e.target.value)}
+                placeholder="e.g. 1 on 1 Orientation with Onboarding Partner"
+                style={{ flex: 1, padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`, background: C.canvas, fontSize: 13, color: C.midnight }}
+              />
+              <button
+                type="submit"
+                disabled={addingMeetingType || !newMeetingLabel.trim()}
+                style={{
+                  padding: "10px 18px", borderRadius: 10, border: "none",
+                  background: C.signal, color: "#ffffff", fontWeight: 700, fontSize: 13,
+                  cursor: "pointer", display: "flex", alignItems: "center", gap: 6
+                }}
+              >
+                {addingMeetingType ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                Add Type
+              </button>
+            </form>
           </div>
-          <p style={{ fontSize: 11, color: C.slate, marginTop: 4 }}>
-            Orientation video explaining agency mandate and management structure.
-          </p>
-        </div>
 
-        {/* HRIS Link */}
-        <div style={{ marginBottom: 28 }}>
-          <label
-            style={{
-              display: "block",
-              fontSize: 13,
-              fontWeight: 600,
-              color: C.midnight,
-              marginBottom: 6,
-            }}
-          >
-            HRIS Integration Portal Link URL
-          </label>
-          <div style={{ position: "relative" }}>
-            <span
-              style={{
-                position: "absolute",
-                left: 14,
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: C.slate,
-              }}
-            >
-              <Link size={16} />
-            </span>
-            <input
-              type="url"
-              placeholder="e.g. https://hris.dti.gov.ph"
-              value={hrisLink}
-              onChange={(e) => setHrisLink(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "12px 14px 12px 42px",
-                borderRadius: 12,
-                border: `1px solid ${C.seaFog}`,
-                background: C.bg,
-                fontSize: 13,
-                outline: "none",
-                fontFamily: "inherit",
-                boxSizing: "border-box",
-              }}
-            />
+          <div style={{ background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`, padding: 24, boxShadow: shadow.card }}>
+            <h3 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, margin: "0 0 16px" }}>Active Meeting Types</h3>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {meetingTypes.map(m => (
+                <div
+                  key={m.id}
+                  style={{
+                    padding: "12px 16px", borderRadius: 12, border: `1px solid ${C.seaFog}`,
+                    background: isDark ? "rgba(255,255,255,0.03)" : C.bg,
+                    display: "flex", alignItems: "center", justifyContent: "space-between"
+                  }}
+                >
+                  <div>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: C.midnight }}>{m.label}</span>
+                    <span style={{ fontSize: 11, color: C.slate, marginLeft: 8 }}>({m.code})</span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span style={{
+                      padding: "2px 8px", borderRadius: 6, fontSize: 10, fontWeight: 700,
+                      background: m.isSystem ? C.ice : "#eaf7f6",
+                      color: m.isSystem ? C.signal : C.teal
+                    }}>
+                      {m.isSystem ? "System Default" : "Custom"}
+                    </span>
+                    {!m.isSystem && (
+                      <button
+                        onClick={() => handleDeleteMeetingType(m.id)}
+                        style={{ background: "none", border: "none", color: C.red, cursor: "pointer", padding: 4 }}
+                        title="Delete custom meeting type"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
-          <p style={{ fontSize: 11, color: C.slate, marginTop: 4 }}>
-            Destination URL for HRIS portal quick link button.
-          </p>
         </div>
+      )}
 
-        {/* Submit Button */}
-        <button
-          type="submit"
-          disabled={saving}
-          style={{
-            padding: "12px 24px",
-            borderRadius: 12,
-            background: C.signal,
-            color: "#fff",
-            fontSize: 14,
-            fontWeight: 600,
-            border: "none",
-            cursor: saving ? "default" : "pointer",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            boxShadow: "0 4px 16px rgba(78,154,217,0.3)",
-            opacity: saving ? 0.7 : 1,
-            transition: "background 0.2s",
-          }}
-        >
-          {saving ? (
-            <>
-              <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} />
-              Saving Settings...
-            </>
-          ) : (
-            <>
-              <Save size={16} />
-              Save Configuration
-            </>
-          )}
-        </button>
-      </form>
-      <style>{`
-        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-      `}</style>
+      {/* ── TAB 3: Supervisor Learning Video Guides (Section 4.1) ── */}
+      {activeTab === "videos" && (
+        <div style={{ maxWidth: 740, display: "flex", flexDirection: "column", gap: 20 }}>
+          <div style={{ background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`, padding: 24, boxShadow: shadow.card }}>
+            <h3 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, margin: "0 0 8px" }}>Add Supervisor Learning Guide Video</h3>
+            <p style={{ fontSize: 12, color: C.slate, margin: "0 0 16px" }}>
+              These videos are displayed in the interactive video carousel on the Supervisor Dashboard for coaching and leadership training.
+            </p>
+
+            <form onSubmit={handleAddVideo} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <input
+                type="text"
+                required
+                value={newVideoTitle}
+                onChange={e => setNewVideoTitle(e.target.value)}
+                placeholder="Video Title (e.g. Effective Coaching & Mentoring Framework)"
+                style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`, background: C.canvas, fontSize: 13, color: C.midnight }}
+              />
+              <input
+                type="text"
+                value={newVideoDesc}
+                onChange={e => setNewVideoDesc(e.target.value)}
+                placeholder="Brief description of the lesson or key takeaways"
+                style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`, background: C.canvas, fontSize: 13, color: C.midnight }}
+              />
+              <input
+                type="url"
+                required
+                value={newVideoUrl}
+                onChange={e => setNewVideoUrl(e.target.value)}
+                placeholder="Video URL (YouTube, Vimeo, Google Drive preview, or MP4 link)"
+                style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`, background: C.canvas, fontSize: 13, color: C.midnight }}
+              />
+              <button
+                type="submit"
+                disabled={addingVideo || !newVideoTitle.trim() || !newVideoUrl.trim()}
+                style={{
+                  padding: "10px 18px", borderRadius: 10, border: "none",
+                  background: C.signal, color: "#ffffff", fontWeight: 700, fontSize: 13,
+                  cursor: "pointer", display: "flex", alignItems: "center", gap: 6, width: "fit-content"
+                }}
+              >
+                {addingVideo ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                Add Guide Video
+              </button>
+            </form>
+          </div>
+
+          <div style={{ background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`, padding: 24, boxShadow: shadow.card }}>
+            <h3 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, margin: "0 0 16px" }}>Configured Supervisor Videos</h3>
+            {learningVideos.length === 0 ? (
+              <div style={{ textAlign: "center", padding: 24, color: C.slate, fontSize: 13 }}>
+                No learning videos added yet. Use the form above to add your first guide.
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                {learningVideos.map(v => (
+                  <div
+                    key={v.id}
+                    style={{
+                      padding: 16, borderRadius: 12, border: `1px solid ${C.seaFog}`,
+                      background: isDark ? "rgba(255,255,255,0.03)" : C.bg,
+                      display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12
+                    }}
+                  >
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight }}>{v.title}</div>
+                      <div style={{ fontSize: 12, color: C.slate, marginTop: 2 }}>{v.description}</div>
+                      <div style={{ fontSize: 11, color: C.signal, marginTop: 4, wordBreak: "break-all" }}>{v.videoUrl}</div>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteVideo(v.id)}
+                      style={{ background: "none", border: "none", color: C.red, cursor: "pointer", padding: 4 }}
+                      title="Remove video"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── TAB 4: Feedback Form Engine & CSV Export (Section 3.5) ── */}
+      {activeTab === "feedback" && (
+        <div style={{ maxWidth: 840, display: "flex", flexDirection: "column", gap: 20 }}>
+          <div style={{ background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`, padding: 24, boxShadow: shadow.card }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+              <div>
+                <h3 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, margin: 0 }}>
+                  Employee Feedback Survey Responses
+                </h3>
+                <p style={{ fontSize: 12, color: C.slate, margin: "4px 0 0" }}>
+                  Gathered feedback from completed employee onboarding cohorts.
+                </p>
+              </div>
+              <button
+                onClick={handleExportCsv}
+                style={{
+                  padding: "10px 18px", borderRadius: 12, border: "none",
+                  background: C.teal, color: "#ffffff", fontWeight: 700, fontSize: 13,
+                  cursor: "pointer", display: "flex", alignItems: "center", gap: 6,
+                  boxShadow: "0 4px 12px rgba(66,179,177,0.3)"
+                }}
+              >
+                <Download size={15} />
+                Export to Excel / CSV
+              </button>
+            </div>
+
+            {feedbackResponses.length === 0 ? (
+              <div style={{ textAlign: "center", padding: 36, color: C.slate, fontSize: 13 }}>
+                No feedback responses recorded yet. Once employees reach 100% completion and submit their review, responses will be visible here.
+              </div>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, textAlign: "left" }}>
+                  <thead>
+                    <tr style={{ borderBottom: `1px solid ${C.seaFog}` }}>
+                      <th style={{ padding: "10px 12px", color: C.slate }}>Employee</th>
+                      <th style={{ padding: "10px 12px", color: C.slate }}>Division</th>
+                      <th style={{ padding: "10px 12px", color: C.slate }}>Submission Date</th>
+                      <th style={{ padding: "10px 12px", color: C.slate }}>Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {feedbackResponses.map(r => (
+                      <tr key={r.id} style={{ borderBottom: `1px solid ${C.seaFog}` }}>
+                        <td style={{ padding: "12px", fontWeight: 700, color: C.midnight }}>
+                          {r.employeeName || "Employee"}
+                          <div style={{ fontSize: 11, color: C.slate, fontWeight: 400 }}>{r.email}</div>
+                        </td>
+                        <td style={{ padding: "12px", color: C.midnight }}>{r.division || "—"}</td>
+                        <td style={{ padding: "12px", color: C.slate }}>{new Date(r.submittedAt).toLocaleDateString()}</td>
+                        <td style={{ padding: "12px", color: C.midnight }}>
+                          <span style={{ fontSize: 11, color: C.signal, background: C.ice, padding: "2px 8px", borderRadius: 6 }}>
+                            {Object.keys(r.responses || {}).length} questions answered
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

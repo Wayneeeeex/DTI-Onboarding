@@ -2,6 +2,7 @@ import { query, queryOne } from '../utils/db.js';
 import bcrypt from 'bcryptjs';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
+import { sendWelcomeEmail, sendDocumentDecisionEmail } from '../services/emailService.js';
 import crypto from 'crypto';
 
 function genId() { return crypto.randomUUID(); }
@@ -27,6 +28,15 @@ export async function createUser(req, res) {
       const recId = genId();
       await query(`INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?,?,?,NOW(),false)`, [recId, id, firstPhase?.id || null]);
     }
+
+    // Trigger Account Creation Welcome Email
+    sendWelcomeEmail({
+      to: email,
+      employeeName: fullName,
+      username: email,
+      password: password
+    }).catch(err => console.error('[admin] Welcome email dispatch error:', err.message));
+
     res.status(201).json({ user });
   } catch (error) {
     console.error('createUser error:', error);
@@ -703,6 +713,24 @@ export async function reviewSubmission(req, res) {
     await query(`UPDATE RequirementSubmission SET status=?, feedback=?, reviewedAt=NOW() WHERE id=?`, [status, feedback, id]);
     const submission = await queryOne(`SELECT * FROM RequirementSubmission WHERE id=?`, [id]);
     await checkAndAdvancePhase(submission.userId);
+
+    // Trigger Document Verification Decision Email
+    try {
+      const user = await queryOne(`SELECT fullName, email FROM \`User\` WHERE id=?`, [submission.userId]);
+      const reqDoc = await queryOne(`SELECT title FROM Requirement WHERE id=?`, [submission.requirementId]);
+      if (user?.email) {
+        sendDocumentDecisionEmail({
+          to: user.email,
+          employeeName: user.fullName,
+          documentName: reqDoc?.title || 'Required Document',
+          status,
+          remarks: feedback
+        }).catch(err => console.error('[admin] Document decision email error:', err.message));
+      }
+    } catch (mailErr) {
+      console.warn('[admin] Failed to trigger document decision email:', mailErr.message);
+    }
+
     res.json({ submission });
   } catch (error) {
     res.status(500).json({ error: 'Failed to review requirement submission' });
@@ -756,19 +784,20 @@ export async function getHomepageConfig(req, res) {
 
 export async function updateHomepageConfig(req, res) {
   try {
-    const { welcomeVideoUrl, tourVideoUrl, historyVideoUrl, hrisLink } = req.body;
+    const { welcomeVideoUrl, tourVideoUrl, historyVideoUrl, hrisLink, feedbackFormUrl } = req.body;
     let config = await queryOne(`SELECT * FROM HomepageConfig LIMIT 1`, []);
     if (!config) {
       const id = genId();
-      await query(`INSERT INTO HomepageConfig (id, welcomeVideoUrl, tourVideoUrl, historyVideoUrl, hrisLink) VALUES (?,?,?,?,?)`, [id, welcomeVideoUrl || '', tourVideoUrl || '', historyVideoUrl || '', hrisLink || '']);
+      await query(`INSERT INTO HomepageConfig (id, welcomeVideoUrl, tourVideoUrl, historyVideoUrl, hrisLink, feedbackFormUrl) VALUES (?,?,?,?,?,?)`, [id, welcomeVideoUrl || '', tourVideoUrl || '', historyVideoUrl || '', hrisLink || '', feedbackFormUrl || '']);
     } else {
       await query(
-        `UPDATE HomepageConfig SET welcomeVideoUrl=?, tourVideoUrl=?, historyVideoUrl=?, hrisLink=? WHERE id=?`,
+        `UPDATE HomepageConfig SET welcomeVideoUrl=?, tourVideoUrl=?, historyVideoUrl=?, hrisLink=?, feedbackFormUrl=? WHERE id=?`,
         [
           welcomeVideoUrl !== undefined ? welcomeVideoUrl : config.welcomeVideoUrl,
           tourVideoUrl !== undefined ? tourVideoUrl : config.tourVideoUrl,
           historyVideoUrl !== undefined ? historyVideoUrl : config.historyVideoUrl,
           hrisLink !== undefined ? hrisLink : config.hrisLink,
+          feedbackFormUrl !== undefined ? feedbackFormUrl : (config.feedbackFormUrl || ''),
           config.id
         ]
       );
@@ -796,5 +825,213 @@ export async function upsertQuiz(req, res) {
   } catch (error) {
     console.error('upsertQuiz error:', error);
     res.status(500).json({ error: 'Failed to save quiz details', detail: error.message });
+  }
+}
+
+// =============================================================================
+// Training Records Management
+// =============================================================================
+
+export async function getTrainingRecords(req, res) {
+  try {
+    const records = await query(`
+      SELECT tr.*, u.fullName as employeeName, u.email as employeeEmail, u.employeeId
+      FROM TrainingRecord tr
+      LEFT JOIN \`User\` u ON tr.userId = u.id
+      ORDER BY tr.requestedAt DESC
+    `);
+    res.json({ records });
+  } catch (error) {
+    console.error('getTrainingRecords error:', error);
+    res.status(500).json({ error: 'Failed to retrieve training records' });
+  }
+}
+
+export async function reviewTrainingRecord(req, res) {
+  try {
+    const { id } = req.params;
+    const { status } = req.body; // 'APPROVED', 'REJECTED', 'ATTENDED'
+    if (!['APPROVED', 'REJECTED', 'ATTENDED'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status' });
+    }
+    await query(
+      `UPDATE TrainingRecord SET status = ?, attendedAt = ${status === 'ATTENDED' ? 'NOW()' : 'attendedAt'} WHERE id = ?`,
+      [status, id]
+    );
+    const record = await queryOne(`SELECT * FROM TrainingRecord WHERE id = ?`, [id]);
+    res.json({ record });
+  } catch (error) {
+    console.error('reviewTrainingRecord error:', error);
+    res.status(500).json({ error: 'Failed to update training record status' });
+  }
+}
+
+// =============================================================================
+// Dynamic Meeting Types CRUD
+// =============================================================================
+
+export async function getMeetingTypes(req, res) {
+  try {
+    const systemDefaults = [
+      { code: 'ORIENTATION', label: 'Orientation for New Employees' },
+      { code: 'ORIENTATION_1ON1', label: '1 on 1 Orientation with Onboarding Partner' },
+      { code: 'TARGET_SETTING', label: 'Target Setting Meeting' },
+      { code: 'COACHING_1MO', label: '1st Month Coaching' },
+      { code: 'COACHING_3MO', label: '3rd Month Coaching' },
+      { code: 'COACHING_6MO', label: '6th Month Coaching' },
+      { code: 'COACHING_1YR', label: '1st Year Coaching' },
+      { code: 'OATH_TAKING', label: 'Oath Taking ceremony' }
+    ];
+
+    for (const d of systemDefaults) {
+      await query(
+        `INSERT IGNORE INTO CustomMeetingType (id, code, label, isSystem) VALUES (?, ?, ?, true)`,
+        [genId(), d.code, d.label]
+      ).catch(() => {});
+    }
+
+    const meetingTypes = await query(`SELECT * FROM CustomMeetingType ORDER BY isSystem DESC, createdAt ASC`);
+    res.json({ meetingTypes });
+  } catch (error) {
+    console.error('getMeetingTypes error:', error);
+    res.status(500).json({ error: 'Failed to retrieve meeting types' });
+  }
+}
+
+export async function createMeetingType(req, res) {
+  try {
+    const { label } = req.body;
+    if (!label || !label.trim()) {
+      return res.status(400).json({ error: 'Label is required' });
+    }
+    const cleanLabel = label.trim();
+    const code = cleanLabel.toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 50);
+    const id = genId();
+    await query(
+      `INSERT INTO CustomMeetingType (id, code, label, isSystem) VALUES (?, ?, ?, false)`,
+      [id, code, cleanLabel]
+    );
+    const meetingType = await queryOne(`SELECT * FROM CustomMeetingType WHERE id = ?`, [id]);
+    res.status(201).json({ meetingType });
+  } catch (error) {
+    console.error('createMeetingType error:', error);
+    res.status(500).json({ error: 'Failed to create meeting type', detail: error.message });
+  }
+}
+
+export async function deleteMeetingType(req, res) {
+  try {
+    const { id } = req.params;
+    const existing = await queryOne(`SELECT * FROM CustomMeetingType WHERE id = ?`, [id]);
+    if (!existing) return res.status(404).json({ error: 'Meeting type not found' });
+    if (existing.isSystem) return res.status(400).json({ error: 'Cannot delete default system meeting type' });
+
+    await query(`DELETE FROM CustomMeetingType WHERE id = ?`, [id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('deleteMeetingType error:', error);
+    res.status(500).json({ error: 'Failed to delete meeting type' });
+  }
+}
+
+// =============================================================================
+// Supervisor Learning Video Carousel CRUD
+// =============================================================================
+
+export async function getSupervisorLearningVideos(req, res) {
+  try {
+    const videos = await query(`SELECT * FROM SupervisorLearningVideo ORDER BY \`order\` ASC, createdAt ASC`);
+    res.json({ videos });
+  } catch (error) {
+    console.error('getSupervisorLearningVideos error:', error);
+    res.status(500).json({ error: 'Failed to retrieve learning videos' });
+  }
+}
+
+export async function createSupervisorLearningVideo(req, res) {
+  try {
+    const { title, description, videoUrl, order } = req.body;
+    if (!title || !videoUrl) {
+      return res.status(400).json({ error: 'Title and Video URL are required' });
+    }
+    const id = genId();
+    await query(
+      `INSERT INTO SupervisorLearningVideo (id, title, description, videoUrl, \`order\`) VALUES (?, ?, ?, ?, ?)`,
+      [id, title.trim(), description || '', videoUrl.trim(), order || 0]
+    );
+    const video = await queryOne(`SELECT * FROM SupervisorLearningVideo WHERE id = ?`, [id]);
+    res.status(201).json({ video });
+  } catch (error) {
+    console.error('createSupervisorLearningVideo error:', error);
+    res.status(500).json({ error: 'Failed to add learning video' });
+  }
+}
+
+export async function deleteSupervisorLearningVideo(req, res) {
+  try {
+    const { id } = req.params;
+    await query(`DELETE FROM SupervisorLearningVideo WHERE id = ?`, [id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('deleteSupervisorLearningVideo error:', error);
+    res.status(500).json({ error: 'Failed to delete learning video' });
+  }
+}
+
+// =============================================================================
+// Employee Feedback Survey Responses & Export
+// =============================================================================
+
+export async function getFeedbackResponses(req, res) {
+  try {
+    const responses = await query(`
+      SELECT f.*, u.fullName as employeeName, u.email as employeeEmail, u.division
+      FROM EmployeeFeedbackSurvey f
+      LEFT JOIN \`User\` u ON f.userId = u.id
+      ORDER BY f.submittedAt DESC
+    `);
+    const formatted = responses.map(r => ({
+      ...r,
+      responses: typeof r.responses === 'string' ? JSON.parse(r.responses) : (r.responses || {})
+    }));
+    res.json({ responses: formatted });
+  } catch (error) {
+    console.error('getFeedbackResponses error:', error);
+    res.status(500).json({ error: 'Failed to retrieve feedback survey responses' });
+  }
+}
+
+export async function exportFeedbackResponsesCsv(req, res) {
+  try {
+    const responses = await query(`
+      SELECT f.*, u.fullName as employeeName, u.email as employeeEmail, u.employeeId, u.division
+      FROM EmployeeFeedbackSurvey f
+      LEFT JOIN \`User\` u ON f.userId = u.id
+      ORDER BY f.submittedAt DESC
+    `);
+
+    const rows = [
+      ['Submission ID', 'Employee Name', 'Employee ID', 'Email', 'Division', 'Submitted Date', 'Survey Responses JSON']
+    ];
+
+    for (const r of responses) {
+      rows.push([
+        r.id,
+        `"${(r.employeeName || '').replace(/"/g, '""')}"`,
+        `"${(r.employeeId || '').replace(/"/g, '""')}"`,
+        `"${(r.employeeEmail || '').replace(/"/g, '""')}"`,
+        `"${(r.division || '').replace(/"/g, '""')}"`,
+        `"${r.submittedAt || ''}"`,
+        `"${String(typeof r.responses === 'string' ? r.responses : JSON.stringify(r.responses || {})).replace(/"/g, '""')}"`
+      ]);
+    }
+
+    const csvContent = rows.map(r => r.join(',')).join('\n');
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="DTI11_Onboarding_Feedback_${Date.now()}.csv"`);
+    res.send(csvContent);
+  } catch (error) {
+    console.error('exportFeedbackResponsesCsv error:', error);
+    res.status(500).json({ error: 'Failed to export feedback survey responses' });
   }
 }
