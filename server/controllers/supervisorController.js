@@ -1,5 +1,6 @@
-import { query, queryOne } from '../utils/db.js';
+import { query, queryOne, genId } from '../utils/db.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
+import { sendMeetingScheduledEmail, sendMeetingPostponedEmail } from '../services/emailService.js';
 
 export async function getSupervisees(req, res) {
   try {
@@ -15,7 +16,7 @@ export async function getSupervisees(req, res) {
        LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
        LEFT JOIN OnboardingRecord r ON u.id = r.userId
        LEFT JOIN Phase p ON r.phaseId = p.id
-       WHERE u.role = 'EMPLOYEE' ${isFullAccess ? '' : 'AND u.supervisorId = ?'}`,
+       WHERE (u.role = 'EMPLOYEE' OR u.role = 'PEER_PARTNER' OR u.role IS NOT NULL) ${isFullAccess ? '' : 'AND u.supervisorId = ?'}`,
       isFullAccess ? [] : [supervisorId]
     );
 
@@ -285,7 +286,7 @@ export async function getMeetings(req, res) {
         []
       );
     } else {
-      const supervisees = await query(`SELECT id FROM \`User\` WHERE supervisorId = ? AND role = 'EMPLOYEE'`, [userId]);
+      const supervisees = await query(`SELECT id FROM \`User\` WHERE supervisorId = ?`, [userId]);
       const superviseeIds = supervisees.map(s => s.id);
       const params = [userId];
       let idClause = '';
@@ -336,6 +337,25 @@ export async function scheduleMeeting(req, res) {
     );
 
     const meeting = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);
+
+    // Send email notification to employee if their email notifications are enabled
+    try {
+      const empSettings = await queryOne(`SELECT emailNotifications FROM UserSettings WHERE userId = ?`, [employeeId]);
+      if (!empSettings || (empSettings.emailNotifications !== false && empSettings.emailNotifications !== 0)) {
+        const supervisorUser = await queryOne(`SELECT fullName FROM \`User\` WHERE id = ?`, [supervisorId]);
+        const typeRecord = await queryOne(`SELECT label FROM CustomMeetingType WHERE code = ?`, [meetingType]);
+        sendMeetingScheduledEmail({
+          to: employee.email,
+          employeeName: employee.fullName,
+          meetingTypeLabel: typeRecord?.label || meetingType,
+          scheduledAt,
+          supervisorName: supervisorUser?.fullName || 'Your Supervisor'
+        }).catch(err => console.warn('[supervisor] failed to dispatch meeting scheduled email:', err.message));
+      }
+    } catch (e) {
+      console.warn('[supervisor] email notification check error:', e.message);
+    }
+
     res.status(201).json({
       meeting: {
         ...meeting,
@@ -398,6 +418,28 @@ export async function postponeMeeting(req, res) {
 
     await query(`UPDATE Meeting SET scheduledAt = ?, status = 'POSTPONED', completedAt = NULL WHERE id = ?`, [new Date(scheduledAt), id]);
     const updated = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);
+
+    // Send email notification to employee about rescheduled meeting
+    try {
+      const empSettings = await queryOne(`SELECT emailNotifications FROM UserSettings WHERE userId = ?`, [meeting.employeeId]);
+      if (!empSettings || (empSettings.emailNotifications !== false && empSettings.emailNotifications !== 0)) {
+        const empUser = await queryOne(`SELECT fullName, email FROM \`User\` WHERE id = ?`, [meeting.employeeId]);
+        const supervisorUser = await queryOne(`SELECT fullName FROM \`User\` WHERE id = ?`, [req.user.userId]);
+        const typeRecord = await queryOne(`SELECT label FROM CustomMeetingType WHERE code = ?`, [meeting.meetingType]);
+        if (empUser) {
+          sendMeetingPostponedEmail({
+            to: empUser.email,
+            employeeName: empUser.fullName,
+            meetingTypeLabel: typeRecord?.label || meeting.meetingType,
+            scheduledAt,
+            supervisorName: supervisorUser?.fullName || 'Your Supervisor'
+          }).catch(err => console.warn('[supervisor] failed to dispatch meeting postponed email:', err.message));
+        }
+      }
+    } catch (e) {
+      console.warn('[supervisor] email notification check error:', e.message);
+    }
+
     res.json({ meeting: updated });
   } catch (error) {
     res.status(500).json({ error: error.message || 'Failed to postpone meeting' });
@@ -550,6 +592,47 @@ export async function getMeetingTypes(req, res) {
   }
 }
 
+export async function createMeetingType(req, res) {
+  try {
+    const { label } = req.body;
+    if (!label || !label.trim()) {
+      return res.status(400).json({ error: 'Meeting type label is required' });
+    }
+    const cleanLabel = label.trim();
+    let code = cleanLabel.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 45);
+    if (!code) code = 'CUSTOM_MEETING';
+    const existing = await queryOne(`SELECT id FROM CustomMeetingType WHERE code = ?`, [code]);
+    if (existing) {
+      code = `${code}_${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    }
+    const id = genId();
+    await query(
+      `INSERT INTO CustomMeetingType (id, code, label, isSystem) VALUES (?, ?, ?, false)`,
+      [id, code, cleanLabel]
+    );
+    const meetingType = await queryOne(`SELECT * FROM CustomMeetingType WHERE id = ?`, [id]);
+    res.status(201).json({ meetingType });
+  } catch (error) {
+    console.error('supervisor createMeetingType error:', error);
+    res.status(500).json({ error: 'Failed to create meeting type', detail: error.message });
+  }
+}
+
+export async function deleteMeetingType(req, res) {
+  try {
+    const { id } = req.params;
+    const existing = await queryOne(`SELECT * FROM CustomMeetingType WHERE id = ?`, [id]);
+    if (!existing) return res.status(404).json({ error: 'Meeting type not found' });
+    if (existing.isSystem) return res.status(400).json({ error: 'Cannot delete default system meeting type' });
+
+    await query(`DELETE FROM CustomMeetingType WHERE id = ?`, [id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('supervisor deleteMeetingType error:', error);
+    res.status(500).json({ error: 'Failed to delete meeting type' });
+  }
+}
+
 export async function getSupervisorLearningVideos(req, res) {
   try {
     const videos = await query(`SELECT * FROM SupervisorLearningVideo ORDER BY \`order\` ASC, createdAt ASC`);
@@ -557,5 +640,35 @@ export async function getSupervisorLearningVideos(req, res) {
   } catch (error) {
     console.error('getSupervisorLearningVideos error:', error);
     res.status(500).json({ error: 'Failed to retrieve learning videos' });
+  }
+}
+
+export async function createSupervisorLearningVideo(req, res) {
+  try {
+    const { title, description, videoUrl, order, category } = req.body;
+    if (!title || !videoUrl) {
+      return res.status(400).json({ error: 'Title and Video URL are required' });
+    }
+    const id = genId();
+    await query(
+      `INSERT INTO SupervisorLearningVideo (id, title, description, videoUrl, category, \`order\`) VALUES (?, ?, ?, ?, ?, ?)`,
+      [id, title.trim(), description || '', videoUrl.trim(), category || 'Coaching & Mentoring', Number(order) || 0]
+    );
+    const video = await queryOne(`SELECT * FROM SupervisorLearningVideo WHERE id = ?`, [id]);
+    res.status(201).json({ video });
+  } catch (error) {
+    console.error('createSupervisorLearningVideo error:', error);
+    res.status(500).json({ error: 'Failed to add learning video' });
+  }
+}
+
+export async function deleteSupervisorLearningVideo(req, res) {
+  try {
+    const { id } = req.params;
+    await query(`DELETE FROM SupervisorLearningVideo WHERE id = ?`, [id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('deleteSupervisorLearningVideo error:', error);
+    res.status(500).json({ error: 'Failed to delete learning video' });
   }
 }

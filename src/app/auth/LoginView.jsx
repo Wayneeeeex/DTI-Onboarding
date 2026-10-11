@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Shield,
   FileText,
@@ -17,7 +17,10 @@ import {
   HelpCircle,
   Sparkles,
   Compass,
-  CheckCircle2
+  CheckCircle2,
+  ShieldCheck,
+  RotateCcw,
+  ArrowLeft
 } from "lucide-react";
 import { C, shadow, brand } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
@@ -37,6 +40,25 @@ export default function LoginView({ onAuthSuccess }) {
   const [error, setError] = useState(null);
   const [showForgotModal, setShowForgotModal] = useState(false);
 
+  // 2FA Email Verification States
+  const [step, setStep] = useState("credentials"); // "credentials" | "twoFactor"
+  const [twoFactorToken, setTwoFactorToken] = useState("");
+  const [twoFactorEmailMasked, setTwoFactorEmailMasked] = useState("");
+  const [devOtpCode, setDevOtpCode] = useState(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendSuccess, setResendSuccess] = useState(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown(prev => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
   async function handleSubmit(e) {
     e?.preventDefault();
     setError(null);
@@ -47,6 +69,14 @@ export default function LoginView({ onAuthSuccess }) {
     setLoading(true);
     try {
       const result = await api.auth.login(email.trim().toLowerCase(), password);
+      if (result.requiresTwoFactor) {
+        setTwoFactorToken(result.twoFactorToken);
+        setTwoFactorEmailMasked(result.emailMasked);
+        setDevOtpCode(result.devOtpCode || null);
+        setStep("twoFactor");
+        setResendCooldown(60);
+        return;
+      }
       onAuthSuccess(result.accessToken || result.token, result.user);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -57,6 +87,47 @@ export default function LoginView({ onAuthSuccess }) {
       }
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleVerifyOtp(e) {
+    e?.preventDefault();
+    setError(null);
+    const cleanCode = otpCode.trim().replace(/\s+/g, "");
+    if (!cleanCode || cleanCode.length < 6) {
+      setError("Please enter the complete 6-digit security code.");
+      return;
+    }
+    setVerifyingOtp(true);
+    try {
+      const result = await api.auth.verifyTwoFactor(twoFactorToken, cleanCode);
+      onAuthSuccess(result.accessToken || result.token, result.user);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Failed to verify code. Please check your connection and try again.");
+      }
+    } finally {
+      setVerifyingOtp(false);
+    }
+  }
+
+  async function handleResendCode() {
+    if (resendCooldown > 0 || resending) return;
+    setResending(true);
+    setError(null);
+    setResendSuccess(null);
+    try {
+      const res = await api.auth.resendTwoFactor(twoFactorToken);
+      if (res.devOtpCode) setDevOtpCode(res.devOtpCode);
+      setResendSuccess("A new security code has been sent to your email.");
+      setResendCooldown(60);
+      setOtpCode("");
+    } catch (err) {
+      setError(err.message || "Failed to resend code.");
+    } finally {
+      setResending(false);
     }
   }
 
@@ -243,7 +314,7 @@ export default function LoginView({ onAuthSuccess }) {
                 Republic of the Philippines
               </div>
               <div style={{ fontSize: 13, fontWeight: 700, color: "#ffffff" }}>
-                Department of Trade and Industry Region 11
+                Department of Trade and Industry 11
               </div>
             </div>
           </div>
@@ -258,7 +329,7 @@ export default function LoginView({ onAuthSuccess }) {
               margin: "0 0 14px"
             }}
           >
-            Welcome to DTI Region 11 — <br />
+            Welcome to DTI Region 11 <br />
             <span
               style={{
                 background: "linear-gradient(135deg, #4e9ad9 0%, #42b3b1 100%)",
@@ -346,7 +417,7 @@ export default function LoginView({ onAuthSuccess }) {
         </div>
       </div>
 
-      {/* ── Right Glassmorphic Form Panel (EXACT UNTOUCHED ORIGINAL) ── */}
+      {/* ── Right Glassmorphic Form Panel ── */}
       <div
         style={{
           flex: 1,
@@ -358,15 +429,324 @@ export default function LoginView({ onAuthSuccess }) {
           zIndex: 10
         }}
       >
-        <form
-          onSubmit={handleSubmit}
-          style={{
-            width: "100%",
-            maxWidth: 440,
-            animation: "fadeInUp 0.5s ease-out"
-          }}
-        >
-          {/* Form Header */}
+        {step === "twoFactor" ? (
+          <form
+            onSubmit={handleVerifyOtp}
+            style={{
+              width: "100%",
+              maxWidth: 440,
+              animation: "fadeInUp 0.4s ease-out"
+            }}
+          >
+            {/* Form Header */}
+            <div style={{ textAlign: "center", marginBottom: 28 }}>
+              <div
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 18,
+                  background: isDark ? "rgba(66, 179, 177, 0.15)" : "rgba(66, 179, 177, 0.12)",
+                  border: "1px solid rgba(66, 179, 177, 0.3)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  marginBottom: 12
+                }}
+              >
+                <ShieldCheck size={26} color={C.teal} strokeWidth={2.2} />
+              </div>
+              <h2
+                style={{
+                  fontSize: 26,
+                  fontWeight: 800,
+                  color: C.midnight,
+                  letterSpacing: "-0.035em",
+                  margin: "0 0 6px"
+                }}
+              >
+                Two-Factor Security
+              </h2>
+              <p
+                style={{
+                  fontSize: 14,
+                  color: C.slate,
+                  margin: 0,
+                  fontWeight: 400,
+                  lineHeight: 1.5
+                }}
+              >
+                Enter the 6-digit verification code sent to:
+                <br />
+                <strong style={{ color: C.midnight }}>{twoFactorEmailMasked}</strong>
+              </p>
+            </div>
+
+            {/* Elevated Glass Card */}
+            <div
+              style={{
+                background: isDark
+                  ? "rgba(16, 29, 43, 0.85)"
+                  : "rgba(255, 255, 255, 0.95)",
+                borderRadius: 28,
+                boxShadow: isDark
+                  ? "0 20px 50px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255,255,255,0.08)"
+                  : "0 20px 48px rgba(11, 54, 88, 0.08), 0 1px 3px rgba(0,0,0,0.05)",
+                padding: "36px 32px 32px",
+                border: isDark
+                  ? "1px solid rgba(255,255,255,0.08)"
+                  : `1px solid ${C.seaFog}`,
+                backdropFilter: "blur(16px)"
+              }}
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+                {devOtpCode && (
+                  <div
+                    style={{
+                      background: isDark ? "rgba(78, 154, 217, 0.15)" : "#eef6fd",
+                      border: "1px dashed #4e9ad9",
+                      borderRadius: 12,
+                      padding: "10px 14px",
+                      fontSize: 12,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      color: C.signal
+                    }}
+                  >
+                    <span>
+                      Dev Code: <strong style={{ letterSpacing: 1.5 }}>{devOtpCode}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOtpCode(devOtpCode)}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: C.signal,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        textDecoration: "underline",
+                        fontSize: 11
+                      }}
+                    >
+                      Auto-fill
+                    </button>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="otpCode"
+                    style={{
+                      display: "block",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: C.slate,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.08em",
+                      marginBottom: 8,
+                      textAlign: "center"
+                    }}
+                  >
+                    6-Digit Security Code
+                  </label>
+                  <input
+                    id="otpCode"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    maxLength={6}
+                    placeholder="••••••"
+                    value={otpCode}
+                    onChange={e => {
+                      const val = e.target.value.replace(/[^0-9]/g, "").slice(0, 6);
+                      setOtpCode(val);
+                      setError(null);
+                    }}
+                    style={{
+                      width: "100%",
+                      padding: "14px",
+                      fontSize: 26,
+                      fontWeight: 800,
+                      letterSpacing: "12px",
+                      textAlign: "center",
+                      fontFamily: "monospace",
+                      borderRadius: 14,
+                      border: isDark ? "1px solid rgba(255,255,255,0.18)" : `1px solid ${C.seaFog}`,
+                      background: isDark ? "rgba(255,255,255,0.04)" : "#f8fafc",
+                      color: C.midnight,
+                      outline: "none",
+                      boxShadow: "inset 0 2px 4px rgba(0,0,0,0.04)"
+                    }}
+                  />
+                  <div style={{ textAlign: "center", fontSize: 11, color: C.slate, marginTop: 6 }}>
+                    Expires in 10 minutes • Single-use code
+                  </div>
+                </div>
+
+                {resendSuccess && (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "10px 14px",
+                      borderRadius: 12,
+                      background: "#eaf7f6",
+                      border: `1px solid rgba(66, 179, 177, 0.25)`,
+                      color: C.teal,
+                      fontSize: 12,
+                      fontWeight: 600
+                    }}
+                  >
+                    <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
+                    <div>{resendSuccess}</div>
+                  </div>
+                )}
+
+                {error && (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 10,
+                      padding: "12px 16px",
+                      borderRadius: 14,
+                      background: C.redTint,
+                      border: "1px solid rgba(212,24,61,0.25)",
+                      color: C.red,
+                      fontSize: 13,
+                      lineHeight: 1.5,
+                      fontWeight: 500,
+                      animation: "fadeInUp 0.3s ease-out"
+                    }}
+                  >
+                    <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                    <div>{error}</div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={verifyingOtp || otpCode.length < 6}
+                  style={{
+                    width: "100%",
+                    marginTop: 8,
+                    padding: "15px 24px",
+                    borderRadius: 16,
+                    border: "none",
+                    background: verifyingOtp || otpCode.length < 6
+                      ? (isDark ? "rgba(78,154,217,0.3)" : "#a2c9ea")
+                      : "linear-gradient(135deg, #4e9ad9 0%, #3a87c5 100%)",
+                    color: "#ffffff",
+                    fontFamily: "Figtree, sans-serif",
+                    fontSize: 15,
+                    fontWeight: 700,
+                    cursor: verifyingOtp || otpCode.length < 6 ? "not-allowed" : "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 10,
+                    boxShadow: "0 6px 20px rgba(78,154,217,0.35)",
+                    transition: "all 0.2s ease"
+                  }}
+                >
+                  {verifyingOtp ? (
+                    <>
+                      <Loader2 size={18} style={{ animation: "spin 0.8s linear infinite" }} />
+                      Verifying Security Code...
+                    </>
+                  ) : (
+                    <>
+                      Verify & Sign In
+                      <ArrowRight size={18} />
+                    </>
+                  )}
+                </button>
+
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    paddingTop: 12,
+                    borderTop: `1px solid ${C.seaFog}`
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep("credentials");
+                      setOtpCode("");
+                      setError(null);
+                      setResendSuccess(null);
+                    }}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      fontSize: 13,
+                      color: C.slate,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      padding: 0
+                    }}
+                  >
+                    <ArrowLeft size={14} />
+                    Back to Sign In
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={resendCooldown > 0 || resending}
+                    onClick={handleResendCode}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      fontSize: 13,
+                      color: resendCooldown > 0 || resending ? C.slate : C.signal,
+                      fontWeight: 700,
+                      cursor: resendCooldown > 0 || resending ? "not-allowed" : "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      padding: 0,
+                      opacity: resendCooldown > 0 || resending ? 0.6 : 1
+                    }}
+                  >
+                    {resending ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <RotateCcw size={13} />
+                    )}
+                    {resendCooldown > 0 ? `Resend Code (${resendCooldown}s)` : "Resend Code"}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer Security Notice */}
+            <div style={{ textAlign: "center", marginTop: 24 }}>
+              <p style={{ fontSize: 12, color: C.slate, margin: 0, lineHeight: 1.6 }}>
+                Protected under the Philippine Government Digital Identity Framework v3.2.
+                <br />
+                Authorized personnel only. All login activities are logged.
+              </p>
+            </div>
+          </form>
+        ) : (
+          <form
+            onSubmit={handleSubmit}
+            style={{
+              width: "100%",
+              maxWidth: 440,
+              animation: "fadeInUp 0.5s ease-out"
+            }}
+          >
+            {/* Form Header */}
           <div style={{ textAlign: "center", marginBottom: 28 }}>
             <div
               style={{
@@ -595,6 +975,7 @@ export default function LoginView({ onAuthSuccess }) {
             </p>
           </div>
         </form>
+        )}
       </div>
 
       {/* ── Forgot Password Modal ── */}

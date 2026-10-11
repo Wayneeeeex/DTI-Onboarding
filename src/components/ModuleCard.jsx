@@ -1,4 +1,4 @@
-import { FileText, ChevronRight, CheckCircle2 } from "lucide-react";
+import { FileText, ChevronRight, CheckCircle2, Lock } from "lucide-react";
 import { C, shadow } from "../lib/theme";
 import { moduleIconMap, moduleAccent } from "../lib/utils";
 import StatusBadge from "./ui/StatusBadge";
@@ -10,10 +10,10 @@ export default function ModuleCard({
   const Icon = moduleIconMap[mod.iconKey] || moduleIconMap[mod.type?.toLowerCase()] || FileText;
   const accent = moduleAccent(mod.status) || { color: C.signal, bg: C.ice };
   const isLocked = mod.status === "locked";
-  return <div onClick={() => onOpen(mod)} className="glass-card-elevated" style={{
+  return <div onClick={() => !isLocked && onOpen(mod)} className="glass-card-elevated" style={{
     borderRadius: 20,
     overflow: "hidden",
-    cursor: "pointer",
+    cursor: isLocked ? "not-allowed" : "pointer",
     display: "flex",
     flexDirection: "column",
     opacity: isLocked ? 0.75 : 1
@@ -143,6 +143,8 @@ export default function ModuleCard({
               fontWeight: 600,
               color: C.slate
             }}>
+              <Lock size={12} />
+              Locked
             </span>
           ) : (
             <button onClick={e => {

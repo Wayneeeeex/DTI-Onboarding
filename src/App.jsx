@@ -58,6 +58,16 @@ export default function App() {
       // ignore
     }
   }
+
+  useEffect(() => {
+    function handleUnauthorized() {
+      console.warn("[auth] Session expired or unauthorized, resetting auth state...");
+      handleLogout();
+    }
+    window.addEventListener("dti:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("dti:unauthorized", handleUnauthorized);
+  }, []);
+
   if (restoringSession) return <ThemeProvider><FullScreenLoader /></ThemeProvider>;
 
     return (

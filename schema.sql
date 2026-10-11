@@ -37,6 +37,7 @@ CREATE TABLE `UserSettings` (
     `emailNotifications` BOOLEAN NOT NULL DEFAULT true,
     `darkMode` BOOLEAN NOT NULL DEFAULT false,
     `timezone` VARCHAR(191) NOT NULL DEFAULT 'Asia/Manila',
+    `twoFactorEnabled` BOOLEAN NOT NULL DEFAULT true,
 
     UNIQUE INDEX `UserSettings_userId_key`(`userId`),
     PRIMARY KEY (`id`)
@@ -368,4 +369,17 @@ CREATE TABLE IF NOT EXISTS `FeedbackResponse` (
 
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS `TwoFactorCode` (
+    `id` VARCHAR(191) NOT NULL,
+    `userId` VARCHAR(191) NOT NULL,
+    `code` VARCHAR(10) NOT NULL,
+    `expiresAt` DATETIME NOT NULL,
+    `createdAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY (`id`),
+    INDEX `TwoFactorCode_userId_idx`(`userId`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 

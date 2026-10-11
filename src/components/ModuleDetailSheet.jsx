@@ -34,7 +34,7 @@ export default function ModuleDetailSheet({
   const videoGateBlocking = !!getModuleVideoUrl(module) && watchedVideoId !== module.id;
 
   const handleCompleteModule = async () => {
-    if (!module || completing) return;
+    if (!module || completing || module.status === "locked") return;
     setCompleting(true);
     try {
       if (token) {
@@ -45,7 +45,7 @@ export default function ModuleDetailSheet({
       alert(`🎉 "${module.title}" marked as completed!`);
     } catch (err) {
       console.warn("Failed to update progress:", err);
-      alert("Unable to mark module as complete. Please try again.");
+      alert(err?.message || "Unable to mark module as complete. Please try again.");
     } finally {
       setCompleting(false);
     }

@@ -2,8 +2,47 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { query, queryOne, genId } from '../utils/db.js';
 import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, newTokenId, generateAccessToken, generateRefreshToken } from '../services/tokenService.js';
+import { sendTwoFactorOtpEmail } from '../services/emailService.js';
 
 const isProd = process.env.NODE_ENV === 'production';
+
+async function issueSession(user, res) {
+  const accessToken = generateAccessToken(user, res);
+  const tokenId = newTokenId();
+  const refreshToken = generateRefreshToken(user.id, tokenId, res);
+  await storeRefreshToken(user.id, tokenId);
+
+  res.cookie('refreshToken', refreshToken, {
+    httpOnly: true, secure: isProd, sameSite: isProd ? 'strict' : 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000
+  });
+
+  const userData = {
+    employeeId: user.employeeId, id: user.id, fullName: user.fullName,
+    email: user.email, role: user.role, mustChangePassword: user.mustChangePassword
+  };
+
+  if (user.role === 'EMPLOYEE' || user.role === 'DEVELOPER') {
+    let record = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]);
+    if (!record) {
+      const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
+      const recId = genId();
+      await query(
+        `INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?, ?, ?, NOW(), false)`,
+        [recId, user.id, firstPhase?.id || null]
+      );
+      record = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]);
+    }
+
+    const progress = await computeEmployeeProgress(user.id);
+    userData.stepsComplete = progress.stepsComplete;
+    userData.stepsTotal = progress.stepsTotal;
+    userData.progressPercent = progress.progressPercent;
+    userData.startDate = record?.startDate ? new Date(record.startDate).toLocaleDateString() : null;
+  }
+
+  return { accessToken, token: accessToken, user: userData };
+}
 
 export async function login(req, res) {
   try {
@@ -24,44 +63,140 @@ export async function login(req, res) {
     const isValidPassword = await bcrypt.compare(password, user.passwordHash);
     if (!isValidPassword) return res.status(401).json({ error: 'Invalid credentials' });
 
-    const accessToken = generateAccessToken(user, res);
-    const tokenId = newTokenId();
-    const refreshToken = generateRefreshToken(user.id, tokenId, res);
-    await storeRefreshToken(user.id, tokenId);
+    // Check if 2FA via Email OTP is enabled for this user
+    const userSettings = await queryOne(
+      `SELECT * FROM UserSettings WHERE userId = ?`,
+      [user.id]
+    );
 
-    res.cookie('refreshToken', refreshToken, {
-      httpOnly: true, secure: isProd, sameSite: isProd ? 'strict' : 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000
-    });
+    const is2FA = userSettings ? (userSettings.twoFactorEnabled !== false && userSettings.twoFactorEnabled !== 0) : true;
 
-    const userData = {
-      employeeId: user.employeeId, id: user.id, fullName: user.fullName,
-      email: user.email, role: user.role, mustChangePassword: user.mustChangePassword
-    };
+    if (is2FA) {
+      const code = Math.floor(100000 + Math.random() * 900000).toString();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-    if (user.role === 'EMPLOYEE' || user.role === 'DEVELOPER') {
-      let record = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]);
-      if (!record) {
-        const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
-        const recId = genId();
-        await query(
-          `INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?, ?, ?, NOW(), false)`,
-          [recId, user.id, firstPhase?.id || null]
-        );
-        record = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]);
-      }
+      await query(`DELETE FROM TwoFactorCode WHERE userId = ?`, [user.id]);
+      await query(
+        `INSERT INTO TwoFactorCode (id, userId, code, expiresAt) VALUES (?, ?, ?, ?)`,
+        [genId(), user.id, code, expiresAt]
+      );
 
-      const progress = await computeEmployeeProgress(user.id);
-      userData.stepsComplete = progress.stepsComplete;
-      userData.stepsTotal = progress.stepsTotal;
-      userData.progressPercent = progress.progressPercent;
-      userData.startDate = record?.startDate ? new Date(record.startDate).toLocaleDateString() : null;
+      await sendTwoFactorOtpEmail({ to: user.email, fullName: user.fullName, code });
+
+      const secret = process.env.JWT_SECRET || 'secret';
+      const twoFactorToken = jwt.sign(
+        { userId: user.id, isTwoFactorPending: true },
+        secret,
+        { expiresIn: '10m' }
+      );
+
+      const parts = user.email.split('@');
+      const namePart = parts[0] || '';
+      const domainPart = parts[1] || '';
+      const maskedName = namePart.length <= 2
+        ? namePart[0] + '*'
+        : namePart[0] + '*'.repeat(Math.min(namePart.length - 2, 5)) + namePart[namePart.length - 1];
+      const emailMasked = `${maskedName}@${domainPart}`;
+
+      return res.json({
+        requiresTwoFactor: true,
+        twoFactorToken,
+        emailMasked,
+        ...(!isProd ? { devOtpCode: code } : {})
+      });
     }
 
-    res.json({ accessToken, token: accessToken, user: userData });
+    const sessionData = await issueSession(user, res);
+    res.json(sessionData);
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+export async function verifyTwoFactor(req, res) {
+  try {
+    const { twoFactorToken, code } = req.body;
+    if (!twoFactorToken || !code) {
+      return res.status(400).json({ error: 'Verification code and session token are required' });
+    }
+
+    const secret = process.env.JWT_SECRET || 'secret';
+    let decoded;
+    try {
+      decoded = jwt.verify(twoFactorToken, secret);
+    } catch (e) {
+      return res.status(401).json({ error: 'Verification session has expired. Please sign in again.' });
+    }
+
+    if (!decoded.userId || !decoded.isTwoFactorPending) {
+      return res.status(401).json({ error: 'Invalid verification session' });
+    }
+
+    const cleanCode = code.toString().trim().replace(/\s+/g, '');
+    const record = await queryOne(
+      `SELECT * FROM TwoFactorCode WHERE userId = ? AND code = ? AND expiresAt > NOW() ORDER BY createdAt DESC LIMIT 1`,
+      [decoded.userId, cleanCode]
+    );
+
+    if (!record) {
+      return res.status(400).json({ error: 'Invalid or expired verification code. Please check your email and try again.' });
+    }
+
+    await query(`DELETE FROM TwoFactorCode WHERE userId = ?`, [decoded.userId]);
+
+    const user = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [decoded.userId]);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    if (user.role === 'DEVELOPER' && isProd) {
+      return res.status(401).json({ error: 'Developer accounts are disabled in production' });
+    }
+
+    const sessionData = await issueSession(user, res);
+    res.json(sessionData);
+  } catch (error) {
+    console.error('verifyTwoFactor error:', error);
+    res.status(500).json({ error: 'Failed to verify security code' });
+  }
+}
+
+export async function resendTwoFactor(req, res) {
+  try {
+    const { twoFactorToken } = req.body;
+    if (!twoFactorToken) {
+      return res.status(400).json({ error: 'Session token is required' });
+    }
+
+    const secret = process.env.JWT_SECRET || 'secret';
+    let decoded;
+    try {
+      decoded = jwt.verify(twoFactorToken, secret);
+    } catch (e) {
+      return res.status(401).json({ error: 'Verification session has expired. Please sign in again.' });
+    }
+
+    const user = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [decoded.userId]);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await query(`DELETE FROM TwoFactorCode WHERE userId = ?`, [user.id]);
+    await query(
+      `INSERT INTO TwoFactorCode (id, userId, code, expiresAt) VALUES (?, ?, ?, ?)`,
+      [genId(), user.id, code, expiresAt]
+    );
+
+    await sendTwoFactorOtpEmail({ to: user.email, fullName: user.fullName, code });
+
+    res.json({
+      success: true,
+      message: 'A new security code has been sent to your email.',
+      ...(!isProd ? { devOtpCode: code } : {})
+    });
+  } catch (error) {
+    console.error('resendTwoFactor error:', error);
+    res.status(500).json({ error: 'Failed to resend security code' });
   }
 }
 

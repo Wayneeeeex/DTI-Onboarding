@@ -19,8 +19,6 @@ export async function getMyModules(req, res) {
       progressMap[p.moduleId] = p.status;
     });
 
-    let previousCompleted = true; // The first module is sequentially unlocked
-
     const modulesWithStatus = allModules.map(module => {
       const now = new Date();
       let finalStatus = progressMap[module.id] || 'NOT_STARTED';
@@ -39,14 +37,7 @@ export async function getMyModules(req, res) {
         if (module.openAt && now < new Date(module.openAt)) {
           finalStatus = 'LOCKED';
           lockedReason = 'SCHEDULED';
-        } else if (!previousCompleted) {
-          finalStatus = 'LOCKED';
-          lockedReason = 'PREVIOUS_INCOMPLETE';
         }
-      }
-
-      if (finalStatus !== 'COMPLETED') {
-        previousCompleted = false;
       }
 
       return {
@@ -58,7 +49,7 @@ export async function getMyModules(req, res) {
         order: module.order,
         openAt: module.openAt,
         status: finalStatus.toLowerCase().replace('_', '-'),
-        progress: finalStatus === 'COMPLETED' ? 100 : 0,
+        progress: finalStatus === 'COMPLETED' ? 100 : (finalStatus === 'IN_PROGRESS' ? 50 : 0),
         lockedReason
       };
     });
@@ -86,6 +77,18 @@ export async function updateProgress(req, res) {
     }
 
     const { watchTimeSecs, status } = parsed.data;
+
+    const mod = await queryOne(
+      `SELECT * FROM OnboardingModule WHERE id = ? AND isArchived = false`,
+      [id]
+    );
+    if (!mod) {
+      return res.status(404).json({ error: 'Module not found' });
+    }
+    const now = new Date();
+    if (mod.openAt && now < new Date(mod.openAt)) {
+      return res.status(403).json({ error: 'This module is scheduled to open at a later date' });
+    }
 
     const existing = await queryOne(
       `SELECT * FROM UserModuleProgress WHERE userId = ? AND moduleId = ?`,

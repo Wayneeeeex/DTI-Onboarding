@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Calendar, Plus, CheckCircle2, AlertCircle, X, ChevronRight, Check, Clock, User, Trash, Loader2, AlertTriangle, CalendarRange } from "lucide-react";
+import { Calendar, Plus, CheckCircle2, AlertCircle, X, ChevronRight, Check, Clock, User, Trash, Trash2, Loader2, AlertTriangle, CalendarRange, SlidersHorizontal } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
@@ -9,13 +9,13 @@ import { useTheme } from "../../lib/ThemeContext";
 // Codes must match CustomMeetingType.code or a scheduled Meeting will not
 // match any MEETING_COMPLETED criterion.
 const defaultMeetingTypes = [
-  { value: "ORIENTATION", label: "Orientation for New Employees" },
-  { value: "TARGET_SETTING", label: "Target Setting Meeting" },
-  { value: "COACHING_1MO", label: "1st Month Coaching" },
-  { value: "COACHING_3MO", label: "3rd Month Coaching" },
-  { value: "COACHING_6MO", label: "6th Month Coaching" },
-  { value: "COACHING_1YR", label: "1st Year Coaching" },
-  { value: "OATH_TAKING", label: "Oath Taking ceremony" }
+  { value: "ORIENTATION", label: "Orientation for New Employees", isSystem: true },
+  { value: "TARGET_SETTING", label: "Target Setting Meeting", isSystem: true },
+  { value: "COACHING_1MO", label: "1st Month Coaching", isSystem: true },
+  { value: "COACHING_3MO", label: "3rd Month Coaching", isSystem: true },
+  { value: "COACHING_6MO", label: "6th Month Coaching", isSystem: true },
+  { value: "COACHING_1YR", label: "1st Year Coaching", isSystem: true },
+  { value: "OATH_TAKING", label: "Oath Taking ceremony", isSystem: true }
 ];
 
 export default function MeetingsPage({ token, user }) {
@@ -32,6 +32,15 @@ export default function MeetingsPage({ token, user }) {
   const [employeeId, setEmployeeId] = useState("");
   const [meetingType, setMeetingType] = useState("ORIENTATION");
   const [scheduledAt, setScheduledAt] = useState("");
+  const [showInlineAddType, setShowInlineAddType] = useState(false);
+  const [inlineTypeLabel, setInlineTypeLabel] = useState("");
+  const [addingInlineType, setAddingInlineType] = useState(false);
+
+  // Manage Meeting Types Modal State
+  const [isTypesModalOpen, setIsTypesModalOpen] = useState(false);
+  const [newTypeLabel, setNewTypeLabel] = useState("");
+  const [addingMeetingType, setAddingMeetingType] = useState(false);
+  const [deletingTypeId, setDeletingTypeId] = useState(null);
 
   // Postpone Modal State
   const [postponingMeeting, setPostponingMeeting] = useState(null);
@@ -51,10 +60,64 @@ export default function MeetingsPage({ token, user }) {
     try {
       const res = await api.supervisor.getMeetingTypes(token);
       if (res.meetingTypes && res.meetingTypes.length > 0) {
-        setMeetingTypes(res.meetingTypes.map(m => ({ value: m.code, label: m.label })));
+        setMeetingTypes(res.meetingTypes.map(m => ({
+          id: m.id,
+          value: m.code,
+          label: m.label,
+          isSystem: !!m.isSystem
+        })));
       }
     } catch (err) {
       console.warn("[supervisor] failed to load dynamic meeting types:", err);
+    }
+  }
+
+  async function handleCreateMeetingType(labelToCreate, andSelect = false) {
+    if (!labelToCreate || !labelToCreate.trim()) {
+      alert("Please enter a meeting type title.");
+      return null;
+    }
+    const clean = labelToCreate.trim();
+    try {
+      const res = await api.supervisor.createMeetingType(token, { label: clean });
+      const created = res.meetingType;
+      await loadMeetingTypes();
+      if (andSelect && created?.code) {
+        setMeetingType(created.code);
+      }
+      return created;
+    } catch (err) {
+      console.error("[supervisor] failed to create meeting type:", err);
+      alert(err.message || "Failed to create meeting type.");
+      return null;
+    }
+  }
+
+  async function handleDeleteMeetingType(id) {
+    if (!confirm("Are you sure you want to delete this custom meeting type? Existing completed meetings with this type will keep their record.")) return;
+    setDeletingTypeId(id);
+    try {
+      await api.supervisor.deleteMeetingType(token, id);
+      await loadMeetingTypes();
+    } catch (err) {
+      console.error("[supervisor] failed to delete meeting type:", err);
+      alert(err.message || "Failed to delete meeting type.");
+    } finally {
+      setDeletingTypeId(null);
+    }
+  }
+
+  async function handleInlineAdd() {
+    if (!inlineTypeLabel.trim()) return;
+    setAddingInlineType(true);
+    try {
+      const created = await handleCreateMeetingType(inlineTypeLabel, true);
+      if (created) {
+        setInlineTypeLabel("");
+        setShowInlineAddType(false);
+      }
+    } finally {
+      setAddingInlineType(false);
     }
   }
 
@@ -186,16 +249,40 @@ export default function MeetingsPage({ token, user }) {
             Schedule orientations and target setting/coaching milestones with onboarding employees.
           </p>
         </div>
-        {supervisees.length > 0 && (
-          <button onClick={() => setIsModalOpen(true)} style={{
-            background: C.signal, color: C.white, border: "none", borderRadius: 12,
-            padding: "10px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer",
-            display: "flex", alignItems: "center", gap: 6, boxShadow: "0 2px 8px rgba(78,154,217,0.22)"
-          }}>
-            <Plus size={16} />
-            Schedule Meeting
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <button
+            onClick={() => setIsTypesModalOpen(true)}
+            style={{
+              background: isDark ? "rgba(255,255,255,0.08)" : "#f8fafc",
+              color: C.midnight,
+              border: `1px solid ${C.seaFog}`,
+              borderRadius: 12,
+              padding: "10px 16px",
+              fontWeight: 700,
+              fontSize: 13,
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              boxShadow: shadow.sm
+            }}
+            title="Configure and add custom meeting types for scheduling dropdowns"
+          >
+            <SlidersHorizontal size={15} />
+            Configure Meeting Types
           </button>
-        )}
+
+          {supervisees.length > 0 && (
+            <button onClick={() => setIsModalOpen(true)} style={{
+              background: C.signal, color: C.white, border: "none", borderRadius: 12,
+              padding: "10px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer",
+              display: "flex", alignItems: "center", gap: 6, boxShadow: "0 2px 8px rgba(78,154,217,0.22)"
+            }}>
+              <Plus size={16} />
+              Schedule Meeting
+            </button>
+          )}
+        </div>
       </div>
 
       {meetings.length === 0 ? (
@@ -393,21 +480,97 @@ export default function MeetingsPage({ token, user }) {
               </div>
 
               <div>
-                <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase", marginBottom: 6 }}>
-                  Meeting Type
-                </label>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase" }}>
+                    Meeting Type
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowInlineAddType(!showInlineAddType)}
+                    style={{
+                      background: "none", border: "none", color: C.signal, fontSize: 11, fontWeight: 700,
+                      cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, padding: 0
+                    }}
+                  >
+                    <Plus size={13} />
+                    {showInlineAddType ? "Hide Quick Add" : "Add Custom Type"}
+                  </button>
+                </div>
                 <select
                   value={meetingType}
-                  onChange={e => setMeetingType(e.target.value)}
+                  onChange={e => {
+                    if (e.target.value === "__ADD_NEW__") {
+                      setShowInlineAddType(true);
+                    } else {
+                      setMeetingType(e.target.value);
+                    }
+                  }}
                   style={{
                     width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${C.seaFog}`,
                     background: C.canvas, fontSize: 13, fontFamily: "Figtree, sans-serif", color: C.midnight
                   }}
                 >
                   {meetingTypes.map(type => (
-                    <option key={type.value} value={type.value}>{type.label}</option>
+                    <option key={type.value} value={type.value}>
+                      {type.label} {type.isSystem === false ? "(Custom)" : ""}
+                    </option>
                   ))}
+                  <option value="__ADD_NEW__">+ Add Custom Meeting Type...</option>
                 </select>
+
+                {showInlineAddType && (
+                  <div style={{
+                    marginTop: 8, padding: "12px", borderRadius: 8,
+                    background: isDark ? "rgba(255,255,255,0.04)" : "#f1f5f9",
+                    border: `1px dashed ${C.signal}`
+                  }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: C.midnight, marginBottom: 6 }}>
+                      Quick Add Meeting Type to Dropdown
+                    </div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <input
+                        type="text"
+                        placeholder="e.g. Mid-Probationary Evaluation"
+                        value={inlineTypeLabel}
+                        onChange={e => setInlineTypeLabel(e.target.value)}
+                        onKeyDown={async e => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            await handleInlineAdd();
+                          }
+                        }}
+                        style={{
+                          flex: 1, padding: "8px 10px", borderRadius: 6, border: `1px solid ${C.seaFog}`,
+                          background: C.canvas, fontSize: 12, color: C.midnight
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleInlineAdd}
+                        disabled={addingInlineType || !inlineTypeLabel.trim()}
+                        style={{
+                          padding: "8px 12px", borderRadius: 6, border: "none",
+                          background: C.signal, color: "#fff", fontSize: 12, fontWeight: 700,
+                          cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4,
+                          opacity: addingInlineType || !inlineTypeLabel.trim() ? 0.6 : 1
+                        }}
+                      >
+                        {addingInlineType ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
+                        Save & Select
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setShowInlineAddType(false); setInlineTypeLabel(""); }}
+                        style={{
+                          padding: "8px 10px", borderRadius: 6, border: `1px solid ${C.seaFog}`,
+                          background: "none", color: C.slate, fontSize: 12, cursor: "pointer"
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -539,6 +702,181 @@ export default function MeetingsPage({ token, user }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Configure Meeting Types Modal */}
+      {isTypesModalOpen && (
+        <div style={{
+          position: "fixed", top: 0, left: 0, width: "100%", height: "100%",
+          background: "rgba(0, 0, 0, 0.4)", backdropFilter: "blur(4px)", zIndex: 120,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontFamily: "Figtree, sans-serif", padding: 16
+        }}>
+          <div style={{
+            background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
+            boxShadow: shadow.md, width: "100%", maxWidth: 540, maxHeight: "90vh",
+            display: "flex", flexDirection: "column", overflow: "hidden"
+          }}>
+            {/* Modal Header */}
+            <div style={{
+              padding: "18px 24px", borderBottom: `1px solid ${C.seaFog}`, display: "flex",
+              justifyContent: "space-between", alignItems: "center", background: isDark ? "#162638" : "#f8f9fa"
+            }}>
+              <div>
+                <h3 style={{ fontSize: 16, fontWeight: 800, color: C.midnight, margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+                  <SlidersHorizontal size={18} color={C.signal} />
+                  Meeting & Coaching Types Settings
+                </h3>
+                <p style={{ fontSize: 12, color: C.slate, margin: "4px 0 0" }}>
+                  Add custom meeting types to the scheduling dropdown list as much as needed.
+                </p>
+              </div>
+              <button
+                onClick={() => { setIsTypesModalOpen(false); setNewTypeLabel(""); }}
+                style={{
+                  background: "none", border: "none", cursor: "pointer", color: C.slate,
+                  padding: 4, borderRadius: "50%"
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div style={{ padding: "20px 24px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 18 }}>
+              {/* Add New Type Form */}
+              <div style={{
+                background: isDark ? "rgba(255,255,255,0.03)" : "#f8fafc",
+                border: `1px solid ${C.seaFog}`, borderRadius: 14, padding: "16px"
+              }}>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase", marginBottom: 8 }}>
+                  Add New Meeting Type
+                </label>
+                <form
+                  onSubmit={async e => {
+                    e.preventDefault();
+                    if (!newTypeLabel.trim()) return;
+                    setAddingMeetingType(true);
+                    try {
+                      await handleCreateMeetingType(newTypeLabel);
+                      setNewTypeLabel("");
+                    } finally {
+                      setAddingMeetingType(false);
+                    }
+                  }}
+                  style={{ display: "flex", gap: 8 }}
+                >
+                  <input
+                    type="text"
+                    placeholder="e.g. 90-Day Alignment, Department Check-in, Project Review"
+                    value={newTypeLabel}
+                    onChange={e => setNewTypeLabel(e.target.value)}
+                    style={{
+                      flex: 1, padding: "10px 12px", borderRadius: 8, border: `1px solid ${C.seaFog}`,
+                      background: C.canvas, fontSize: 13, fontFamily: "Figtree, sans-serif", color: C.midnight
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={addingMeetingType || !newTypeLabel.trim()}
+                    style={{
+                      padding: "10px 16px", borderRadius: 8, border: "none",
+                      background: C.signal, color: "#ffffff", fontWeight: 700, fontSize: 13,
+                      cursor: "pointer", display: "flex", alignItems: "center", gap: 6,
+                      opacity: addingMeetingType || !newTypeLabel.trim() ? 0.6 : 1
+                    }}
+                  >
+                    {addingMeetingType ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                    Add Type
+                  </button>
+                </form>
+              </div>
+
+              {/* Active Meeting Types List */}
+              <div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                  <h4 style={{ fontSize: 13, fontWeight: 700, color: C.midnight, margin: 0 }}>
+                    Active Dropdown Options ({meetingTypes.length})
+                  </h4>
+                  <span style={{ fontSize: 11, color: C.slate }}>
+                    {meetingTypes.filter(m => !m.isSystem).length} custom added
+                  </span>
+                </div>
+
+                <div style={{
+                  display: "flex", flexDirection: "column", gap: 8, maxHeight: 280,
+                  overflowY: "auto", paddingRight: 4
+                }}>
+                  {meetingTypes.map(m => (
+                    <div
+                      key={m.id || m.value}
+                      style={{
+                        padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`,
+                        background: isDark ? "rgba(255,255,255,0.02)" : C.canvas,
+                        display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {m.label}
+                        </div>
+                        <div style={{ fontSize: 10, color: C.slate, fontFamily: "monospace", marginTop: 2 }}>
+                          {m.value}
+                        </div>
+                      </div>
+
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{
+                          padding: "2px 8px", borderRadius: 6, fontSize: 10, fontWeight: 700,
+                          background: m.isSystem ? C.ice : "#eaf7f6",
+                          color: m.isSystem ? C.signal : C.teal
+                        }}>
+                          {m.isSystem ? "System Default" : "Custom"}
+                        </span>
+
+                        {!m.isSystem && m.id && (
+                          <button
+                            onClick={() => handleDeleteMeetingType(m.id)}
+                            disabled={deletingTypeId === m.id}
+                            style={{
+                              background: "none", border: "none", color: C.red,
+                              cursor: "pointer", padding: 4, display: "flex", alignItems: "center",
+                              borderRadius: 4
+                            }}
+                            title="Delete custom meeting type"
+                          >
+                            {deletingTypeId === m.id ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={14} />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{
+              padding: "14px 24px", borderTop: `1px solid ${C.seaFog}`,
+              display: "flex", justifyContent: "flex-end", background: isDark ? "#162638" : "#f8f9fa"
+            }}>
+              <button
+                type="button"
+                onClick={() => { setIsTypesModalOpen(false); setNewTypeLabel(""); }}
+                style={{
+                  padding: "8px 18px", borderRadius: 8, border: `1px solid ${C.seaFog}`,
+                  background: C.canvas, color: C.midnight, fontWeight: 700, fontSize: 13, cursor: "pointer"
+                }}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

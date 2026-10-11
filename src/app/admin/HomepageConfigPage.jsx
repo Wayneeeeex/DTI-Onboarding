@@ -26,6 +26,7 @@ export default function HomepageConfigPage({ token, onNavigate }) {
   // Supervisor Videos State
   const [learningVideos, setLearningVideos] = useState([]);
   const [newVideoTitle, setNewVideoTitle] = useState("");
+  const [newVideoCategory, setNewVideoCategory] = useState("Coaching & Mentoring");
   const [newVideoDesc, setNewVideoDesc] = useState("");
   const [newVideoUrl, setNewVideoUrl] = useState("");
   const [addingVideo, setAddingVideo] = useState(false);
@@ -134,6 +135,7 @@ export default function HomepageConfigPage({ token, onNavigate }) {
     try {
       await api.admin.createLearningVideo(token, {
         title: newVideoTitle.trim(),
+        category: newVideoCategory.trim() || "Coaching & Mentoring",
         description: newVideoDesc.trim(),
         videoUrl: newVideoUrl.trim(),
         order: learningVideos.length + 1
@@ -447,6 +449,17 @@ export default function HomepageConfigPage({ token, onNavigate }) {
                 placeholder="Video Title (e.g. Effective Coaching & Mentoring Framework)"
                 style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`, background: C.canvas, fontSize: 13, color: C.midnight }}
               />
+              <select
+                value={newVideoCategory}
+                onChange={e => setNewVideoCategory(e.target.value)}
+                style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: `1px solid ${C.seaFog}`, background: C.canvas, fontSize: 13, color: C.midnight, outline: "none" }}
+              >
+                <option value="Coaching & Mentoring">Coaching & Mentoring</option>
+                <option value="Effective Leadership">Effective Leadership</option>
+                <option value="Target Setting & Evaluation">Target Setting & Evaluation</option>
+                <option value="Workplace Integration">Workplace Integration</option>
+                <option value="General Guidance">General Guidance</option>
+              </select>
               <input
                 type="text"
                 value={newVideoDesc}
@@ -495,8 +508,13 @@ export default function HomepageConfigPage({ token, onNavigate }) {
                     }}
                   >
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight }}>{v.title}</div>
-                      <div style={{ fontSize: 12, color: C.slate, marginTop: 2 }}>{v.description}</div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 6, background: C.ice, color: C.signal, textTransform: "uppercase" }}>
+                          {v.category || "Coaching & Mentoring"}
+                        </span>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight }}>{v.title}</div>
+                      </div>
+                      <div style={{ fontSize: 12, color: C.slate, marginTop: 4 }}>{v.description}</div>
                       <div style={{ fontSize: 11, color: C.signal, marginTop: 4, wordBreak: "break-all" }}>{v.videoUrl}</div>
                     </div>
                     <button

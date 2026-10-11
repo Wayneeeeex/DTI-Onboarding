@@ -234,9 +234,25 @@ export default function CalendarPage({
                   {day}
                 </span>
                 {dayEvents.length > 3 && (
-                  <span style={{ fontSize: 9.5, fontWeight: 700, color: C.slate }}>
-                    +{dayEvents.length - 3}
-                  </span>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); openDay(key); }}
+                    title={`View all ${dayEvents.length} items for this day`}
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 800,
+                      color: C.signal,
+                      background: C.ice,
+                      border: `1px solid ${C.signal}44`,
+                      borderRadius: 6,
+                      padding: "2px 6px",
+                      cursor: "pointer",
+                      transition: "all 0.15s ease"
+                    }}
+                    onMouseEnter={(e) => e.currentTarget.style.background = `${C.signal}22`}
+                    onMouseLeave={(e) => e.currentTarget.style.background = C.ice}
+                  >
+                    +{dayEvents.length - 3} more
+                  </button>
                 )}
               </div>
 
@@ -364,28 +380,36 @@ export default function CalendarPage({
         </div>
       )}
 
-      {/* Day detail / add-note modal */}
+      {/* Day detail / add-note modal (enlarged prompt) */}
       {activeDay && (
         <div style={{
-          position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", backdropFilter: "blur(4px)",
-          zIndex: 1300, display: "flex", alignItems: "center", justifyContent: "center", padding: 16
+          position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", backdropFilter: "blur(5px)",
+          zIndex: 1300, display: "flex", alignItems: "center", justifyContent: "center", padding: 20
         }}>
           <div style={{
-            background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`, boxShadow: shadow.md,
-            width: "100%", maxWidth: 500, padding: 24, fontFamily: "Figtree, sans-serif",
+            background: C.canvas, borderRadius: 22, border: `1px solid ${C.seaFog}`, boxShadow: shadow.md,
+            width: "100%", maxWidth: 720, padding: "28px 32px", fontFamily: "Figtree, sans-serif",
             maxHeight: "88vh", overflowY: "auto"
           }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20, borderBottom: `1px solid ${C.seaFog}`, paddingBottom: 16 }}>
               <div>
-                <h3 style={{ fontSize: 16, fontWeight: 800, color: C.midnight, margin: 0 }}>
-                  {new Date(activeDay + "T00:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
-                </h3>
-                <p style={{ fontSize: 12, color: C.slate, margin: "2px 0 0" }}>
-                  Items scheduled on this day
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <h3 style={{ fontSize: 20, fontWeight: 800, color: C.midnight, margin: 0, letterSpacing: "-0.02em" }}>
+                    {new Date(activeDay + "T00:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
+                  </h3>
+                  <span style={{
+                    padding: "3px 8px", borderRadius: 12, background: C.ice, color: C.signal,
+                    fontSize: 11, fontWeight: 700
+                  }}>
+                    {allActiveDayEvents.length} {allActiveDayEvents.length === 1 ? "Item" : "Items"}
+                  </span>
+                </div>
+                <p style={{ fontSize: 13, color: C.slate, margin: "4px 0 0" }}>
+                  Items scheduled on this day. Click any item card for complete details, or add personal notes below.
                 </p>
               </div>
-              <button onClick={closeDay} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate, padding: 4 }}>
-                <X size={18} />
+              <button onClick={closeDay} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate, padding: 6, borderRadius: "50%" }}>
+                <X size={20} />
               </button>
             </div>
 
@@ -598,15 +622,15 @@ export default function CalendarPage({
         </div>
       )}
 
-      {/* Full Event Details Modal */}
+      {/* Full Event Details Modal (enlarged prompt) */}
       {selectedItem && (
         <div style={{
-          position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)",
-          zIndex: 1400, display: "flex", alignItems: "center", justifyContent: "center", padding: 16
+          position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", backdropFilter: "blur(5px)",
+          zIndex: 1400, display: "flex", alignItems: "center", justifyContent: "center", padding: 20
         }}>
           <div style={{
-            background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`, boxShadow: shadow.md,
-            width: "100%", maxWidth: 480, padding: 24, fontFamily: "Figtree, sans-serif"
+            background: C.canvas, borderRadius: 22, border: `1px solid ${C.seaFog}`, boxShadow: shadow.md,
+            width: "100%", maxWidth: 640, padding: "28px 32px", fontFamily: "Figtree, sans-serif"
           }}>
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 16 }}>
               <div>
@@ -771,8 +795,9 @@ const navBtnStyle = {
 };
 
 const chipStyle = {
-  fontSize: 10.5, fontWeight: 600, borderRadius: 6, padding: "3px 6px",
-  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap"
+  fontSize: 10.5, fontWeight: 700, borderRadius: 6, padding: "3px 6px",
+  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+  cursor: "pointer", transition: "all 0.15s ease", display: "block"
 };
 
 const inputStyle = {

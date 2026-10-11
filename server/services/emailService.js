@@ -304,3 +304,120 @@ export async function sendMilestoneReminderEmail({ to, employeeName, milestoneLa
     text: `Reminder: Your DTI 11 Onboarding Journey Awaits (${milestoneLabel}). Please log in to complete your pending tasks: ${systemUrl}`
   });
 }
+
+/**
+ * 2FA Email OTP Dispatch
+ */
+export async function sendTwoFactorOtpEmail({ to, fullName, code, systemUrl = SYSTEM_URL }) {
+  const subject = `Your DTI 11 Login Verification Code: ${code}`;
+  const content = `
+    <h2 style="font-size: 18px; color: #0b3658; margin-top: 0;">Hello ${fullName || 'Colleague'},</h2>
+    <p style="font-size: 14px; line-height: 1.6; color: #334155;">
+      A sign-in attempt was initiated for your DTI 11 Onboarding account. Please use the following 6-digit verification code to complete your login:
+    </p>
+
+    <div style="background: #f1f5f9; border: 2px dashed #4e9ad9; border-radius: 14px; padding: 24px; text-align: center; margin: 24px 0;">
+      <div style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #64748b; margin-bottom: 8px;">
+        Security Verification Code
+      </div>
+      <div style="font-size: 36px; font-weight: 900; letter-spacing: 8px; color: #0b3658; font-family: monospace;">
+        ${code}
+      </div>
+      <div style="font-size: 12px; color: #94a3b8; margin-top: 8px;">
+        Valid for 10 minutes • Do not share this code with anyone
+      </div>
+    </div>
+
+    <p style="font-size: 13px; line-height: 1.6; color: #64748b;">
+      If you did not initiate this verification code request, please ignore this email or notify your system administrator immediately.
+    </p>
+  `;
+
+  console.log(`[2FA OTP NOTIFICATION] 🔐 Security code for ${to}: ${code}`);
+  return await sendMail({
+    to,
+    subject,
+    html: wrapHtmlLayout('DTI 11 Login Verification Code', content),
+    text: `Your DTI 11 Login Verification Code is: ${code}. This code is valid for 10 minutes.`
+  });
+}
+
+/**
+ * 2.5 Scheduled Meeting / Milestone Notification Email
+ */
+export async function sendMeetingScheduledEmail({ to, employeeName, meetingTypeLabel, scheduledAt, supervisorName, systemUrl = SYSTEM_URL }) {
+  const formattedDate = new Date(scheduledAt).toLocaleString('en-US', {
+    dateStyle: 'full',
+    timeStyle: 'short'
+  });
+  const subject = `Scheduled Meeting: ${meetingTypeLabel || 'Coaching Session'}`;
+  const content = `
+    <h2 style="font-size: 18px; color: #0b3658; margin-top: 0;">Dear ${employeeName || 'Employee'},</h2>
+    <p style="font-size: 14px; line-height: 1.6; color: #334155;">
+      A new meeting / coaching session has been scheduled for you by <strong>${supervisorName || 'your supervisor'}</strong>.
+    </p>
+
+    <div class="card" style="border-left: 4px solid #4e9ad9;">
+      <div class="card-title" style="color: #0b3658;">Session Details</div>
+      <div style="font-size: 14px; line-height: 1.8; color: #1e293b;">
+        <div><strong>Session Type:</strong> ${meetingTypeLabel || 'Coaching Session'}</div>
+        <div><strong>Date & Time:</strong> ${formattedDate}</div>
+        <div><strong>Supervisor / Organizer:</strong> ${supervisorName || 'HR / Supervisor'}</div>
+      </div>
+    </div>
+
+    <p style="font-size: 13px; line-height: 1.6; color: #475569;">
+      Please ensure you are prepared with your onboarding questions, target setting materials, or milestone progress updates.
+    </p>
+
+    <div style="text-align: center; margin: 24px 0;">
+      <a href="${systemUrl}" class="btn">Open Onboarding Portal</a>
+    </div>
+  `;
+
+  return sendMail({
+    to,
+    subject,
+    html: wrapHtmlLayout(subject, content),
+    text: `Scheduled Meeting: ${meetingTypeLabel}\nDate & Time: ${formattedDate}\nSupervisor: ${supervisorName}\nOpen portal: ${systemUrl}`
+  });
+}
+
+/**
+ * 2.6 Postponed / Rescheduled Meeting Notification Email
+ */
+export async function sendMeetingPostponedEmail({ to, employeeName, meetingTypeLabel, scheduledAt, supervisorName, systemUrl = SYSTEM_URL }) {
+  const formattedDate = new Date(scheduledAt).toLocaleString('en-US', {
+    dateStyle: 'full',
+    timeStyle: 'short'
+  });
+  const subject = `Rescheduled Meeting: ${meetingTypeLabel || 'Coaching Session'}`;
+  const content = `
+    <h2 style="font-size: 18px; color: #0b3658; margin-top: 0;">Dear ${employeeName || 'Employee'},</h2>
+    <p style="font-size: 14px; line-height: 1.6; color: #334155;">
+      Your upcoming session (<strong>${meetingTypeLabel || 'Coaching Session'}</strong>) has been rescheduled to a new date and time.
+    </p>
+
+    <div class="card" style="border-left: 4px solid #f59e0b;">
+      <div class="card-title" style="color: #92400e;">New Schedule</div>
+      <div style="font-size: 14px; line-height: 1.8; color: #1e293b;">
+        <div><strong>Session Type:</strong> ${meetingTypeLabel || 'Coaching Session'}</div>
+        <div><strong>New Date & Time:</strong> ${formattedDate}</div>
+        <div><strong>Supervisor / Organizer:</strong> ${supervisorName || 'HR / Supervisor'}</div>
+      </div>
+    </div>
+
+    <div style="text-align: center; margin: 24px 0;">
+      <a href="${systemUrl}" class="btn">View Updated Schedule</a>
+    </div>
+  `;
+
+  return sendMail({
+    to,
+    subject,
+    html: wrapHtmlLayout(subject, content),
+    text: `Rescheduled Meeting: ${meetingTypeLabel}\nNew Date & Time: ${formattedDate}\nSupervisor: ${supervisorName}\nOpen portal: ${systemUrl}`
+  });
+}
+
+

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { ArrowLeft, FileText, ChevronRight, Download, Loader2 } from "lucide-react";
+import { ArrowLeft, FileText, ChevronRight, Download, Loader2, Lock } from "lucide-react";
+import { useTheme } from "../../lib/ThemeContext";
 import { C, shadow } from "../../lib/theme";
 import { moduleIconMap, moduleAccent } from "../../lib/utils";
 import StatusBadge from "../../components/ui/StatusBadge";
@@ -17,6 +18,7 @@ export default function ModulesPage({
   onStartQuiz,
   onRefreshModules
 }) {
+  const { isDark } = useTheme();
   const [selectedId, setSelectedId] = useState(null);
   const [activeStep, setActiveStep] = useState(0); // 0 = Overview, 1..N = Lessons
   const [maxReachedStep, setMaxReachedStep] = useState(0);
@@ -104,6 +106,7 @@ export default function ModulesPage({
   const hasModules = modules.length > 0;
 
   const renderLessonNavigationButtons = () => {
+    if (selected.status === "locked") return null;
     if (activeStep < totalSteps) {
       return (
         <button
@@ -144,6 +147,28 @@ export default function ModulesPage({
 
   // Render the correct action button for the Overview step (activeStep === 0)
   const renderOverviewActionButton = () => {
+    if (selected.status === "locked") {
+      return (
+        <div style={{
+          marginTop: 12,
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 10,
+          padding: "14px 24px",
+          borderRadius: 20,
+          background: isDark ? "rgba(255,255,255,0.06)" : "#f1f5f9",
+          border: `1px solid ${C.seaFog}`,
+          color: C.slate,
+          fontSize: 13.5,
+          fontWeight: 600
+        }}>
+          <Lock size={16} color={C.slate} />
+          {selected.openAt
+            ? `This module is scheduled to unlock on ${new Date(selected.openAt).toLocaleDateString()}.`
+            : "This module is currently locked."}
+        </div>
+      );
+    }
     if (selected.type === "QUIZ") {
       return (
         <div style={{
@@ -244,7 +269,7 @@ export default function ModulesPage({
   };
 
   const handleCompleteModule = async () => {
-    if (!selected || completing) return;
+    if (!selected || completing || selected.status === "locked") return;
     if (videoGateBlocking) {
       alert("Please watch the full video before completing this module.");
       return;
@@ -264,7 +289,7 @@ export default function ModulesPage({
       alert(`🎉 "${selected.title}" marked as completed!`);
     } catch (err) {
       console.warn("Failed to update module progress:", err);
-      alert("Unable to mark module as complete. Please try again.");
+      alert(err?.message || "Unable to mark module as complete. Please try again.");
     } finally {
       setCompleting(false);
     }

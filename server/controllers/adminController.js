@@ -919,7 +919,12 @@ export async function createMeetingType(req, res) {
       return res.status(400).json({ error: 'Label is required' });
     }
     const cleanLabel = label.trim();
-    const code = cleanLabel.toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 50);
+    let code = cleanLabel.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 45);
+    if (!code) code = 'CUSTOM_MEETING';
+    const existing = await queryOne(`SELECT id FROM CustomMeetingType WHERE code = ?`, [code]);
+    if (existing) {
+      code = `${code}_${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    }
     const id = genId();
     await query(
       `INSERT INTO CustomMeetingType (id, code, label, isSystem) VALUES (?, ?, ?, false)`,
@@ -964,14 +969,14 @@ export async function getSupervisorLearningVideos(req, res) {
 
 export async function createSupervisorLearningVideo(req, res) {
   try {
-    const { title, description, videoUrl, order } = req.body;
+    const { title, description, videoUrl, order, category } = req.body;
     if (!title || !videoUrl) {
       return res.status(400).json({ error: 'Title and Video URL are required' });
     }
     const id = genId();
     await query(
-      `INSERT INTO SupervisorLearningVideo (id, title, description, videoUrl, \`order\`) VALUES (?, ?, ?, ?, ?)`,
-      [id, title.trim(), description || '', videoUrl.trim(), order || 0]
+      `INSERT INTO SupervisorLearningVideo (id, title, description, videoUrl, category, \`order\`) VALUES (?, ?, ?, ?, ?, ?)`,
+      [id, title.trim(), description || '', videoUrl.trim(), category || 'Coaching & Mentoring', Number(order) || 0]
     );
     const video = await queryOne(`SELECT * FROM SupervisorLearningVideo WHERE id = ?`, [id]);
     res.status(201).json({ video });

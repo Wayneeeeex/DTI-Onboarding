@@ -24,6 +24,9 @@ async function request(path, options = {}) {
     // non-JSON / empty response body
   }
   if (!res.ok) {
+    if (res.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("dti:unauthorized"));
+    }
     const message = payload?.message || payload?.error || `Request failed with status ${res.status}`;
     throw new ApiError(message, res.status);
   }
@@ -49,10 +52,38 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload)
     }),
+    // POST /api/auth/verify-2fa { twoFactorToken, code } -> { token, user }
+    verifyTwoFactor: (twoFactorToken, code) => request("/auth/verify-2fa", {
+      method: "POST",
+      body: JSON.stringify({
+        twoFactorToken,
+        code
+      })
+    }),
+    // POST /api/auth/resend-2fa { twoFactorToken } -> { success, message }
+    resendTwoFactor: twoFactorToken => request("/auth/resend-2fa", {
+      method: "POST",
+      body: JSON.stringify({
+        twoFactorToken
+      })
+    }),
     // GET /api/auth/me -> { user }  (used to rehydrate a session from a stored JWT)
     me: token => request("/auth/me", {
       method: "GET",
       headers: authHeader(token)
+    })
+  },
+  settings: {
+    // GET /api/users/me/settings -> { settings }
+    get: token => request("/users/me/settings", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    // PATCH /api/users/me/settings { email, twofa, ... } -> { settings }
+    update: (token, payload) => request("/users/me/settings", {
+      method: "PATCH",
+      headers: authHeader(token),
+      body: JSON.stringify(payload)
     })
   },
   onboarding: {
@@ -309,8 +340,20 @@ export const api = {
     getMeetingTypes: token => request("/supervisor/meeting-types", {
       method: "GET", headers: authHeader(token)
     }),
+    createMeetingType: (token, payload) => request("/supervisor/meeting-types", {
+      method: "POST", headers: authHeader(token), body: JSON.stringify(payload)
+    }),
+    deleteMeetingType: (token, id) => request(`/supervisor/meeting-types/${id}`, {
+      method: "DELETE", headers: authHeader(token)
+    }),
     getLearningVideos: token => request("/supervisor/learning-videos", {
       method: "GET", headers: authHeader(token)
+    }),
+    createLearningVideo: (token, payload) => request("/supervisor/learning-videos", {
+      method: "POST", headers: authHeader(token), body: JSON.stringify(payload)
+    }),
+    deleteLearningVideo: (token, id) => request(`/supervisor/learning-videos/${id}`, {
+      method: "DELETE", headers: authHeader(token)
     }),
     getSupervisees: token => request("/supervisor/supervisees", {
       method: "GET",
