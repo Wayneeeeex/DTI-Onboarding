@@ -87,7 +87,8 @@ export default function DashboardPage({
   loadingModules,
   modulesError,
   onOpenModule,
-  onViewAllModules
+  onViewAllModules,
+  onNavigate
 }) {
   const { isDark } = useTheme();
   const hasModules = modules.length > 0;
@@ -232,7 +233,12 @@ export default function DashboardPage({
         sub: hasModules ? `of ${modules.length} modules` : "no modules yet",
         color: C.teal,
         bar: hasModules ? completedCount / modules.length * 100 : 0,
-        icon: CheckCircle2
+        icon: CheckCircle2,
+        onClick: () => {
+          if (onViewAllModules) onViewAllModules();
+          else onNavigate?.("modules");
+        },
+        title: "Click to view modules"
       }, {
         label: "Urgent Actions",
         value: hasModules ? `${urgentCount}` : "—",
@@ -243,21 +249,26 @@ export default function DashboardPage({
         onClick: () => {
           setFilterUrgent(true);
           document.getElementById("modules-section")?.scrollIntoView({ behavior: "smooth" });
-        }
+        },
+        title: "Click to filter urgent actions"
       }, {
         label: "Completion Rate",
         value: hasProgress ? `${user.progressPercent}%` : "—",
         sub: hasProgress ? "above cohort avg." : "not available yet",
         color: C.signal,
         bar: hasProgress ? user.progressPercent : 0,
-        icon: TrendingUp
+        icon: TrendingUp,
+        onClick: () => onNavigate?.("checklist"),
+        title: "Click to open checklist and progress"
       }, {
         label: "Steps Complete",
         value: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? `${user.stepsComplete} / ${user.stepsTotal}` : "—",
         sub: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? `${Math.max(0, user.stepsTotal - user.stepsComplete)} steps remaining left (${user.stepsComplete} completed)` : "not available yet",
         color: C.teal,
         bar: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? user.stepsComplete / Math.max(user.stepsTotal, 1) * 100 : 0,
-        icon: Layers
+        icon: Layers,
+        onClick: () => onNavigate?.("checklist"),
+        title: "Click to view detailed checklist steps"
       }].map(s => {
         const StatIcon = s.icon;
         return (
@@ -265,12 +276,24 @@ export default function DashboardPage({
             key={s.label} 
             className="glass-card-elevated" 
             onClick={s.onClick}
+            title={s.title}
             style={{
               padding: "20px 22px",
               display: "flex",
               flexDirection: "column",
               justifyContent: "space-between",
-              cursor: s.onClick ? "pointer" : "default"
+              cursor: s.onClick ? "pointer" : "default",
+              transition: "transform 0.15s ease, box-shadow 0.15s ease"
+            }}
+            onMouseEnter={e => {
+              if (s.onClick) {
+                e.currentTarget.style.transform = "translateY(-2px)";
+              }
+            }}
+            onMouseLeave={e => {
+              if (s.onClick) {
+                e.currentTarget.style.transform = "translateY(0)";
+              }
             }}
           >
             <div>

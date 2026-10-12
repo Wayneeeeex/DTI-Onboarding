@@ -10,6 +10,7 @@ import { useTheme } from "../../lib/ThemeContext";
 // match any MEETING_COMPLETED criterion.
 const defaultMeetingTypes = [
   { value: "ORIENTATION", label: "Orientation for New Employees", isSystem: true },
+  { value: "ORIENTATION_1ON1", label: "1 on 1 Orientation with Onboarding Partner", isSystem: true },
   { value: "TARGET_SETTING", label: "Target Setting Meeting", isSystem: true },
   { value: "COACHING_1MO", label: "1st Month Coaching", isSystem: true },
   { value: "COACHING_3MO", label: "3rd Month Coaching", isSystem: true },
@@ -474,7 +475,7 @@ export default function MeetingsPage({ token, user }) {
                   }}
                 >
                   {supervisees.map(s => (
-                    <option key={s.id} value={s.id}>{s.fullName} - {s.position || "Employee"}</option>
+                    <option key={s.id} value={s.id}>{s.fullName} ({s.position || "Employee"})</option>
                   ))}
                 </select>
               </div>

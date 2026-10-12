@@ -329,7 +329,7 @@ export default function LoginView({ onAuthSuccess }) {
               margin: "0 0 14px"
             }}
           >
-            Welcome to DTI Region 11 <br />
+            Welcome to DTI 11 <br />
             <span
               style={{
                 background: "linear-gradient(135deg, #4e9ad9 0%, #42b3b1 100%)",

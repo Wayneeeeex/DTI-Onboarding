@@ -297,7 +297,7 @@ useEffect(() => {
     // is expected to surface as data/flags within these pages, not a
     // separate route, once the backend exposes that field).
     content = {
-      dashboard: <DashboardPage user={user} token={token} modules={modules} meetings={meetings} loadingModules={loadingModules || loadingMeetings} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} />,
+      dashboard: <DashboardPage user={user} token={token} modules={modules} meetings={meetings} loadingModules={loadingModules || loadingMeetings} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} onNavigate={setActivePage} />,
       modules: <ModulesPage token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} refreshSignal={checklistRefresh} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
