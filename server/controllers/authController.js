@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { query, queryOne, genId } from '../utils/db.js';
 import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, newTokenId, generateAccessToken, generateRefreshToken } from '../services/tokenService.js';
+import { ensureUserSettings, shapeSettings } from '../services/userSettings.js';
 import { sendTwoFactorOtpEmail } from '../services/emailService.js';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -63,11 +64,10 @@ export async function login(req, res) {
     const isValidPassword = await bcrypt.compare(password, user.passwordHash);
     if (!isValidPassword) return res.status(401).json({ error: 'Invalid credentials' });
 
-    // Check if 2FA via Email OTP is enabled for this user
-    const userSettings = await queryOne(
-      `SELECT * FROM UserSettings WHERE userId = ?`,
-      [user.id]
-    );
+    // Check if 2FA via Email OTP is enabled for this user.
+    // ensureUserSettings backfills the row if this account has never had one,
+    // so the flag below always reflects a real stored value.
+    const userSettings = await ensureUserSettings(user.id);
 
     const is2FA = userSettings ? (userSettings.twoFactorEnabled !== false && userSettings.twoFactorEnabled !== 0) : true;
 
@@ -252,17 +252,19 @@ export async function getMe(req, res) {
       return res.status(401).json({ error: 'Developer accounts are disabled in production' });
     }
 
-    const [supervisor, peerPartner, record, userSettings] = await Promise.all([
+    const [supervisor, peerPartner, record] = await Promise.all([
       user.supervisorId ? queryOne(`SELECT id, fullName, email FROM \`User\` WHERE id = ?`, [user.supervisorId]) : null,
       user.peerPartnerId ? queryOne(`SELECT id, fullName, email FROM \`User\` WHERE id = ?`, [user.peerPartnerId]) : null,
-      queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]),
-      queryOne(`SELECT * FROM UserSettings WHERE userId = ?`, [user.id])
+      queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id])
     ]);
+
+    // Self-heal so /auth/me always carries a real, complete settings object.
+    const userSettings = await ensureUserSettings(user.id);
 
     const userData = {
       id: user.id, fullName: user.fullName, email: user.email,
       employeeId: user.employeeId, role: user.role, mustChangePassword: user.mustChangePassword,
-      settings: userSettings || { emailNotifications: true, darkMode: false, timezone: 'Asia/Manila' },
+      settings: shapeSettings(userSettings, user.id),
       supervisor: supervisor || null,
       peerPartner: peerPartner || null,
       onboardingRecord: record ? { startDate: record.startDate } : null

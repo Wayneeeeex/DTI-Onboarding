@@ -2,6 +2,7 @@ import { query, queryOne } from '../utils/db.js';
 import bcrypt from 'bcryptjs';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
+import { ensureUserSettings } from '../services/userSettings.js';
 import { sendWelcomeEmail, sendDocumentDecisionEmail } from '../services/emailService.js';
 import crypto from 'crypto';
 
@@ -28,6 +29,10 @@ export async function createUser(req, res) {
       const recId = genId();
       await query(`INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?,?,?,NOW(),false)`, [recId, id, firstPhase?.id || null]);
     }
+
+    // Give every new account a settings row up front so the Settings panel is
+    // always backed by a real record.
+    await ensureUserSettings(id);
 
     // Trigger Account Creation Welcome Email
     sendWelcomeEmail({
