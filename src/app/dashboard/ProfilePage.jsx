@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { C, shadow } from "../../lib/theme";
-import { initialsOf } from "../../lib/utils";
+import { initialsOf, formatShortDate } from "../../lib/utils";
 import StatusBadge from "../../components/ui/StatusBadge";
 
 export default function ProfilePage({ user, onSaveProfile }) {
@@ -45,7 +45,7 @@ export default function ProfilePage({ user, onSaveProfile }) {
     ["Government Email", user.email],
     ["Classification Level", user.classificationLevel],
     ["Security Clearance", user.securityClearance],
-    ["Start Date", user.startDate],
+    ["Start Date", user.startDate ? formatShortDate(user.startDate) : "Not yet set"],
     ["Line Manager", user.lineManager],
   ];
 

@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { query, queryOne, genId } from '../utils/db.js';
 import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, newTokenId, generateAccessToken, generateRefreshToken } from '../services/tokenService.js';
 import { ensureUserSettings, shapeSettings } from '../services/userSettings.js';
+import { resolveStartDate } from '../services/startDate.js';
 import { sendTwoFactorOtpEmail } from '../services/emailService.js';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -39,7 +40,7 @@ async function issueSession(user, res) {
     userData.stepsComplete = progress.stepsComplete;
     userData.stepsTotal = progress.stepsTotal;
     userData.progressPercent = progress.progressPercent;
-    userData.startDate = record?.startDate ? new Date(record.startDate).toLocaleDateString() : null;
+    userData.startDate = resolveStartDate(user, record);
   }
 
   return { accessToken, token: accessToken, user: userData };
@@ -270,14 +271,20 @@ export async function getMe(req, res) {
       onboardingRecord: record ? { startDate: record.startDate } : null
     };
 
+    // Exposed for every role, not just employees: the Profile page and the
+    // supervisor/admin views render the start date for whoever is looking at
+    // the account, and hiding it behind a role check left admins/supervisors
+    // with no value at all.
+    userData.startDate = resolveStartDate(user, record);
+
     if (user.role === 'EMPLOYEE' || user.role === 'DEVELOPER') {
       let rec = record;
       if (!rec) {
         const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
         const recId = genId();
         await query(
-          `INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?, ?, ?, NOW(), false)`,
-          [recId, user.id, firstPhase?.id || null]
+          `INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?, ?, ?, ?, false)`,
+          [recId, user.id, firstPhase?.id || null, user.startDate || new Date()]
         );
         rec = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]);
       }
@@ -285,7 +292,7 @@ export async function getMe(req, res) {
       userData.stepsComplete = progress.stepsComplete;
       userData.stepsTotal = progress.stepsTotal;
       userData.progressPercent = progress.progressPercent;
-      userData.startDate = rec?.startDate ? new Date(rec.startDate).toLocaleDateString() : null;
+      userData.startDate = resolveStartDate(user, rec);
     }
 
     res.json({ user: userData });
@@ -298,7 +305,10 @@ export async function getMe(req, res) {
 async function computeEmployeeProgress(userId) {
   const [record, allModules, allRequirements, userProgress, submissions, meetings] = await Promise.all([
     queryOne(`SELECT completedAt FROM OnboardingRecord WHERE userId = ?`, [userId]),
-    query(`SELECT id FROM OnboardingModule WHERE isArchived = false`, []),
+    // Modules that are scheduled to open in the future are excluded: they are
+    // not actionable yet, so leaving them in the denominator would cap the
+    // employee below 100% for as long as the schedule runs.
+    query(`SELECT id FROM OnboardingModule WHERE isArchived = false AND (openAt IS NULL OR openAt <= NOW())`, []),
     query(`SELECT id FROM Requirement WHERE isArchived = false`, []),
     query(`SELECT id FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [userId]),
     query(`SELECT id FROM RequirementSubmission WHERE userId = ? AND status = 'APPROVED'`, [userId]),
@@ -308,15 +318,25 @@ async function computeEmployeeProgress(userId) {
   const completedModules = userProgress.length;
   const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED').length;
   const approvedSubmissions = submissions.length;
+  // Every meeting assigned to the employee counts against them -- including
+  // missed/postponed ones. Previously the denominator used completedMeetings,
+  // so a finished meeting was added to both sides and meetings could never
+  // drag the score down (the "stuck at 94%" report).
+  const assignedMeetings = meetings.length;
 
-  let stepsComplete = completedModules + completedMeetings + approvedSubmissions;
-  let stepsTotal = allModules.length + allRequirements.length + completedMeetings;
+  const stepsComplete = completedModules + completedMeetings + approvedSubmissions;
+  const stepsTotal = allModules.length + allRequirements.length + assignedMeetings;
 
-  // Root Cause Glitch Fix: If onboarding is officially completed or all modules & requirements are done
-  if (record?.completedAt || (allModules.length > 0 && completedModules >= allModules.length && approvedSubmissions >= allRequirements.length)) {
-    stepsTotal = Math.max(stepsTotal, stepsComplete);
-    stepsComplete = stepsTotal;
-    return { stepsComplete, stepsTotal, progressPercent: 100 };
+  // 100% only when there is genuinely nothing left: every actionable module
+  // completed, every requirement approved, and every assigned meeting done.
+  const everythingDone =
+    stepsTotal > 0 &&
+    completedModules >= allModules.length &&
+    approvedSubmissions >= allRequirements.length &&
+    completedMeetings >= assignedMeetings;
+
+  if (record?.completedAt || everythingDone) {
+    return { stepsComplete: stepsTotal, stepsTotal, progressPercent: 100 };
   }
 
   const progressPercent = stepsTotal > 0 ? Math.min(100, Math.round((stepsComplete / stepsTotal) * 100)) : 0;

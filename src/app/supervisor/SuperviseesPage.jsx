@@ -3,6 +3,7 @@ import { Users, FileText, CheckCircle2, AlertCircle, X, ChevronRight, Check, Pla
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
+import { formatShortDate } from "../../lib/utils";
 
 // Human labels for the phase criterion types. The raw targetRef is a UUID for
 // REQUIREMENT_APPROVED / MODULE_COMPLETED, so it must never be rendered alone.
@@ -288,7 +289,7 @@ export default function SuperviseesPage({ token, role }) {
                   borderTop: `1px solid ${C.seaFog}`, paddingTop: "12px", display: "flex",
                   justifyContent: "space-between", alignItems: "center", fontSize: 11, color: C.slate
                 }}>
-                  <span>Start Date: {s.startDate || "—"}</span>
+                  <span>Start Date: {s.startDate ? formatShortDate(s.startDate) : "Not yet set"}</span>
                   <span style={{ display: "flex", alignItems: "center", gap: 3, fontWeight: 700, color: C.signal }}>
                     Checklist Details <ChevronRight size={12} />
                   </span>
@@ -522,9 +523,10 @@ export default function SuperviseesPage({ token, role }) {
                                   <span style={{
                                     fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10,
                                     background: crit.isMet ? `${C.teal}14` : (isDark ? "#21364a" : "#e2e8f0"),
-                                    color: crit.isMet ? C.teal : C.slate
+                                    color: crit.isMet ? C.teal : C.slate,
+                                    whiteSpace: "nowrap"
                                   }}>
-                                    {crit.isMet ? (crit.completedDate ? `Met (${crit.completedDate})` : "Met") : "Unmet"}
+                                    {crit.isMet ? (crit.completedDate ? `Met · ${formatShortDate(crit.completedDate)}` : "Met") : "Unmet"}
                                   </span>
                                 </div>
                               </div>

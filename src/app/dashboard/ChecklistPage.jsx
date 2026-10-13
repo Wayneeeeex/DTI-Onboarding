@@ -19,6 +19,7 @@ import {
 import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
+import { formatShortDate } from "../../lib/utils";
 
 const MEETING_LABELS = {
   ORIENTATION: "Orientation for New Employees",
@@ -585,7 +586,14 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                 )}
 
                                 {crit.isMet ? (
-                                  <span style={{ color: C.teal, fontSize: 12, fontWeight: 800, textTransform: "uppercase" }}>Completed</span>
+                                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+                                    <span style={{ color: C.teal, fontSize: 12, fontWeight: 800, textTransform: "uppercase" }}>Completed</span>
+                                    {crit.completedDate && (
+                                      <span style={{ fontSize: 10, color: C.slate, fontWeight: 700 }}>
+                                        {formatShortDate(crit.completedDate)}
+                                      </span>
+                                    )}
+                                  </div>
                                 ) : (
                                   <>
                                     {/* Actions to complete criteria */}

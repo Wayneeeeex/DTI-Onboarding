@@ -3,6 +3,8 @@ import bcrypt from 'bcryptjs';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
 import { ensureUserSettings } from '../services/userSettings.js';
+import { buildCompletedDateResolver } from '../services/criterionCompletion.js';
+import { resolveStartDate } from '../services/startDate.js';
 import { sendWelcomeEmail, sendDocumentDecisionEmail } from '../services/emailService.js';
 import crypto from 'crypto';
 
@@ -12,22 +14,44 @@ function genId() { return crypto.randomUUID(); }
 // Users & Roles
 // =============================================================================
 
+// Accepts 'YYYY-MM-DD' from the admin date picker, a full ISO timestamp, or
+// null/'' to clear. Returns a Date or null -- never an Invalid Date, which
+// mysql2 would reject.
+function parseStartDate(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  // 'YYYY-MM-DD' -> local midnight, avoiding the UTC-shift that
+  // new Date('YYYY-MM-DD') causes for users east of Greenwich.
+  const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dateOnly) {
+    const [, y, m, d] = dateOnly;
+    return new Date(Number(y), Number(m) - 1, Number(d));
+  }
+  const parsed = new Date(raw);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
 export async function createUser(req, res) {
   try {
-    const { fullName, email, employeeId, password, role, supervisorId, division } = req.body;
+    const { fullName, email, employeeId, password, role, supervisorId, division, startDate } = req.body;
     const userExist = await queryOne(`SELECT id FROM \`User\` WHERE employeeId=?`, [employeeId]);
     if (userExist) return res.status(400).json({ error: 'User already exists' });
     const passwordHash = await bcrypt.hash(password, 10);
     const id = genId();
+    const parsedStart = parseStartDate(startDate);
     await query(
-      `INSERT INTO \`User\` (id, fullName, email, employeeId, passwordHash, role, mustChangePassword, supervisorId, division, updatedAt) VALUES (?,?,?,?,?,?,true,?,?,NOW())`,
-      [id, fullName, email, employeeId, passwordHash, role || 'EMPLOYEE', supervisorId || null, division || null]
+      `INSERT INTO \`User\` (id, fullName, email, employeeId, passwordHash, role, mustChangePassword, supervisorId, division, startDate, updatedAt) VALUES (?,?,?,?,?,?,true,?,?,?,NOW())`,
+      [id, fullName, email, employeeId, passwordHash, role || 'EMPLOYEE', supervisorId || null, division || null, parsedStart]
     );
     const user = await queryOne(`SELECT id, fullName, email, role FROM \`User\` WHERE id=?`, [id]);
     if ((role || 'EMPLOYEE') === 'EMPLOYEE') {
       const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
       const recId = genId();
-      await query(`INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?,?,?,NOW(),false)`, [recId, id, firstPhase?.id || null]);
+      // Anchor the onboarding journey on the official start date when HR
+      // supplied one; milestone reminders count from this value.
+      const journeyStart = parsedStart || new Date();
+      await query(`INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?,?,?,?,false)`, [recId, id, firstPhase?.id || null, journeyStart]);
     }
 
     // Give every new account a settings row up front so the Settings panel is
@@ -69,20 +93,22 @@ export async function getMetrics(req, res) {
 export async function getUsers(req, res) {
   try {
     const users = await query(
-      `SELECT u.id, u.fullName, u.email, u.employeeId, u.role, u.division,
+`SELECT u.id, u.fullName, u.email, u.employeeId, u.role, u.division, u.startDate,
         sup.id as supervisorId, sup.fullName as supervisorName,
         pp.id as peerPartnerId, pp.fullName as peerPartnerName,
-        r.id as recordId, r.phaseId, r.startDate, r.completedAt
+        r.id as recordId, r.phaseId, r.startDate AS recordStartDate, r.completedAt
        FROM \`User\` u
        LEFT JOIN \`User\` sup ON u.supervisorId=sup.id
        LEFT JOIN \`User\` pp ON u.peerPartnerId=pp.id
-       LEFT JOIN OnboardingRecord r ON u.id=r.userId`, []
-    );
+       LEFT JOIN OnboardingRecord r ON u.id=r.userId`, []);
     const formatted = users.map(u => ({
       id: u.id, fullName: u.fullName, email: u.email, employeeId: u.employeeId, role: u.role, division: u.division,
+      // Official start date (User.startDate), falling back to the journey's
+      // start date for accounts created before migration 009.
+      startDate: resolveStartDate(u, { startDate: u.recordStartDate }),
       supervisor: u.supervisorId ? { id: u.supervisorId, fullName: u.supervisorName } : null,
       peerPartner: u.peerPartnerId ? { id: u.peerPartnerId, fullName: u.peerPartnerName } : null,
-      onboardingRecord: u.recordId ? { id: u.recordId, phaseId: u.phaseId, startDate: u.startDate, completedAt: u.completedAt } : null
+      onboardingRecord: u.recordId ? { id: u.recordId, phaseId: u.phaseId, startDate: u.recordStartDate, completedAt: u.completedAt } : null
     }));
     res.json({ users: formatted });
   } catch (error) {
@@ -117,7 +143,7 @@ export async function assignPeerPartner(req, res) {
 export async function updateUser(req, res) {
   try {
     const { id } = req.params;
-    const { fullName, email, employeeId, division, role, password } = req.body;
+    const { fullName, email, employeeId, division, role, password, startDate } = req.body;
     const existingUser = await queryOne(`SELECT * FROM \`User\` WHERE id=?`, [id]);
     if (!existingUser) return res.status(404).json({ error: 'User not found' });
     if (email && email !== existingUser.email) {
@@ -135,6 +161,7 @@ export async function updateUser(req, res) {
     if (employeeId !== undefined) { updates.push('employeeId=?'); vals.push(employeeId.trim()); }
     if (division !== undefined) { updates.push('division=?'); vals.push(division ? division.trim() : null); }
     if (role !== undefined) { updates.push('role=?'); vals.push(role); }
+    if (startDate !== undefined) { updates.push('startDate=?'); vals.push(parseStartDate(startDate)); }
     if (password && password.trim() !== '') {
       updates.push('passwordHash=?'); vals.push(await bcrypt.hash(password, 10));
       updates.push('mustChangePassword=true');
@@ -649,15 +676,16 @@ export async function getEmployeeChecklist(req, res) {
 
     const phases = await query(`SELECT * FROM Phase WHERE isArchived=false ORDER BY \`order\` ASC`, []);
     const phaseIds = phases.map(p => p.id);
-    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, completedModules, allModules] = await Promise.all([
+    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, completedModules, allModules, latestJournal] = await Promise.all([
       phaseIds.length ? query(`SELECT r.*, m.type as moduleType FROM Requirement r LEFT JOIN OnboardingModule m ON r.moduleId=m.id WHERE r.isArchived=false AND r.phaseId IN (${phaseIds.map(() => '?').join(',')}) ORDER BY r.\`order\` ASC`, phaseIds) : [],
       phaseIds.length ? query(`SELECT * FROM PhaseCriterion WHERE phaseId IN (${phaseIds.map(() => '?').join(',')})`, phaseIds) : [],
       query(`SELECT * FROM RequirementSubmission WHERE userId=?`, [userId]),
       query(`SELECT * FROM Milestone WHERE userId=?`, [userId]),
       query(`SELECT * FROM Meeting WHERE employeeId=?`, [userId]),
       query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId=?`, [userId]),
-      query(`SELECT moduleId FROM UserModuleProgress WHERE userId=? AND status='COMPLETED'`, [userId]),
-      query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived=false`, [])
+      query(`SELECT moduleId, completedAt FROM UserModuleProgress WHERE userId=? AND status='COMPLETED'`, [userId]),
+      query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived=false`, []),
+      query(`SELECT MAX(createdAt) as latest FROM JournalEntry WHERE userId=?`, [userId])
     ]);
 
     const journalCount = journalRows[0]?.cnt || 0;
@@ -672,6 +700,11 @@ export async function getEmployeeChecklist(req, res) {
     // is COMPLETED. Filtering on completedAt alone showed admins "Unmet" for
     // meetings the employee already saw as complete.
     const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED');
+    const completedDateFor = buildCompletedDateResolver({
+      submissions, milestones, meetings,
+      moduleProgress: completedModules,
+      latestJournalAt: latestJournal?.[0]?.latest
+    });
 
     const formattedPhases = phases.map(phase => {
       const phaseReqs = allRequirements.filter(r => r.phaseId === phase.id);
@@ -700,7 +733,7 @@ export async function getEmployeeChecklist(req, res) {
             break;
           }
         }
-        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, details, orphan, requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined, moduleTitle: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.title || null) : undefined, moduleType: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.type || null) : undefined };
+        return { id: crit.id, type: crit.type, targetRef: crit.targetRef, minCount: crit.minCount, isMet, completedDate: isMet ? completedDateFor(crit) : null, details, orphan, requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined, moduleTitle: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.title || null) : undefined, moduleType: crit.type === 'MODULE_COMPLETED' ? (moduleMap[crit.targetRef]?.type || null) : undefined };
       });
       return {
         id: phase.id, name: phase.name, description: phase.description, order: phase.order,

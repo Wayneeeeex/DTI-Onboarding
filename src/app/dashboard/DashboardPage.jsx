@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { C, shadow, brand } from "../../lib/theme";
 import { api } from "../../lib/api";
-import { moduleIconMap, moduleAccent } from "../../lib/utils";
+import { moduleIconMap, moduleAccent, formatShortDate } from "../../lib/utils";
 import StatusBadge from "../../components/ui/StatusBadge";
 import ModuleCard from "../../components/ModuleCard";
 import { useTheme } from "../../lib/ThemeContext";
@@ -92,9 +92,16 @@ export default function DashboardPage({
 }) {
   const { isDark } = useTheme();
   const hasModules = modules.length > 0;
-  const urgentCount = modules.filter(m => m.status === "action-required").length;
+  // Missed/postponed sessions are actionable too, so they belong alongside
+  // rejected-requirement modules in Urgent Actions rather than sitting in the
+  // meetings table unnoticed.
+  const missedMeetings = meetings.filter(m =>
+    !m.completedAt && ["MISSED", "POSTPONED"].includes((m.status || "").toUpperCase())
+  );
+  const urgentModules = modules.filter(m => m.status === "action-required");
+  const urgentCount = urgentModules.length + missedMeetings.length;
   const completedCount = modules.filter(m => m.status === "completed").length;
-  const firstUrgent = modules.find(m => m.status === "action-required");
+  const firstUrgent = urgentModules[0] || (missedMeetings[0] ? { title: missedMeetings[0].meetingType, desc: `This session was marked ${(missedMeetings[0].status || "").toLowerCase()}. Ask your supervisor to reschedule it.` } : null);
   const hasProgress = typeof user.progressPercent === "number";
 
   const upcomingMeetings = meetings.filter(m => m.completedAt === null);
@@ -217,7 +224,7 @@ export default function DashboardPage({
         whiteSpace: "nowrap"
       }}>
         <Waves size={14} color={C.signal} />
-        Start Date: {user.startDate || "—"}
+        Start Date: {user.startDate ? formatShortDate(user.startDate) : "Not yet set"}
       </div>
     </div>
     {/* stat strip */}
@@ -950,23 +957,25 @@ export default function DashboardPage({
           }}>
             {firstUrgent ? firstUrgent.desc : hasModules ? "Keep checking back for new modules as your onboarding progresses." : "Once your team assigns onboarding tasks, they'll be listed above."}
           </p>
-          {user.startDate && (
-            <div style={{
-              marginTop: 10,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              background: "rgba(255, 255, 255, 0.12)",
-              border: "1px solid rgba(255, 255, 255, 0.2)",
-              padding: "4px 12px",
-              borderRadius: 8,
-              fontSize: 12,
-              color: "#ffffff"
-            }}>
-              <span style={{ color: "rgba(255, 255, 255, 0.7)" }}>Official Start Date:</span>
-              <strong style={{ color: "#38bdf8", fontWeight: 700 }}>{user.startDate}</strong>
-            </div>
-          )}
+          {/* Always rendered: the whole sentence used to be hidden behind a null check,
+            leaving a blank gap for accounts with no recorded start date. */}
+          <div style={{
+            marginTop: 10,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            background: "rgba(255, 255, 255, 0.12)",
+            border: "1px solid rgba(255, 255, 255, 0.2)",
+            padding: "4px 12px",
+            borderRadius: 8,
+            fontSize: 12,
+            color: "#ffffff"
+          }}>
+            <span style={{ color: "rgba(255, 255, 255, 0.7)" }}>Official Start Date:</span>
+            <strong style={{ color: user.startDate ? "#38bdf8" : "rgba(255,255,255,0.55)", fontWeight: 700 }}>
+              {user.startDate ? formatShortDate(user.startDate) : "Not yet set"}
+            </strong>
+          </div>
         </div>
 
         {firstUrgent && <div style={{

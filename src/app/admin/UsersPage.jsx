@@ -5,6 +5,14 @@ import { api, ApiError } from "../../lib/api";
 import Input from "../../components/ui/Input";
 import { initialsOf } from "../../lib/utils";
 
+// `<input type="date">` only accepts 'YYYY-MM-DD'. The API hands back
+// 'YYYY-MM-DD HH:MM:SS' strings, so trim to the date part.
+function toDateInputValue(value) {
+  if (!value) return "";
+  const raw = String(value);
+  return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : "";
+}
+
 export default function UsersPage({ token }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -15,6 +23,7 @@ export default function UsersPage({ token }) {
   const [email, setEmail] = useState("");
   const [employeeId, setEmployeeId] = useState("");
   const [division, setDivision] = useState("");
+  const [startDate, setStartDate] = useState("");
   const [role, setRole] = useState("EMPLOYEE");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -33,6 +42,7 @@ export default function UsersPage({ token }) {
   const [editEmail, setEditEmail] = useState("");
   const [editEmployeeId, setEditEmployeeId] = useState("");
   const [editDivision, setEditDivision] = useState("");
+  const [editStartDate, setEditStartDate] = useState("");
   const [editRole, setEditRole] = useState("EMPLOYEE");
   const [editPassword, setEditPassword] = useState("");
   const [editSubmitting, setEditSubmitting] = useState(false);
@@ -77,10 +87,11 @@ export default function UsersPage({ token }) {
         employeeId: employeeId.trim(),
         password,
         role,
-        division: division.trim() || null
+        division: division.trim() || null,
+        startDate: startDate || null
       });
       setFormSuccess(`${user.fullName} was created successfully.`);
-      setFullName(""); setEmail(""); setEmployeeId(""); setDivision(""); setPassword(""); setRole("EMPLOYEE");
+      setFullName(""); setEmail(""); setEmployeeId(""); setDivision(""); setStartDate(""); setPassword(""); setRole("EMPLOYEE");
       loadUsers();
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : "Unable to create user. Please try again.");
@@ -120,6 +131,7 @@ export default function UsersPage({ token }) {
     setEditEmail(u.email || "");
     setEditEmployeeId(u.employeeId || "");
     setEditDivision(u.division || "");
+    setEditStartDate(toDateInputValue(u.startDate));
     setEditRole(u.role || "EMPLOYEE");
     setEditPassword("");
     setEditError(null);
@@ -140,6 +152,7 @@ export default function UsersPage({ token }) {
         email: editEmail.trim(),
         employeeId: editEmployeeId.trim(),
         division: editDivision.trim() || null,
+        startDate: editStartDate || null,
         role: editRole,
         password: editPassword.trim() || undefined
       });
@@ -195,6 +208,7 @@ export default function UsersPage({ token }) {
             <Input id="email" label="Email" type="email" placeholder="user@dti.gov.ph" value={email} onChange={setEmail} focused={focused} setFocused={setFocused} loading={submitting} />
             <Input id="employeeId" label="Employee ID" placeholder="DTI-2024-0471" value={employeeId} onChange={setEmployeeId} focused={focused} setFocused={setFocused} loading={submitting} />
             <Input id="division" label="Division (optional)" placeholder="e.g. Trade Promotions" value={division} onChange={setDivision} focused={focused} setFocused={setFocused} loading={submitting} />
+            <Input id="startDate" label="Official Start Date" type="date" value={startDate} onChange={setStartDate} focused={focused} setFocused={setFocused} loading={submitting} />
             <Input id="password" label="Temporary Password" type="password" placeholder="••••••••••••" value={password} onChange={setPassword} focused={focused} setFocused={setFocused} loading={submitting} />
 
             <div>
@@ -375,6 +389,7 @@ export default function UsersPage({ token }) {
                 <Input id="editEmail" label="Email" type="email" placeholder="user@dti.gov.ph" value={editEmail} onChange={setEditEmail} focused={focused} setFocused={setFocused} loading={editSubmitting} />
                 <Input id="editEmployeeId" label="Employee ID" placeholder="DTI-2024-0471" value={editEmployeeId} onChange={setEditEmployeeId} focused={focused} setFocused={setFocused} loading={editSubmitting} />
                 <Input id="editDivision" label="Division (optional)" placeholder="e.g. Trade Promotions" value={editDivision} onChange={setEditDivision} focused={focused} setFocused={setFocused} loading={editSubmitting} />
+                <Input id="editStartDate" label="Official Start Date" type="date" value={editStartDate} onChange={setEditStartDate} focused={focused} setFocused={setFocused} loading={editSubmitting} />
                 <Input id="editPassword" label="New Password (leave blank to keep current)" type="password" placeholder="••••••••••••" value={editPassword} onChange={setEditPassword} focused={focused} setFocused={setFocused} loading={editSubmitting} />
 
                 <div>

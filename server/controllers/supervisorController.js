@@ -1,5 +1,7 @@
 import { query, queryOne, genId } from '../utils/db.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
+import { buildCompletedDateResolver } from '../services/criterionCompletion.js';
+import { resolveStartDate } from '../services/startDate.js';
 import { sendMeetingScheduledEmail, sendMeetingPostponedEmail } from '../services/emailService.js';
 
 export async function getSupervisees(req, res) {
@@ -9,8 +11,8 @@ export async function getSupervisees(req, res) {
     const isFullAccess = userRole === 'ADMIN' || userRole === 'DEVELOPER';
 
     let supervisees = await query(
-      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, ep.position,
-              r.id as recordId, r.startDate, r.completedAt,
+      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.startDate, ep.position,
+              r.id as recordId, r.startDate AS recordStartDate, r.completedAt,
               p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
        FROM \`User\` u
        LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
@@ -29,8 +31,8 @@ export async function getSupervisees(req, res) {
       if (unassigned) {
         await query(`UPDATE \`User\` SET supervisorId = ? WHERE id = ?`, [supervisorId, unassigned.id]);
         supervisees = await query(
-          `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, ep.position,
-                  r.id as recordId, r.startDate, r.completedAt,
+          `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.startDate, ep.position,
+                  r.id as recordId, r.startDate AS recordStartDate, r.completedAt,
                   p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
            FROM \`User\` u
            LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
@@ -76,7 +78,7 @@ export async function getSupervisees(req, res) {
           email: s.email,
           employeeId: s.employeeId,
           division: s.division,
-          startDate: s.startDate ? new Date(s.startDate).toLocaleDateString() : null,
+          startDate: resolveStartDate(s, { startDate: s.recordStartDate }),
           completedAt: s.completedAt ? new Date(s.completedAt).toLocaleDateString() : null,
           currentPhase: s.phaseName || 'PREPARATION',
           stepsComplete,
@@ -94,7 +96,7 @@ export async function getSupervisees(req, res) {
         email: s.email,
         employeeId: s.employeeId,
         division: s.division,
-        startDate: s.startDate ? new Date(s.startDate).toLocaleDateString() : null,
+        startDate: resolveStartDate(s, { startDate: s.recordStartDate }),
         completedAt: s.completedAt ? new Date(s.completedAt).toLocaleDateString() : null,
         currentPhase: s.phaseName || 'PREPARATION',
         stepsComplete,
@@ -139,7 +141,7 @@ export async function getSuperviseeChecklist(req, res) {
     const phases = await query(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC`, []);
     const phaseIds = phases.map(p => p.id);
 
-    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, quizSubmissions, completedModules, allModules] = await Promise.all([
+    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, quizSubmissions, completedModules, allModules, latestJournal] = await Promise.all([
       phaseIds.length ? query(`SELECT r.*, m.type as moduleType FROM Requirement r LEFT JOIN OnboardingModule m ON r.moduleId = m.id WHERE r.isArchived = false AND r.phaseId IN (${phaseIds.map(() => '?').join(',')}) ORDER BY r.\`order\` ASC`, phaseIds) : [],
       phaseIds.length ? query(`SELECT * FROM PhaseCriterion WHERE phaseId IN (${phaseIds.map(() => '?').join(',')})`, phaseIds) : [],
       query(`SELECT * FROM RequirementSubmission WHERE userId = ?`, [id]),
@@ -147,8 +149,9 @@ export async function getSuperviseeChecklist(req, res) {
       query(`SELECT * FROM Meeting WHERE employeeId = ?`, [id]),
       query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [id]),
       query(`SELECT qs.*, q.title as quizTitle FROM QuizSubmission qs LEFT JOIN Quiz q ON qs.quizId = q.id WHERE qs.userId = ?`, [id]),
-      query(`SELECT moduleId FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [id]),
-      query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived = false`, [])
+      query(`SELECT moduleId, completedAt FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [id]),
+      query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived = false`, []),
+      query(`SELECT MAX(createdAt) as latest FROM JournalEntry WHERE userId = ?`, [id])
     ]);
 
     const journalCount = journalRows[0]?.cnt || 0;
@@ -159,6 +162,11 @@ export async function getSuperviseeChecklist(req, res) {
     (allModules || []).forEach(m => { moduleMap[m.id] = m; });
     const requirementMap = {};
     (allRequirements || []).forEach(r => { requirementMap[r.id] = r; });
+    const completedDateFor = buildCompletedDateResolver({
+      submissions, milestones, meetings,
+      moduleProgress: completedModules,
+      latestJournalAt: latestJournal?.[0]?.latest
+    });
 
     const formattedPhases = phases.map(phase => {
       const phaseReqs = allRequirements.filter(r => r.phaseId === phase.id);
@@ -218,6 +226,7 @@ export async function getSuperviseeChecklist(req, res) {
           targetRef: crit.targetRef,
           minCount: crit.minCount,
           isMet,
+          completedDate: isMet ? completedDateFor(crit) : null,
           details,
           orphan,
           requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined,

@@ -27,6 +27,19 @@ export function moduleAccent(status) {
   };
 }
 
+// Formats a backend 'YYYY-MM-DD' (or 'YYYY-MM-DD HH:MM:SS') string for display.
+// Built from parts rather than `new Date(str)`, which would parse the value as
+// UTC and shift the day backwards for users east of Greenwich.
+export function formatShortDate(value) {
+  if (!value) return "";
+  const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(value);
+  const [, y, mo, d] = m;
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthName = months[Number(mo) - 1] || mo;
+  return `${monthName} ${Number(d)}, ${y}`;
+}
+
 export function initialsOf(name) {
   if (!name) return "?";
   const parts = name.trim().split(/\s+/).filter(Boolean);
