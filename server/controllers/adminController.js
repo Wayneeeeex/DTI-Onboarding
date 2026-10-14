@@ -667,7 +667,7 @@ export async function getRequirements(req, res) {
 export async function getEmployeeChecklist(req, res) {
   try {
     const { userId } = req.params;
-    const employee = await queryOne(`SELECT u.*, r.phaseId, p.name as phaseName FROM \`User\` u LEFT JOIN OnboardingRecord r ON u.id=r.userId LEFT JOIN Phase p ON r.phaseId=p.id WHERE u.id=?`, [userId]);
+    const employee = await queryOne(`SELECT u.*, r.phaseId, r.startDate AS recordStartDate, p.name as phaseName FROM \`User\` u LEFT JOIN OnboardingRecord r ON u.id=r.userId LEFT JOIN Phase p ON r.phaseId=p.id WHERE u.id=?`, [userId]);
     if (!employee) return res.status(404).json({ error: 'Employee not found' });
 
     // Re-evaluate on read so already-met criteria advance the employee even
@@ -746,7 +746,7 @@ export async function getEmployeeChecklist(req, res) {
     });
 
     res.json({
-      employee: { id: employee.id, fullName: employee.fullName, email: employee.email, employeeId: employee.employeeId, division: employee.division, currentPhase: employee.phaseName || 'PREPARATION' },
+      employee: { id: employee.id, fullName: employee.fullName, email: employee.email, employeeId: employee.employeeId, division: employee.division, startDate: resolveStartDate(employee, { startDate: employee.recordStartDate }), currentPhase: employee.phaseName || 'PREPARATION' },
       checklist: formattedPhases
     });
   } catch (error) {

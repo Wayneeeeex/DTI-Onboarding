@@ -40,6 +40,21 @@ export function formatShortDate(value) {
   return `${monthName} ${Number(d)}, ${y}`;
 }
 
+export const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"
+];
+
+// Splits a backend 'YYYY-MM-DD...' string into numeric month/year without any
+// Date parsing (which would re-interpret the value as UTC and can shift the
+// month/year across a boundary for users east of Greenwich).
+export function monthYearOf(value) {
+  if (!value) return { month: null, year: null };
+  const m = String(value).match(/^(\d{4})-(\d{2})/);
+  if (!m) return { month: null, year: null };
+  return { month: Number(m[2]), year: Number(m[1]) };
+}
+
 export function initialsOf(name) {
   if (!name) return "?";
   const parts = name.trim().split(/\s+/).filter(Boolean);

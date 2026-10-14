@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
-import { Users, FileText, CheckCircle2, AlertCircle, X, ChevronRight, Check, PlayCircle, Loader2, Eye } from "lucide-react";
+import { Users, FileText, CheckCircle2, AlertCircle, X, ChevronRight, Check, PlayCircle, Loader2, Eye, Filter } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
-import { formatShortDate } from "../../lib/utils";
+import { formatShortDate, monthYearOf, MONTH_NAMES } from "../../lib/utils";
 
 // Human labels for the phase criterion types. The raw targetRef is a UUID for
 // REQUIREMENT_APPROVED / MODULE_COMPLETED, so it must never be rendered alone.
@@ -58,6 +58,11 @@ export default function SuperviseesPage({ token, role }) {
   // Document approval is an Admin-only action. Supervisors get read-only
   // visibility of progress; ADMIN/DEVELOPER keep the review controls.
   const canApprove = role === "ADMIN" || role === "DEVELOPER";
+
+  // Employee tracking filters (Division + month/year started)
+  const [divisionFilter, setDivisionFilter] = useState("");
+  const [monthFilter, setMonthFilter] = useState("");
+  const [yearFilter, setYearFilter] = useState("");
 
   // Selected supervisee details for the drill-down panel
   const [selectedId, setSelectedId] = useState(null);
@@ -211,6 +216,32 @@ export default function SuperviseesPage({ token, role }) {
     );
   }
 
+  // Filter options are derived from the loaded data so they never offer a
+  // combination that matches nobody.
+  const availableDivisions = [...new Set(supervisees.map(s => (s.division || "").trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+  const availableYears = [...new Set(supervisees.map(s => monthYearOf(s.startDate).year).filter(Boolean))]
+    .sort((a, b) => b - a);
+
+  const filtered = supervisees.filter(s => {
+    if (divisionFilter && (s.division || "").trim() !== divisionFilter) return false;
+    const { month, year } = monthYearOf(s.startDate);
+    // An employee with no recorded start date can only appear under "no filter";
+    // filtering by month/year excludes them, which is the expected behaviour.
+    if (monthFilter && month !== Number(monthFilter)) return false;
+    if (yearFilter && year !== Number(yearFilter)) return false;
+    return true;
+  });
+
+  const filtersActive = Boolean(divisionFilter || monthFilter || yearFilter);
+  const clearFilters = () => { setDivisionFilter(""); setMonthFilter(""); setYearFilter(""); };
+
+  const selectStyle = {
+    padding: "8px 12px", borderRadius: 10, border: `1px solid ${C.seaFog}`,
+    fontSize: 12.5, fontFamily: "Figtree, sans-serif", color: C.midnight,
+    background: C.canvas, cursor: "pointer", minWidth: 130
+  };
+
   return (
     <div style={{ fontFamily: "Figtree, sans-serif", position: "relative" }}>
       <div style={{ marginBottom: 24 }}>
@@ -231,6 +262,53 @@ export default function SuperviseesPage({ token, role }) {
         </div>
       )}
 
+      {supervisees.length > 0 && (
+        <div style={{
+          display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap",
+          padding: 14, marginBottom: 20, background: C.canvas,
+          border: `1px solid ${C.seaFog}`, borderRadius: 14
+        }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: C.slate }}>
+            <Filter size={14} /> Filters
+          </span>
+
+          <select value={divisionFilter} onChange={e => setDivisionFilter(e.target.value)} style={selectStyle}>
+            <option value="">All Divisions</option>
+            {availableDivisions.map(d => <option key={d} value={d}>{d}</option>)}
+          </select>
+
+          <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)} style={selectStyle}>
+            <option value="">All Months</option>
+            {MONTH_NAMES.map((name, i) => (
+              <option key={name} value={i + 1}>{name}</option>
+            ))}
+          </select>
+
+          <select value={yearFilter} onChange={e => setYearFilter(e.target.value)} style={selectStyle}>
+            <option value="">All Years</option>
+            {availableYears.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+
+          {filtersActive && (
+            <button
+              onClick={clearFilters}
+              style={{
+                background: "none", border: "none", color: C.signal, cursor: "pointer",
+                fontSize: 12, fontWeight: 700, fontFamily: "Figtree, sans-serif",
+                display: "inline-flex", alignItems: "center", gap: 4, padding: 0
+              }}
+            >
+              <X size={13} /> Clear
+            </button>
+          )}
+
+          <span style={{ marginLeft: "auto", fontSize: 12, color: C.slate, fontWeight: 600 }}>
+            Showing {filtered.length} of {supervisees.length}{" "}
+            {filtered.length === 1 ? "employee" : "employees"}
+          </span>
+        </div>
+      )}
+
       {supervisees.length === 0 ? (
         <div style={{
           textAlign: "center", padding: "48px 24px", background: C.canvas, borderRadius: 16,
@@ -240,9 +318,27 @@ export default function SuperviseesPage({ token, role }) {
           <h3 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, margin: "0 0 4px" }}>No Supervisees Assigned</h3>
           <p style={{ fontSize: 13, margin: 0 }}>Ask an administrator to assign employees to your supervision record.</p>
         </div>
+      ) : filtered.length === 0 ? (
+        <div style={{
+          textAlign: "center", padding: "48px 24px", background: C.canvas, borderRadius: 16,
+          border: `1px solid ${C.seaFog}`, color: C.slate
+        }}>
+          <Filter size={36} style={{ margin: "0 auto 12px", color: C.slate, opacity: 0.5 }} />
+          <h3 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, margin: "0 0 4px" }}>No matching employees</h3>
+          <p style={{ fontSize: 13, margin: 0 }}>No employees match the selected filters.</p>
+          <button
+            onClick={clearFilters}
+            style={{
+              marginTop: 14, background: C.signal, color: C.white, border: "none",
+              borderRadius: 10, padding: "8px 16px", fontSize: 12, fontWeight: 700, cursor: "pointer"
+            }}
+          >
+            Clear Filters
+          </button>
+        </div>
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))", gap: 16 }}>
-          {supervisees.map(s => {
+          {filtered.map(s => {
             const hasRecord = s.progressPercent != null;
             return (
               <div key={s.id} onClick={() => setSelectedId(s.id)} style={{

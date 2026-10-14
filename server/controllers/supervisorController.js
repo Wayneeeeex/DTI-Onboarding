@@ -2,6 +2,7 @@ import { query, queryOne, genId } from '../utils/db.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
 import { buildCompletedDateResolver } from '../services/criterionCompletion.js';
 import { resolveStartDate } from '../services/startDate.js';
+import { computeProgressForUsers } from '../services/progress.js';
 import { sendMeetingScheduledEmail, sendMeetingPostponedEmail } from '../services/emailService.js';
 
 export async function getSupervisees(req, res) {
@@ -10,7 +11,7 @@ export async function getSupervisees(req, res) {
     const userRole = req.user.role;
     const isFullAccess = userRole === 'ADMIN' || userRole === 'DEVELOPER';
 
-    let supervisees = await query(
+    const supervisees = await query(
       `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.startDate, ep.position,
               r.id as recordId, r.startDate AS recordStartDate, r.completedAt,
               p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
@@ -18,77 +19,28 @@ export async function getSupervisees(req, res) {
        LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
        LEFT JOIN OnboardingRecord r ON u.id = r.userId
        LEFT JOIN Phase p ON r.phaseId = p.id
-       WHERE (u.role = 'EMPLOYEE' OR u.role = 'PEER_PARTNER' OR u.role IS NOT NULL) ${isFullAccess ? '' : 'AND u.supervisorId = ?'}`,
+       WHERE u.role = 'EMPLOYEE' ${isFullAccess ? '' : 'AND u.supervisorId = ?'}`,
       isFullAccess ? [] : [supervisorId]
     );
 
-    if (!isFullAccess && supervisees.length === 0) {
-      // Auto-assign first unassigned employee if supervisor has none
-      const unassigned = await queryOne(
-        `SELECT id FROM \`User\` WHERE role = 'EMPLOYEE' AND (supervisorId IS NULL OR supervisorId = '') LIMIT 1`,
-        []
-      );
-      if (unassigned) {
-        await query(`UPDATE \`User\` SET supervisorId = ? WHERE id = ?`, [supervisorId, unassigned.id]);
-        supervisees = await query(
-          `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.startDate, ep.position,
-                  r.id as recordId, r.startDate AS recordStartDate, r.completedAt,
-                  p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
-           FROM \`User\` u
-           LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
-           LEFT JOIN OnboardingRecord r ON u.id = r.userId
-           LEFT JOIN Phase p ON r.phaseId = p.id
-           WHERE u.role = 'EMPLOYEE' AND u.supervisorId = ?`,
-          [supervisorId]
-        );
-      }
-    }
-
+    // NOTE: the previous version auto-assigned the first unassigned employee
+    // to a supervisor who had none, and used
+    //   WHERE (u.role = 'EMPLOYEE' OR u.role = 'PEER_PARTNER' OR u.role IS NOT NULL)
+    // which is a tautology — `role` is NOT NULL, so it matched every user and
+    // relied on the supervisorId filter alone. Assignment is now an explicit
+    // admin action (Users & Assignments -> Line Manager), so a supervisor with
+    // nobody assigned simply sees an empty list.
     if (supervisees.length === 0) {
       return res.json({ supervisees: [] });
     }
 
-    const superviseeIds = supervisees.map(s => s.id);
-    const placeholders = superviseeIds.map(() => '?').join(',');
-
-    const [allModules, allRequirements, userProgress, submissions, meetings] = await Promise.all([
-      query(`SELECT id FROM OnboardingModule WHERE isArchived = false`, []),
-      query(`SELECT id FROM Requirement WHERE isArchived = false`, []),
-      query(`SELECT userId, moduleId, status FROM UserModuleProgress WHERE userId IN (${placeholders})`, superviseeIds),
-      query(`SELECT userId, requirementId FROM RequirementSubmission WHERE userId IN (${placeholders}) AND status = 'APPROVED'`, superviseeIds),
-      query(`SELECT id, employeeId, completedAt, status FROM Meeting WHERE employeeId IN (${placeholders})`, superviseeIds)
-    ]);
+    // Progress comes from the shared service so the supervisor always sees exactly
+    // what the employee sees. This used to be a second copy of the formula with a
+    // different denominator, which made the two views disagree.
+    const progressMap = await computeProgressForUsers(supervisees.map(s => s.id));
 
     const data = supervisees.map(s => {
-      const completedModules = userProgress.filter(p => p.userId === s.id && p.status === 'COMPLETED').length;
-      const completedMeetings = meetings.filter(m => m.employeeId === s.id && (m.completedAt !== null || m.status === 'COMPLETED')).length;
-      const approvedSubmissions = submissions.filter(sub => sub.userId === s.id).length;
-
-      let stepsComplete = completedModules + completedMeetings + approvedSubmissions;
-      let stepsTotal = allModules.length + allRequirements.length + completedMeetings;
-
-      // Root Cause Glitch Fix: If onboarding is officially completed or all modules & requirements are done
-      if (s.completedAt || (allModules.length > 0 && completedModules >= allModules.length && approvedSubmissions >= allRequirements.length)) {
-        stepsTotal = Math.max(stepsTotal, stepsComplete);
-        stepsComplete = stepsTotal;
-        return {
-          id: s.id,
-          fullName: s.fullName,
-          position: s.position || 'Employee',
-          email: s.email,
-          employeeId: s.employeeId,
-          division: s.division,
-          startDate: resolveStartDate(s, { startDate: s.recordStartDate }),
-          completedAt: s.completedAt ? new Date(s.completedAt).toLocaleDateString() : null,
-          currentPhase: s.phaseName || 'PREPARATION',
-          stepsComplete,
-          stepsTotal,
-          progressPercent: 100
-        };
-      }
-
-      const progressPercent = stepsTotal > 0 ? Math.min(100, Math.round((stepsComplete / stepsTotal) * 100)) : 0;
-
+      const progress = progressMap.get(s.id) || { stepsComplete: 0, stepsTotal: 0, progressPercent: 0 };
       return {
         id: s.id,
         fullName: s.fullName,
@@ -99,9 +51,9 @@ export async function getSupervisees(req, res) {
         startDate: resolveStartDate(s, { startDate: s.recordStartDate }),
         completedAt: s.completedAt ? new Date(s.completedAt).toLocaleDateString() : null,
         currentPhase: s.phaseName || 'PREPARATION',
-        stepsComplete,
-        stepsTotal,
-        progressPercent
+        stepsComplete: progress.stepsComplete,
+        stepsTotal: progress.stepsTotal,
+        progressPercent: progress.progressPercent
       };
     });
 
@@ -654,6 +606,11 @@ export async function getSupervisorLearningVideos(req, res) {
 
 export async function createSupervisorLearningVideo(req, res) {
   try {
+    // Coach guides are shared content for the whole supervisor group, so only
+    // admins curate them. Supervisors keep read access via the GET route.
+    if (req.user.role !== 'ADMIN' && req.user.role !== 'DEVELOPER') {
+      return res.status(403).json({ error: 'Only administrators can add coaching guide videos.' });
+    }
     const { title, description, videoUrl, order, category } = req.body;
     if (!title || !videoUrl) {
       return res.status(400).json({ error: 'Title and Video URL are required' });
@@ -673,6 +630,9 @@ export async function createSupervisorLearningVideo(req, res) {
 
 export async function deleteSupervisorLearningVideo(req, res) {
   try {
+    if (req.user.role !== 'ADMIN' && req.user.role !== 'DEVELOPER') {
+      return res.status(403).json({ error: 'Only administrators can remove coaching guide videos.' });
+    }
     const { id } = req.params;
     await query(`DELETE FROM SupervisorLearningVideo WHERE id = ?`, [id]);
     res.json({ success: true });

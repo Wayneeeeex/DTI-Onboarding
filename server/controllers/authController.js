@@ -4,6 +4,7 @@ import { query, queryOne, genId } from '../utils/db.js';
 import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, newTokenId, generateAccessToken, generateRefreshToken } from '../services/tokenService.js';
 import { ensureUserSettings, shapeSettings } from '../services/userSettings.js';
 import { resolveStartDate } from '../services/startDate.js';
+import { computeProgressForUser } from '../services/progress.js';
 import { sendTwoFactorOtpEmail } from '../services/emailService.js';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -302,45 +303,11 @@ export async function getMe(req, res) {
   }
 }
 
-async function computeEmployeeProgress(userId) {
-  const [record, allModules, allRequirements, userProgress, submissions, meetings] = await Promise.all([
-    queryOne(`SELECT completedAt FROM OnboardingRecord WHERE userId = ?`, [userId]),
-    // Modules that are scheduled to open in the future are excluded: they are
-    // not actionable yet, so leaving them in the denominator would cap the
-    // employee below 100% for as long as the schedule runs.
-    query(`SELECT id FROM OnboardingModule WHERE isArchived = false AND (openAt IS NULL OR openAt <= NOW())`, []),
-    query(`SELECT id FROM Requirement WHERE isArchived = false`, []),
-    query(`SELECT id FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [userId]),
-    query(`SELECT id FROM RequirementSubmission WHERE userId = ? AND status = 'APPROVED'`, [userId]),
-    query(`SELECT id, completedAt, status FROM Meeting WHERE employeeId = ?`, [userId])
-  ]);
-
-  const completedModules = userProgress.length;
-  const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED').length;
-  const approvedSubmissions = submissions.length;
-  // Every meeting assigned to the employee counts against them -- including
-  // missed/postponed ones. Previously the denominator used completedMeetings,
-  // so a finished meeting was added to both sides and meetings could never
-  // drag the score down (the "stuck at 94%" report).
-  const assignedMeetings = meetings.length;
-
-  const stepsComplete = completedModules + completedMeetings + approvedSubmissions;
-  const stepsTotal = allModules.length + allRequirements.length + assignedMeetings;
-
-  // 100% only when there is genuinely nothing left: every actionable module
-  // completed, every requirement approved, and every assigned meeting done.
-  const everythingDone =
-    stepsTotal > 0 &&
-    completedModules >= allModules.length &&
-    approvedSubmissions >= allRequirements.length &&
-    completedMeetings >= assignedMeetings;
-
-  if (record?.completedAt || everythingDone) {
-    return { stepsComplete: stepsTotal, stepsTotal, progressPercent: 100 };
-  }
-
-  const progressPercent = stepsTotal > 0 ? Math.min(100, Math.round((stepsComplete / stepsTotal) * 100)) : 0;
-  return { stepsComplete, stepsTotal, progressPercent };
+export async function computeEmployeeProgress(userId) {
+  // Thin alias kept so existing callers read clearly; the single source of
+  // truth for the formula lives in services/progress.js so the supervisor view
+  // cannot drift from the employee view again.
+  return computeProgressForUser(userId);
 }
 
 export async function changePassword(req, res) {
