@@ -27,6 +27,7 @@ import { api, ApiError } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 import Input from "../../components/ui/Input";
 import logo from "../../assets/logo.png";
+import { OFFICE_LABEL, OFFICE_ADDRESS } from "../../lib/office";
 
 export default function LoginView({ onAuthSuccess }) {
   const { isDark, toggleTheme } = useTheme();
@@ -373,7 +374,7 @@ export default function LoginView({ onAuthSuccess }) {
               { icon: FileText, title: "Employee Induction & Requirements", desc: "Complete your onboarding checklist, access essential information, and submit your required documents electronically.", color: "#42b3b1" },
               { icon: TrendingUp, title: "Supervisor Hub", desc: "Coaching & review", color: "#4e9ad9" },
               { icon: Shield, title: "Admin Governance", desc: "System & user control", color: "#a78bfa" },
-              { icon: MapPin, title: "DTI Region 11", desc: "Mintrade Bldg., Monteverde-Sales Sts., Davao City", color: "#42b3b1" }
+              { icon: MapPin, title: OFFICE_LABEL, desc: OFFICE_ADDRESS, color: "#42b3b1" }
             ].map(({ icon: Icon, title, desc, color }) => (
               <div
                 key={title}

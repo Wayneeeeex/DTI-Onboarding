@@ -12,17 +12,26 @@ const __dirname = path.dirname(__filename);
 export async function updateProfile(req, res) {
   try {
     const userId = req.user.userId;
-    const { division, officeLocation, fullName } = req.body;
-    const updates = [];
-    const vals = [];
-    if (division !== undefined) { updates.push('division = ?'); vals.push(division); }
-    if (officeLocation !== undefined) { updates.push('officeLocation = ?'); vals.push(officeLocation); }
-    if (fullName !== undefined) { updates.push('fullName = ?'); vals.push(fullName); }
-    if (updates.length) {
-      vals.push(userId);
-      await query(`UPDATE \`User\` SET ${updates.join(', ')} WHERE id = ?`, vals);
+    // Only the display name is self-service. `division` is an HR fact set by an
+    // administrator in Users & Assignments, and `officeLocation` is unused by
+    // the single-office deployment -- both were previously writable from here,
+    // which let a user overwrite their own division.
+    const { fullName } = req.body;
+
+    const trimmed = typeof fullName === 'string' ? fullName.trim() : '';
+    if (fullName !== undefined && !trimmed) {
+      return res.status(400).json({ error: 'Full name cannot be empty' });
     }
-    const user = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [userId]);
+    if (trimmed) {
+      await query('UPDATE `User` SET fullName = ? WHERE id = ?', [trimmed, userId]);
+    }
+
+    // Explicit column list: `SELECT *` would return passwordHash to the client,
+    // and the caller merges this straight into the frontend user object.
+    const user = await queryOne(
+      `SELECT id, fullName, email, employeeId, role, division, startDate FROM \`User\` WHERE id = ?`,
+      [userId]
+    );
     res.json({ user });
   } catch (error) {
     console.error('updateProfile error:', error);

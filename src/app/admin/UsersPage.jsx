@@ -207,7 +207,7 @@ export default function UsersPage({ token }) {
             <Input id="fullName" label="Full Name" placeholder="Juan Dela Cruz" value={fullName} onChange={setFullName} focused={focused} setFocused={setFocused} loading={submitting} />
             <Input id="email" label="Email" type="email" placeholder="user@dti.gov.ph" value={email} onChange={setEmail} focused={focused} setFocused={setFocused} loading={submitting} />
             <Input id="employeeId" label="Employee ID" placeholder="DTI-2024-0471" value={employeeId} onChange={setEmployeeId} focused={focused} setFocused={setFocused} loading={submitting} />
-            <Input id="division" label="Division (optional)" placeholder="e.g. Trade Promotions" value={division} onChange={setDivision} focused={focused} setFocused={setFocused} loading={submitting} />
+            <Input id="division" label="Division (required for employees)" placeholder="e.g. Trade Promotions" value={division} onChange={setDivision} focused={focused} setFocused={setFocused} loading={submitting} />
             <Input id="startDate" label="Official Start Date" type="date" value={startDate} onChange={setStartDate} focused={focused} setFocused={setFocused} loading={submitting} />
             <Input id="password" label="Temporary Password" type="password" placeholder="••••••••••••" value={password} onChange={setPassword} focused={focused} setFocused={setFocused} loading={submitting} />
 
@@ -388,7 +388,7 @@ export default function UsersPage({ token }) {
                 <Input id="editFullName" label="Full Name" placeholder="Juan Dela Cruz" value={editFullName} onChange={setEditFullName} focused={focused} setFocused={setFocused} loading={editSubmitting} />
                 <Input id="editEmail" label="Email" type="email" placeholder="user@dti.gov.ph" value={editEmail} onChange={setEditEmail} focused={focused} setFocused={setFocused} loading={editSubmitting} />
                 <Input id="editEmployeeId" label="Employee ID" placeholder="DTI-2024-0471" value={editEmployeeId} onChange={setEditEmployeeId} focused={focused} setFocused={setFocused} loading={editSubmitting} />
-                <Input id="editDivision" label="Division (optional)" placeholder="e.g. Trade Promotions" value={editDivision} onChange={setEditDivision} focused={focused} setFocused={setFocused} loading={editSubmitting} />
+                <Input id="editDivision" label="Division (required for employees)" placeholder="e.g. Trade Promotions" value={editDivision} onChange={setEditDivision} focused={focused} setFocused={setFocused} loading={editSubmitting} />
                 <Input id="editStartDate" label="Official Start Date" type="date" value={editStartDate} onChange={setEditStartDate} focused={focused} setFocused={setFocused} loading={editSubmitting} />
                 <Input id="editPassword" label="New Password (leave blank to keep current)" type="password" placeholder="••••••••••••" value={editPassword} onChange={setEditPassword} focused={focused} setFocused={setFocused} loading={editSubmitting} />
 

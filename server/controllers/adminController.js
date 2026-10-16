@@ -37,6 +37,11 @@ export async function createUser(req, res) {
     const { fullName, email, employeeId, password, role, supervisorId, division, startDate } = req.body;
     const userExist = await queryOne(`SELECT id FROM \`User\` WHERE employeeId=?`, [employeeId]);
     if (userExist) return res.status(400).json({ error: 'User already exists' });
+    // Division is an HR fact shown on the employee's profile, and employees
+    // cannot edit it themselves -- so it has to be captured at creation.
+    if ((role || 'EMPLOYEE') === 'EMPLOYEE' && !division?.trim()) {
+      return res.status(400).json({ error: 'Division is required when creating an employee.' });
+    }
     const passwordHash = await bcrypt.hash(password, 10);
     const id = genId();
     const parsedStart = parseStartDate(startDate);
@@ -153,6 +158,14 @@ export async function updateUser(req, res) {
     if (employeeId && employeeId !== existingUser.employeeId) {
       const empIdExists = await queryOne(`SELECT id FROM \`User\` WHERE employeeId=?`, [employeeId]);
       if (empIdExists) return res.status(400).json({ error: 'Employee ID already in use' });
+    }
+    // Same rule as createUser, evaluated against the *resulting* values so an
+    // admin cannot blank the division or demote an employee to EMPLOYEE and
+    // leave them without one.
+    const nextRole = role !== undefined ? role : existingUser.role;
+    const nextDivision = division !== undefined ? division : existingUser.division;
+    if (nextRole === 'EMPLOYEE' && !nextDivision?.trim()) {
+      return res.status(400).json({ error: 'Division is required for employees.' });
     }
     const updates = [];
     const vals = [];
