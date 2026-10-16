@@ -5,7 +5,7 @@ const statusConfig = {
   completed: {
     label: "Completed",
     color: C.teal,
-    bg: "#eaf7f6",
+    bg: C.tealTint,
     Icon: ({
       size = 11
     }) => <CheckCircle2 size={size} />

@@ -187,7 +187,7 @@ export default function ModulesPage({
           gap: 16
         }}>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 800, color: C.signal, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: C.signalText, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>
               Knowledge Assessment Required
             </div>
             <h3 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, margin: "0 0 4px" }}>
@@ -541,7 +541,7 @@ export default function ModulesPage({
                         onClick={() => isUnlocked && handleStepChange(lNum)}
                         style={{
                           padding: "14px 18px", borderRadius: 14,
-                          border: `1px solid ${C.seaFog}`, background: isUnlocked ? C.bg : "#f8fafc",
+                          border: `1px solid ${C.seaFog}`, background: C.bg,
                           opacity: isUnlocked ? 1 : 0.6,
                           cursor: isUnlocked ? "pointer" : "not-allowed",
                           fontSize: 13.5, color: isUnlocked ? C.midnight : C.slate, fontWeight: 600,
@@ -562,7 +562,7 @@ export default function ModulesPage({
                         </div>
                         {isUnlocked ? (
                           lessonFile && (
-                            <span style={{ fontSize: 11.5, color: C.signal, background: C.ice, padding: "4px 8px", borderRadius: 6, fontWeight: 700 }}>
+                            <span style={{ fontSize: 11.5, color: C.signalText, background: C.ice, padding: "4px 8px", borderRadius: 6, fontWeight: 700 }}>
                               📎 Attached File
                             </span>
                           )

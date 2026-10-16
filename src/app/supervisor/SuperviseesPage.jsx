@@ -359,7 +359,7 @@ export default function SuperviseesPage({ token, role }) {
                       <p style={{ fontSize: 11, color: C.slate, margin: 0 }}>{s.email} • {s.division || "No Division"}</p>
                     </div>
                     <span style={{
-                      background: s.completedAt ? `${C.teal}14` : `${C.signal}12`,
+                      background: s.completedAt ? `C.tealTint` : `C.ice`,
                       color: s.completedAt ? C.teal : C.signal,
                       padding: "4px 8px", borderRadius: 12, fontSize: 10, fontWeight: 700, textTransform: "uppercase"
                     }}>
@@ -455,7 +455,7 @@ export default function SuperviseesPage({ token, role }) {
                     {/* Phase Header */}
                     <div style={{
                       padding: "16px 20px", borderBottom: `1px solid ${phase.isCurrent ? (isDark ? "#1e3b59" : "#e0eeff") : C.seaFog}`,
-                      background: phase.isCurrent ? (isDark ? "#17314d" : "#f0f7ff") : (isDark ? "#142436" : "#fafbfc"), display: "flex",
+                      background: phase.isCurrent ? (isDark ? "#17314d" : C.ice) : (isDark ? "#142436" : C.canvas), display: "flex",
                       justifyContent: "space-between", alignItems: "center"
                     }}>
                       <div>
@@ -504,7 +504,7 @@ export default function SuperviseesPage({ token, role }) {
                                     </div>
                                     <span style={{
                                       fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10,
-                                      background: isApproved ? `${C.teal}14` : isPending ? `${C.signal}12` : isRejected ? `${C.red}12` : (isDark ? "#21364a" : "#e2e8f0"),
+                                      background: isApproved ? `C.tealTint` : isPending ? `C.ice` : isRejected ? `C.redTint` : (isDark ? "#21364a" : "#e2e8f0"),
                                       color: isApproved ? C.teal : isPending ? C.signal : isRejected ? C.red : C.slate
                                     }}>
                                       {req.status === "NOT_STARTED" ? "Not Uploaded" : req.status.replace(/_/g, " ")}
@@ -592,7 +592,7 @@ export default function SuperviseesPage({ token, role }) {
                                   {crit.orphan && (
                                     <span title={`No matching record for ${crit.targetRef}`} style={{
                                       fontSize: 9, fontWeight: 800, padding: "1px 6px", borderRadius: 8,
-                                      background: `${C.red}14`, color: C.red, flexShrink: 0
+                                      background: `C.redTint`, color: C.red, flexShrink: 0
                                     }}>
                                       MISCONFIGURED
                                     </span>
@@ -618,7 +618,7 @@ export default function SuperviseesPage({ token, role }) {
                                   )}
                                   <span style={{
                                     fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10,
-                                    background: crit.isMet ? `${C.teal}14` : (isDark ? "#21364a" : "#e2e8f0"),
+                                    background: crit.isMet ? `C.tealTint` : (isDark ? "#21364a" : "#e2e8f0"),
                                     color: crit.isMet ? C.teal : C.slate,
                                     whiteSpace: "nowrap"
                                   }}>
@@ -647,7 +647,7 @@ export default function SuperviseesPage({ token, role }) {
                     border: `1px solid ${C.seaFog}`, borderRadius: 16, overflow: "hidden", background: C.canvas
                   }}>
                     <div style={{
-                      padding: "16px 20px", borderBottom: `1px solid ${C.seaFog}`, background: isDark ? "#142436" : "#fafbfc"
+                      padding: "16px 20px", borderBottom: `1px solid ${C.seaFog}`, background: isDark ? "#142436" : C.canvas
                     }}>
                       <h3 style={{ fontSize: 14, fontWeight: 800, color: C.midnight, margin: 0 }}>
                         Modules
@@ -740,7 +740,7 @@ export default function SuperviseesPage({ token, role }) {
                 return (
                   <div key={qIdx} style={{
                     padding: 14, border: `1px solid ${isCorrect ? C.teal : C.red}44`,
-                    borderRadius: 12, background: isCorrect ? "#f4fbfb" : "#fef8f8"
+                    borderRadius: 12, background: isCorrect ? C.tealTint : C.redTint
                   }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
                       <span style={{ color: isCorrect ? C.teal : C.red, fontWeight: 800 }}>
@@ -758,7 +758,7 @@ export default function SuperviseesPage({ token, role }) {
                             <div key={oIdx} style={{
                               fontSize: 12, padding: "4px 8px", borderRadius: 6,
                               color: isAnswerKey ? C.teal : isEmployeeSelected ? C.red : C.slate,
-                              background: isAnswerKey ? "#eaf7f6" : isEmployeeSelected ? "#fdf2f2" : "none",
+                              background: isAnswerKey ? C.tealTint : isEmployeeSelected ? C.redTint : "none",
                               fontWeight: (isAnswerKey || isEmployeeSelected) ? 700 : 400
                             }}>
                               {opt} {isAnswerKey && " (Correct Key)"} {isEmployeeSelected && !isAnswerKey && " (Employee Selected)"}
@@ -803,7 +803,7 @@ export default function SuperviseesPage({ token, role }) {
         }}>
           <div style={{
             background: C.canvas, borderRadius: 20, maxWidth: 520, width: "100%",
-            boxShadow: shadow.lg, border: `1px solid ${C.seaFog}`, overflow: "hidden",
+            boxShadow: shadow.xl, border: `1px solid ${C.seaFog}`, overflow: "hidden",
             fontFamily: "Figtree, sans-serif"
           }}>
             <div style={{
@@ -826,7 +826,7 @@ export default function SuperviseesPage({ token, role }) {
             <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
               {reviewingReq.filePath && (
                 <div style={{
-                  background: isDark ? "#142436" : "#f0f7ff", border: `1px solid ${C.seaFog}`, borderRadius: 12,
+                  background: isDark ? "#142436" : C.ice, border: `1px solid ${C.seaFog}`, borderRadius: 12,
                   padding: "12px 16px", display: "flex", alignItems: "center", justifyContent: "space-between"
                 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.midnight, fontWeight: 500 }}>
@@ -856,7 +856,7 @@ export default function SuperviseesPage({ token, role }) {
                     onClick={() => setReviewStatus("APPROVED")}
                     style={{
                       padding: "14px", borderRadius: 12, border: `2px solid ${reviewStatus === "APPROVED" ? C.teal : C.seaFog}`,
-                      background: reviewStatus === "APPROVED" ? `${C.teal}10` : C.canvas,
+                      background: reviewStatus === "APPROVED" ? `C.tealTint` : C.canvas,
                       cursor: "pointer", textAlign: "left"
                     }}
                   >
@@ -873,7 +873,7 @@ export default function SuperviseesPage({ token, role }) {
                     onClick={() => setReviewStatus("REJECTED_NEEDS_REVISION")}
                     style={{
                       padding: "14px", borderRadius: 12, border: `2px solid ${reviewStatus === "REJECTED_NEEDS_REVISION" ? C.red : C.seaFog}`,
-                      background: reviewStatus === "REJECTED_NEEDS_REVISION" ? `${C.red}10` : C.canvas,
+                      background: reviewStatus === "REJECTED_NEEDS_REVISION" ? `C.redTint` : C.canvas,
                       cursor: "pointer", textAlign: "left"
                     }}
                   >
@@ -898,7 +898,7 @@ export default function SuperviseesPage({ token, role }) {
                   rows={3}
                   style={{
                     width: "100%", borderRadius: 10, border: `1px solid ${C.seaFog}`,
-                    padding: "10px 12px", fontSize: 13, background: isDark ? "#142436" : "#ffffff",
+                    padding: "10px 12px", fontSize: 13, background: C.canvas,
                     color: C.midnight, fontFamily: "inherit", outline: "none", resize: "vertical"
                   }}
                 />

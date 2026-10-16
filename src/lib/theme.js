@@ -13,13 +13,20 @@ export const C = {
   red: "var(--red)",
   redTint: "var(--red-tint)",
   tealTint: "var(--teal-tint)",
+  // Text-weight variant of `signal`. #4e9ad9 on canvas is only 3.02:1 and
+  // fails WCAG AA for small text, so labels should prefer `signalText` while
+  // fills, borders and icons keep using `signal`.
+  signalText: "var(--signal-text)",
   white: "var(--canvas, #ffffff)"
 };
+// Shadows resolve through CSS custom properties so the dark theme can swap in
+// neutral black elevation -- the light-theme navy is invisible on the dark
+// canvas, which flattened every card in dark mode.
 export const shadow = {
-  card: "0 2px 12px rgba(11,54,88,0.06), 0 1px 3px rgba(11,54,88,0.04)",
-  md: "0 4px 20px rgba(11,54,88,0.08)",
-  xl: "0 12px 48px rgba(11,54,88,0.10)",
-  xxl: "0 24px 64px rgba(11,54,88,0.14)"
+  card: "var(--shadow-card)",
+  md: "var(--shadow-md)",
+  xl: "var(--shadow-xl)",
+  xxl: "var(--shadow-xxl)"
 };
 
 export const brand = {

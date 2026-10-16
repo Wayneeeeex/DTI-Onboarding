@@ -265,7 +265,7 @@ export default function MeetingsPage({ token, user }) {
               display: "flex",
               alignItems: "center",
               gap: 8,
-              boxShadow: shadow.sm
+              boxShadow: shadow.md
             }}
             title="Configure and add custom meeting types for scheduling dropdowns"
           >
@@ -322,8 +322,8 @@ export default function MeetingsPage({ token, user }) {
                   timeStyle: "short"
                 });
 
-                const badgeBg = isCompleted ? "#eaf7f6" : isMissed ? "#fdf2f2" : isPostponed ? "#fef3c7" : C.ice;
-                const badgeColor = isCompleted ? C.teal : isMissed ? C.red : isPostponed ? "#d97706" : C.signal;
+                const badgeBg = isCompleted ? C.tealTint : isMissed ? C.redTint : isPostponed ? C.redTint : C.ice;
+                const badgeColor = isCompleted ? C.teal : isMissed ? C.red : isPostponed ? C.red : C.signal;
                 const badgeText = isCompleted ? "Completed" : isMissed ? "Missed" : isPostponed ? "Postponed" : "Scheduled";
 
                 return (
@@ -551,7 +551,7 @@ export default function MeetingsPage({ token, user }) {
                         disabled={addingInlineType || !inlineTypeLabel.trim()}
                         style={{
                           padding: "8px 12px", borderRadius: 6, border: "none",
-                          background: C.signal, color: "#fff", fontSize: 12, fontWeight: 700,
+                          background: C.signal, color: C.canvas, fontSize: 12, fontWeight: 700,
                           cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4,
                           opacity: addingInlineType || !inlineTypeLabel.trim() ? 0.6 : 1
                         }}
@@ -784,7 +784,7 @@ export default function MeetingsPage({ token, user }) {
                     disabled={addingMeetingType || !newTypeLabel.trim()}
                     style={{
                       padding: "10px 16px", borderRadius: 8, border: "none",
-                      background: C.signal, color: "#ffffff", fontWeight: 700, fontSize: 13,
+                      background: C.signal, color: C.canvas, fontWeight: 700, fontSize: 13,
                       cursor: "pointer", display: "flex", alignItems: "center", gap: 6,
                       opacity: addingMeetingType || !newTypeLabel.trim() ? 0.6 : 1
                     }}
@@ -831,7 +831,7 @@ export default function MeetingsPage({ token, user }) {
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <span style={{
                           padding: "2px 8px", borderRadius: 6, fontSize: 10, fontWeight: 700,
-                          background: m.isSystem ? C.ice : "#eaf7f6",
+                          background: m.isSystem ? C.ice : C.tealTint,
                           color: m.isSystem ? C.signal : C.teal
                         }}>
                           {m.isSystem ? "System Default" : "Custom"}

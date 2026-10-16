@@ -361,7 +361,7 @@ export default function PhasesPage({ token }) {
               padding: "12px 24px",
               borderRadius: 14,
               border: "none",
-              background: submitting ? "#7fb3de" : C.signal,
+              background: submitting ? C.ice : C.signal,
               color: C.canvas,
               fontFamily: "Figtree, sans-serif",
               fontSize: 13,

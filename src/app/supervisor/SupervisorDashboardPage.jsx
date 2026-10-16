@@ -500,7 +500,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
             <button
               onClick={() => setIsAddVideoOpen(true)}
               style={{
-                background: C.signal, color: "#fff", border: "none", borderRadius: 10,
+                background: C.signal, color: C.canvas, border: "none", borderRadius: 10,
                 padding: "8px 18px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6
               }}
             >
@@ -620,7 +620,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                       </p>
                     </div>
                     <div style={{ marginTop: 16, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span style={{ display: "flex", alignItems: "center", gap: 5, color: "#9333ea", fontSize: 12.5, fontWeight: 700 }}>
+                      <span style={{ display: "flex", alignItems: "center", gap: 5, color: C.signalText, fontSize: 12.5, fontWeight: 700 }}>
                         Watch Video Guide <ArrowRight size={14} />
                       </span>
                     </div>

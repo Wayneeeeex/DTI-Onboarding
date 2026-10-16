@@ -504,7 +504,7 @@ export default function LoginView({ onAuthSuccess }) {
                   <div
                     style={{
                       background: isDark ? "rgba(78, 154, 217, 0.15)" : "#eef6fd",
-                      border: "1px dashed #4e9ad9",
+                      border: `1px dashed ${isDark ? "#6db4f0" : "#4e9ad9"}`,
                       borderRadius: 12,
                       padding: "10px 14px",
                       fontSize: 12,
@@ -594,7 +594,7 @@ export default function LoginView({ onAuthSuccess }) {
                       gap: 8,
                       padding: "10px 14px",
                       borderRadius: 12,
-                      background: "#eaf7f6",
+                      background: C.tealTint,
                       border: `1px solid rgba(66, 179, 177, 0.25)`,
                       color: C.teal,
                       fontSize: 12,
@@ -883,7 +883,7 @@ export default function LoginView({ onAuthSuccess }) {
                   background: "none",
                   border: "none",
                   fontSize: 13,
-                  color: C.signal,
+                  color: C.signalText,
                   fontWeight: 600,
                   cursor: "pointer",
                   padding: 0
@@ -928,7 +928,7 @@ export default function LoginView({ onAuthSuccess }) {
                 borderRadius: 16,
                 border: "none",
                 background: loading
-                  ? "#7fb3de"
+                  ? C.ice
                   : "linear-gradient(135deg, #4e9ad9 0%, #3a87c5 100%)",
                 color: "#ffffff",
                 fontFamily: "Figtree, sans-serif",
@@ -1072,7 +1072,7 @@ export default function LoginView({ onAuthSuccess }) {
                 borderRadius: 14,
                 border: "none",
                 background: C.signal,
-                color: "#ffffff",
+                color: C.canvas,
                 fontWeight: 700,
                 fontSize: 14,
                 cursor: "pointer"

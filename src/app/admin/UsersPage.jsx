@@ -236,7 +236,7 @@ export default function UsersPage({ token }) {
 
           <button type="submit" disabled={submitting} style={{
             width: "100%", marginTop: 16, padding: "12px 20px", borderRadius: 20, border: "none",
-            background: submitting ? "#7fb3de" : C.signal, color: C.canvas,
+            background: submitting ? C.ice : C.signal, color: submitting ? C.slate : C.canvas,
             fontFamily: "Figtree, sans-serif", fontSize: 14, fontWeight: 600,
             cursor: submitting ? "default" : "pointer",
             display: "flex", alignItems: "center", justifyContent: "center", gap: 8
@@ -424,7 +424,7 @@ export default function UsersPage({ token }) {
                 </button>
                 <button type="submit" disabled={editSubmitting} style={{
                   padding: "10px 20px", borderRadius: 14, border: "none",
-                  background: editSubmitting ? "#7fb3de" : C.signal, color: C.canvas,
+                  background: editSubmitting ? C.ice : C.signal, color: editSubmitting ? C.slate : C.canvas,
                   fontSize: 13, fontWeight: 600, cursor: editSubmitting ? "default" : "pointer",
                   fontFamily: "Figtree, sans-serif", display: "flex", alignItems: "center", gap: 6
                 }}>
@@ -449,7 +449,7 @@ export default function UsersPage({ token }) {
             boxShadow: shadow.xxl, width: "100%", maxWidth: 420, padding: 24, textAlign: "center"
           }}>
             <div style={{
-              width: 48, height: 48, borderRadius: "50%", background: C.redTint || "#fee2e2",
+              width: 48, height: 48, borderRadius: "50%", background: C.redTint || C.redTint,
               color: C.red, display: "flex", alignItems: "center", justifyContent: "center",
               margin: "0 auto 16px"
             }}>

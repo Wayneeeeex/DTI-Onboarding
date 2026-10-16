@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
-import { useTheme } from "../../lib/ThemeContext";
+
 import Sidebar from "../../components/layout/Sidebar";
 import TopNav from "../../components/layout/TopNav";
 import CalendarPage from "./CalendarPage";
@@ -56,7 +56,6 @@ export default function DashboardView({
   onLogout,
   onUpdateUser
 }) {
-  const { isDark } = useTheme();
   const [activePage, setActivePage] = useState(() => {
     return sessionStorage.getItem("dti_onboarding_active_page") || "dashboard";
   });
@@ -531,7 +530,7 @@ useEffect(() => {
               <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 24, flex: 1, minHeight: 0, overflowY: "auto", paddingRight: 4 }}>
                   {quizQuestions.map((q, qIdx) => (
-                    <div key={qIdx} style={{ padding: 12, border: `1px solid ${C.seaFog}`, borderRadius: 10, background: isDark ? "#1e293b" : "#f8f9fa" }}>
+                    <div key={qIdx} style={{ padding: 12, border: `1px solid ${C.seaFog}`, borderRadius: 10, background: C.bg }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, marginBottom: 8 }}>
                         {qIdx + 1}. {q.question}
                       </div>
@@ -558,7 +557,7 @@ useEffect(() => {
                                 style={{
                                   textAlign: "left", padding: "8px 12px", fontSize: 12, borderRadius: 8,
                                   border: `1px solid ${isSelected ? C.signal : C.seaFog}`,
-                                  background: isSelected ? `${C.signal}12` : C.canvas,
+                                  background: isSelected ? `C.ice` : C.canvas,
                                   color: C.midnight, cursor: "pointer", transition: "all 0.1s ease"
                                 }}
                               >
@@ -610,7 +609,7 @@ useEffect(() => {
             ) : (
               <div style={{ textAlign: "center", padding: "12px 0" }}>
                 <div style={{
-                  width: 60, height: 60, borderRadius: "50%", background: quizResult.passed ? `${C.teal}14` : `${C.red}14`,
+                  width: 60, height: 60, borderRadius: "50%", background: quizResult.passed ? `C.tealTint` : `C.redTint`,
                   color: quizResult.passed ? C.teal : C.red, display: "flex", alignItems: "center", justifyContent: "center",
                   margin: "0 auto 16px"
                 }}>
