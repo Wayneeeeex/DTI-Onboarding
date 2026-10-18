@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import {
   Users, Calendar, CheckCircle2, ArrowRight, ShieldCheck, Play,
   ChevronLeft, ChevronRight, Video, X, Plus, Trash2, ExternalLink,
-  Sparkles, Loader2
+  Sparkles, Loader2, TrendingUp
 } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
@@ -102,7 +102,10 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
     return !isCompleted && !isMissed && !isPostponed;
   }).length;
 
-  // Completed milestones across supervisees
+  const avgMenteeProgress = supervisees.length > 0
+    ? Math.round(supervisees.reduce((acc, s) => acc + (Number(s.progressPercent) || 0), 0) / supervisees.length)
+    : 0;
+
   const totalCompletedSteps = supervisees.reduce((acc, s) => acc + (Number(s.stepsComplete) || 0), 0);
 
   const statCards = [
@@ -115,22 +118,20 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
       route: "supervisees"
     },
     {
-      label: "Scheduled Meetings",
-      value: scheduledMeetingsCount,
-      subtext: `${meetings.length} session${meetings.length === 1 ? "" : "s"} in schedule (${completedMeetingsCount} done)`,
-      icon: Calendar,
+      label: "Avg. Mentee Progress",
+      value: `${avgMenteeProgress}%`,
+      subtext: `${supervisees.filter(s => s.isCompleted || s.progressPercent === 100).length} of ${activeSuperviseesCount} completed onboarding`,
+      icon: TrendingUp,
       color: C.teal,
-      route: "meetings"
+      route: "supervisees"
     },
     {
-      label: "Completed Milestones",
-      value: totalCompletedSteps > 0 ? totalCompletedSteps : completedMeetingsCount,
-      subtext: totalCompletedSteps > 0
-        ? `${completedMeetingsCount} coaching session${completedMeetingsCount === 1 ? "" : "s"} completed`
-        : "Checklist milestones completed",
-      icon: CheckCircle2,
+      label: "Coaching Sessions",
+      value: completedMeetingsCount,
+      subtext: `${completedMeetingsCount} completed (${scheduledMeetingsCount} scheduled)`,
+      icon: Calendar,
       color: C.midnight,
-      route: "supervisees"
+      route: "meetings"
     }
   ];
 

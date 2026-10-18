@@ -21,6 +21,7 @@ import AdminModulesPage from "../admin/AdminModulesPage";
 import UsersPage from "../admin/UsersPage";
 import PhasesPage from "../admin/PhasesPage";
 import HomepageConfigPage from "../admin/HomepageConfigPage";
+import SupervisorTrackerPage from "../admin/SupervisorTrackerPage";
 
 // Supervisor pages
 import SupervisorDashboardPage from "../supervisor/SupervisorDashboardPage";
@@ -45,6 +46,7 @@ const pageNames = {
   "admin-modules": "Module Creation",
   phases: "Phases & Criteria",
   homepageConfig: "Homepage Configuration",
+  "supervisor-tracker": "Supervisor Tracker",
   // supervisor
   supervisees: "Supervisee Progress",
   meetings: "Meetings & Coaching"
@@ -206,13 +208,17 @@ const loadData = useCallback(async () => {
   setLoadingMeetings(true);
   setModulesError(null);
   try {
-    const [modulesRes, meetingsRes, checklistRes, eventsRes, journalsRes] = await Promise.all([
+    const [modulesRes, meetingsRes, checklistRes, eventsRes, journalsRes, meRes] = await Promise.all([
       api.onboarding.getModules(token),
       api.employee.getMeetings(token),
       api.employee.getChecklist(token),
       api.employee.getCalendarEvents(token),
-      api.employee.getJournals(token).catch(() => ({ journals: [] }))
+      api.employee.getJournals(token).catch(() => ({ journals: [] })),
+      api.auth.me(token).catch(() => null)
     ]);
+    if (meRes?.user && onUpdateUser) {
+      onUpdateUser(meRes.user);
+    }
     setModules(modulesRes.modules || []);
     setMeetings(meetingsRes.meetings || []);
     setChecklist(checklistRes.checklist || []);
@@ -226,7 +232,7 @@ const loadData = useCallback(async () => {
     setLoadingModules(false);
     setLoadingMeetings(false);
   }
-}, [token, isEmployee]);
+}, [token, isEmployee, onUpdateUser]);
 
 useEffect(() => {
   loadData();
@@ -276,6 +282,7 @@ useEffect(() => {
     content = {
       dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
       supervisees: <SuperviseesPage token={token} role={user?.role} />,
+      "supervisor-tracker": <SupervisorTrackerPage token={token} onNavigate={setActivePage} />,
       meetings: <MeetingsPage token={token} user={user} />,
       users: <UsersPage token={token} />,
       "admin-modules": <AdminModulesPage token={token} />,
@@ -309,6 +316,8 @@ useEffect(() => {
     // Pure DEVELOPER role default layout: shows admin dashboard, user management, phases, and developer's own checklist
     content = {
       dashboard: <AdminDashboardPage user={user} token={token} onNavigate={setActivePage} />,
+      supervisees: <SuperviseesPage token={token} role={user?.role} />,
+      "supervisor-tracker": <SupervisorTrackerPage token={token} onNavigate={setActivePage} />,
       users: <UsersPage token={token} />,
       "admin-modules": <AdminModulesPage token={token} />,
       phases: <PhasesPage token={token} />,

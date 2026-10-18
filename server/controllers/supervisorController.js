@@ -1,6 +1,82 @@
 import { query, queryOne, genId } from '../utils/db.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
 import { sendMeetingScheduledEmail, sendMeetingPostponedEmail } from '../services/emailService.js';
+import { computeProgressForUsers } from '../services/progressService.js';
+
+export async function validateMeetingScheduledDate(employeeId, meetingType, scheduledAtDate) {
+  if (!employeeId || !scheduledAtDate) return null;
+
+  const [profile, record, user] = await Promise.all([
+    queryOne(`SELECT dateHired FROM EmployeeProfile WHERE userId = ?`, [employeeId]),
+    queryOne(`SELECT startDate FROM OnboardingRecord WHERE userId = ?`, [employeeId]),
+    queryOne(`SELECT createdAt FROM \`User\` WHERE id = ?`, [employeeId])
+  ]);
+
+  const rawEmploymentDate = profile?.dateHired || record?.startDate || user?.createdAt;
+  if (!rawEmploymentDate) return null;
+
+  const employmentDate = new Date(rawEmploymentDate);
+  const targetDate = new Date(scheduledAtDate);
+
+  if (isNaN(targetDate.getTime())) {
+    return 'Invalid scheduled meeting date and time format.';
+  }
+
+  // Normalize to beginning of day in local time for strict date comparisons
+  const empDateDay = new Date(employmentDate.getFullYear(), employmentDate.getMonth(), employmentDate.getDate());
+  const targetDateDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+
+  const formattedEmpDate = empDateDay.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+
+  // Rule 1: No meeting can occur before the employee's start date
+  if (targetDateDay < empDateDay) {
+    return `Meeting date cannot be earlier than the employee's employment date (${formattedEmpDate}).`;
+  }
+
+  const normType = String(meetingType || '').toUpperCase().replace(/[\s_\-]+/g, '');
+
+  const getMilestoneDate = (baseDate, months) => {
+    return new Date(baseDate.getFullYear(), baseDate.getMonth() + months, baseDate.getDate());
+  };
+
+  // Rule 2: 1-Month Coaching session (COACHING_1MO, 1STMONTH, etc.)
+  if (normType.includes('COACHING1') || normType.includes('1STMONTH') || normType.includes('1MONTH') || normType === 'COACHING1MO') {
+    const min1Mo = getMilestoneDate(empDateDay, 1);
+    if (targetDateDay < min1Mo) {
+      const formattedMin = min1Mo.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+      return `1st Month Coaching session must be scheduled on or after the employee's 1-month employment milestone (${formattedMin}), based on start date (${formattedEmpDate}).`;
+    }
+  }
+
+  // Rule 3: 3-Month Coaching session (COACHING_3MO, 3RDMONTH, etc.)
+  if (normType.includes('COACHING3') || normType.includes('3RDMONTH') || normType.includes('3MONTH') || normType === 'COACHING3MO') {
+    const min3Mo = getMilestoneDate(empDateDay, 3);
+    if (targetDateDay < min3Mo) {
+      const formattedMin = min3Mo.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+      return `3rd Month Coaching session must be scheduled on or after the employee's 3-month milestone (${formattedMin}), based on start date (${formattedEmpDate}).`;
+    }
+  }
+
+  // Rule 4: 6-Month Coaching session (COACHING_6MO, 6THMONTH, etc.)
+  if (normType.includes('COACHING6') || normType.includes('6THMONTH') || normType.includes('6MONTH') || normType === 'COACHING6MO') {
+    const min6Mo = getMilestoneDate(empDateDay, 6);
+    if (targetDateDay < min6Mo) {
+      const formattedMin = min6Mo.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+      return `6th Month Coaching session must be scheduled on or after the employee's 6-month milestone (${formattedMin}), based on start date (${formattedEmpDate}).`;
+    }
+  }
+
+  // Rule 5: 1-Year Coaching session (COACHING_1YR, 1STYEAR, etc.)
+  if (normType.includes('COACHING1YR') || normType.includes('1STYEAR') || normType.includes('1YEAR') || normType.includes('COACHING1YEAR')) {
+    const min1Yr = getMilestoneDate(empDateDay, 12);
+    if (targetDateDay < min1Yr) {
+      const formattedMin = min1Yr.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+      return `1st Year Coaching session must be scheduled on or after the employee's 1-year employment milestone (${formattedMin}), based on start date (${formattedEmpDate}).`;
+    }
+  }
+
+  return null;
+}
 
 export async function getSupervisees(req, res) {
   try {
@@ -9,7 +85,7 @@ export async function getSupervisees(req, res) {
     const isFullAccess = userRole === 'ADMIN' || userRole === 'DEVELOPER';
 
     let supervisees = await query(
-      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, ep.position,
+      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.createdAt, ep.position, ep.dateHired,
               r.id as recordId, r.startDate, r.completedAt,
               p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
        FROM \`User\` u
@@ -29,7 +105,7 @@ export async function getSupervisees(req, res) {
       if (unassigned) {
         await query(`UPDATE \`User\` SET supervisorId = ? WHERE id = ?`, [supervisorId, unassigned.id]);
         supervisees = await query(
-          `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, ep.position,
+          `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.createdAt, ep.position, ep.dateHired,
                   r.id as recordId, r.startDate, r.completedAt,
                   p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
            FROM \`User\` u
@@ -47,45 +123,12 @@ export async function getSupervisees(req, res) {
     }
 
     const superviseeIds = supervisees.map(s => s.id);
-    const placeholders = superviseeIds.map(() => '?').join(',');
-
-    const [allModules, allRequirements, userProgress, submissions, meetings] = await Promise.all([
-      query(`SELECT id FROM OnboardingModule WHERE isArchived = false`, []),
-      query(`SELECT id FROM Requirement WHERE isArchived = false`, []),
-      query(`SELECT userId, moduleId, status FROM UserModuleProgress WHERE userId IN (${placeholders})`, superviseeIds),
-      query(`SELECT userId, requirementId FROM RequirementSubmission WHERE userId IN (${placeholders}) AND status = 'APPROVED'`, superviseeIds),
-      query(`SELECT id, employeeId, completedAt, status FROM Meeting WHERE employeeId IN (${placeholders})`, superviseeIds)
-    ]);
+    const progressMap = await computeProgressForUsers(superviseeIds);
 
     const data = supervisees.map(s => {
-      const completedModules = userProgress.filter(p => p.userId === s.id && p.status === 'COMPLETED').length;
-      const completedMeetings = meetings.filter(m => m.employeeId === s.id && (m.completedAt !== null || m.status === 'COMPLETED')).length;
-      const approvedSubmissions = submissions.filter(sub => sub.userId === s.id).length;
-
-      let stepsComplete = completedModules + completedMeetings + approvedSubmissions;
-      let stepsTotal = allModules.length + allRequirements.length + completedMeetings;
-
-      // Root Cause Glitch Fix: If onboarding is officially completed or all modules & requirements are done
-      if (s.completedAt || (allModules.length > 0 && completedModules >= allModules.length && approvedSubmissions >= allRequirements.length)) {
-        stepsTotal = Math.max(stepsTotal, stepsComplete);
-        stepsComplete = stepsTotal;
-        return {
-          id: s.id,
-          fullName: s.fullName,
-          position: s.position || 'Employee',
-          email: s.email,
-          employeeId: s.employeeId,
-          division: s.division,
-          startDate: s.startDate ? new Date(s.startDate).toLocaleDateString() : null,
-          completedAt: s.completedAt ? new Date(s.completedAt).toLocaleDateString() : null,
-          currentPhase: s.phaseName || 'PREPARATION',
-          stepsComplete,
-          stepsTotal,
-          progressPercent: 100
-        };
-      }
-
-      const progressPercent = stepsTotal > 0 ? Math.min(100, Math.round((stepsComplete / stepsTotal) * 100)) : 0;
+      const prog = progressMap.get(s.id) || { stepsComplete: 0, stepsTotal: 1, progressPercent: 0, isCompleted: false };
+      const rawEmploymentDate = s.dateHired || s.startDate || s.createdAt;
+      const formattedStartDate = rawEmploymentDate ? new Date(rawEmploymentDate).toLocaleDateString() : null;
 
       return {
         id: s.id,
@@ -94,12 +137,15 @@ export async function getSupervisees(req, res) {
         email: s.email,
         employeeId: s.employeeId,
         division: s.division,
-        startDate: s.startDate ? new Date(s.startDate).toLocaleDateString() : null,
+        startDate: formattedStartDate,
+        rawStartDate: rawEmploymentDate,
+        employmentDate: rawEmploymentDate ? new Date(rawEmploymentDate).toISOString() : null,
         completedAt: s.completedAt ? new Date(s.completedAt).toLocaleDateString() : null,
         currentPhase: s.phaseName || 'PREPARATION',
-        stepsComplete,
-        stepsTotal,
-        progressPercent
+        stepsComplete: prog.stepsComplete,
+        stepsTotal: prog.stepsTotal,
+        progressPercent: prog.progressPercent,
+        isCompleted: prog.isCompleted
       };
     });
 
@@ -330,7 +376,12 @@ export async function scheduleMeeting(req, res) {
       return res.status(403).json({ error: 'Access denied: not your supervisee' });
     }
 
-    const id = crypto.randomUUID ? crypto.randomUUID() : `mtg-${Date.now()}`;
+    const dateValidationError = await validateMeetingScheduledDate(employeeId, meetingType, scheduledAt);
+    if (dateValidationError) {
+      return res.status(400).json({ error: dateValidationError });
+    }
+
+    const id = genId();
     await query(
       `INSERT INTO Meeting (id, employeeId, organizerId, meetingType, scheduledAt, status) VALUES (?, ?, ?, ?, ?, 'SCHEDULED')`,
       [id, employeeId, supervisorId, meetingType, new Date(scheduledAt)]
@@ -415,6 +466,11 @@ export async function postponeMeeting(req, res) {
 
     const canModify = await canUserModifyMeeting(meeting, req.user);
     if (!canModify) return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
+
+    const dateValidationError = await validateMeetingScheduledDate(meeting.employeeId, meeting.meetingType, scheduledAt);
+    if (dateValidationError) {
+      return res.status(400).json({ error: dateValidationError });
+    }
 
     await query(`UPDATE Meeting SET scheduledAt = ?, status = 'POSTPONED', completedAt = NULL WHERE id = ?`, [new Date(scheduledAt), id]);
     const updated = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);

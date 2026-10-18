@@ -247,16 +247,18 @@ export default function DashboardPage({
       }, {
         label: "Completion Rate",
         value: hasProgress ? `${user.progressPercent}%` : "—",
-        sub: hasProgress ? "above cohort avg." : "not available yet",
+        sub: hasProgress ? (user.progressPercent === 100 ? "100% completed! 🎉" : "cohort progress tracking") : "not available yet",
         color: C.signal,
         bar: hasProgress ? user.progressPercent : 0,
         icon: TrendingUp
       }, {
         label: "Steps Complete",
         value: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? `${user.stepsComplete} / ${user.stepsTotal}` : "—",
-        sub: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? `${Math.max(0, user.stepsTotal - user.stepsComplete)} steps remaining left (${user.stepsComplete} completed)` : "not available yet",
+        sub: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number"
+          ? (user.stepsTotal - user.stepsComplete <= 0 ? "All steps completed! 🎉" : `${user.stepsTotal - user.stepsComplete} step${user.stepsTotal - user.stepsComplete === 1 ? "" : "s"} remaining (${user.stepsComplete} done)`)
+          : "not available yet",
         color: C.teal,
-        bar: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? user.stepsComplete / Math.max(user.stepsTotal, 1) * 100 : 0,
+        bar: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? Math.min(100, Math.round((user.stepsComplete / Math.max(user.stepsTotal, 1)) * 100)) : 0,
         icon: Layers
       }].map(s => {
         const StatIcon = s.icon;

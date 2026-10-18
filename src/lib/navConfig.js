@@ -9,6 +9,7 @@ import {
   LayoutGrid,
   Calendar,
   User,
+  Users,
   Settings,
   UserPlus,
   ClipboardList,
@@ -25,6 +26,7 @@ const employeeItems = [
 
 const adminItems = [
   { id: "supervisees", icon: ClipboardList, label: "Employee Tracking" },
+  { id: "supervisor-tracker", icon: Users, label: "Supervisor Tracker" },
   { id: "meetings", icon: Calendar, label: "Meetings & Coaching" },
   { id: "users", icon: UserPlus, label: "Users & Assignments" },
   { id: "admin-modules", icon: LayoutGrid, label: "Module Creation" },

@@ -19,6 +19,7 @@ router.delete('/users/:id', adminController.deleteUser);
 router.patch('/users/:id/supervisor', adminController.assignSupervisor);
 router.post('/users/:id/peer-partner', adminController.assignPeerPartner);
 router.post('/users/:userId/onboarding-kit', adminController.pushOnboardingKitFile);
+router.get('/supervisor-tracker', adminController.getSupervisorTracker);
 
 // Training Records
 router.get('/training-records', adminController.getTrainingRecords);

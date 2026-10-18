@@ -143,10 +143,52 @@ export default function MeetingsPage({ token, user }) {
     return () => { cancelled = true; };
   }, [token]);
 
+  const getMinDateInfo = (emp, type) => {
+    const rawDate = emp?.rawStartDate || emp?.employmentDate || emp?.startDate;
+    if (!rawDate) return null;
+    const baseDate = new Date(rawDate);
+    if (isNaN(baseDate.getTime())) return null;
+
+    const norm = String(type || '').toUpperCase().replace(/[\s_\-]+/g, '');
+    let monthsToAdd = 0;
+    let milestoneLabel = "Employment Date";
+
+    if (norm.includes('COACHING1') || norm.includes('1STMONTH') || norm.includes('1MONTH') || norm === 'COACHING1MO') {
+      monthsToAdd = 1;
+      milestoneLabel = "1-Month Coaching Milestone";
+    } else if (norm.includes('COACHING3') || norm.includes('3RDMONTH') || norm.includes('3MONTH') || norm === 'COACHING3MO') {
+      monthsToAdd = 3;
+      milestoneLabel = "3-Month Coaching Milestone";
+    } else if (norm.includes('COACHING6') || norm.includes('6THMONTH') || norm.includes('6MONTH') || norm === 'COACHING6MO') {
+      monthsToAdd = 6;
+      milestoneLabel = "6-Month Coaching Milestone";
+    } else if (norm.includes('COACHING1YR') || norm.includes('1STYEAR') || norm.includes('1YEAR') || norm.includes('COACHING1YEAR')) {
+      monthsToAdd = 12;
+      milestoneLabel = "1-Year Coaching Milestone";
+    }
+
+    const minDate = new Date(baseDate.getFullYear(), baseDate.getMonth() + monthsToAdd, baseDate.getDate(), 0, 0, 0);
+    const minIso = new Date(minDate.getTime() - minDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const formatted = minDate.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+    const formattedEmp = baseDate.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+
+    return { minDate, minIso, milestoneLabel, formatted, formattedEmp, monthsToAdd };
+  };
+
+  const selectedEmp = supervisees.find(s => s.id === employeeId);
+  const minDateInfo = getMinDateInfo(selectedEmp, meetingType);
+  const isScheduleDateInvalid = Boolean(
+    scheduledAt && minDateInfo && new Date(scheduledAt) < minDateInfo.minDate
+  );
+
   async function handleSchedule(e) {
     e.preventDefault();
     if (!employeeId || !meetingType || !scheduledAt) {
       alert("Please fill in all fields.");
+      return;
+    }
+    if (isScheduleDateInvalid) {
+      alert(`Date Validation Error: ${minDateInfo.milestoneLabel} cannot be scheduled earlier than ${minDateInfo.formatted} (based on employee start date ${minDateInfo.formattedEmp}).`);
       return;
     }
     setSubmitting(true);
@@ -213,13 +255,24 @@ export default function MeetingsPage({ token, user }) {
     }
   }
 
+  const postponeEmp = supervisees.find(s => s.id === postponingMeeting?.employeeId) || postponingMeeting?.employee;
+  const postponeMinDateInfo = getMinDateInfo(postponeEmp, postponingMeeting?.meetingType);
+  const isPostponeDateInvalid = Boolean(
+    postponeDate && postponeMinDateInfo && new Date(postponeDate) < postponeMinDateInfo.minDate
+  );
+
   async function handlePostponeSubmit(e) {
     e.preventDefault();
     if (!postponingMeeting || !postponeDate) return;
+    if (isPostponeDateInvalid) {
+      alert(`Date Validation Error: ${postponeMinDateInfo.milestoneLabel} cannot be rescheduled earlier than ${postponeMinDateInfo.formatted} (based on employee start date ${postponeMinDateInfo.formattedEmp}).`);
+      return;
+    }
     setPostponing(true);
     try {
       await api.supervisor.postponeMeeting(token, postponingMeeting.id, new Date(postponeDate).toISOString());
       setPostponingMeeting(null);
+      setPostponeDate("");
       await loadMeetings();
     } catch (err) {
       console.error("[supervisor] failed to postpone meeting:", err);
@@ -573,6 +626,33 @@ export default function MeetingsPage({ token, user }) {
                 )}
               </div>
 
+              {/* Date & Time validation indicator */}
+              {minDateInfo && (
+                <div style={{
+                  background: isDark ? "rgba(37,99,235,0.12)" : "#eff6ff",
+                  border: `1px solid ${isScheduleDateInvalid ? C.red : C.signal}44`,
+                  borderRadius: 10, padding: "10px 14px", fontSize: 12,
+                  color: isScheduleDateInvalid ? C.red : (isDark ? "#93c5fd" : "#1e40af"),
+                  display: "flex", flexDirection: "column", gap: 3
+                }}>
+                  <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
+                    <Calendar size={14} color={isScheduleDateInvalid ? C.red : C.signal} />
+                    <span>Employment Date Validation</span>
+                  </div>
+                  <div>
+                    Start Date: <strong>{minDateInfo.formattedEmp}</strong>
+                  </div>
+                  <div>
+                    Eligible from: <strong>{minDateInfo.formatted}</strong> ({minDateInfo.milestoneLabel})
+                  </div>
+                  {isScheduleDateInvalid && (
+                    <div style={{ color: C.red, fontWeight: 700, marginTop: 4 }}>
+                      ⚠️ Selected date is prior to the {minDateInfo.milestoneLabel}. Please choose a date on or after {minDateInfo.formatted}.
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase", marginBottom: 6 }}>
                   Scheduled Date & Time
@@ -580,10 +660,12 @@ export default function MeetingsPage({ token, user }) {
                 <input
                   type="datetime-local"
                   required
+                  min={minDateInfo?.minIso}
                   value={scheduledAt}
                   onChange={e => setScheduledAt(e.target.value)}
                   style={{
-                    width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${C.seaFog}`,
+                    width: "100%", padding: "10px 12px", borderRadius: 8,
+                    border: `1px solid ${isScheduleDateInvalid ? C.red : C.seaFog}`,
                     background: C.canvas, fontSize: 13, fontFamily: "Figtree, sans-serif", color: C.midnight
                   }}
                 />
@@ -655,6 +737,32 @@ export default function MeetingsPage({ token, user }) {
                 Postponing session for <strong>{postponingMeeting.employee?.fullName}</strong> ({meetingTypes.find(t => t.value === postponingMeeting.meetingType)?.label || postponingMeeting.meetingType}).
               </div>
 
+              {postponeMinDateInfo && (
+                <div style={{
+                  background: isDark ? "rgba(37,99,235,0.12)" : "#eff6ff",
+                  border: `1px solid ${isPostponeDateInvalid ? C.red : C.signal}44`,
+                  borderRadius: 10, padding: "10px 14px", fontSize: 12,
+                  color: isPostponeDateInvalid ? C.red : (isDark ? "#93c5fd" : "#1e40af"),
+                  display: "flex", flexDirection: "column", gap: 3
+                }}>
+                  <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
+                    <Calendar size={14} color={isPostponeDateInvalid ? C.red : C.signal} />
+                    <span>Employment Date Validation</span>
+                  </div>
+                  <div>
+                    Start Date: <strong>{postponeMinDateInfo.formattedEmp}</strong>
+                  </div>
+                  <div>
+                    Eligible from: <strong>{postponeMinDateInfo.formatted}</strong> ({postponeMinDateInfo.milestoneLabel})
+                  </div>
+                  {isPostponeDateInvalid && (
+                    <div style={{ color: C.red, fontWeight: 700, marginTop: 4 }}>
+                      ⚠️ Selected date is prior to the {postponeMinDateInfo.milestoneLabel}. Please choose a date on or after {postponeMinDateInfo.formatted}.
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase", marginBottom: 6 }}>
                   New Date & Time
@@ -662,10 +770,12 @@ export default function MeetingsPage({ token, user }) {
                 <input
                   type="datetime-local"
                   required
+                  min={postponeMinDateInfo?.minIso}
                   value={postponeDate}
                   onChange={e => setPostponeDate(e.target.value)}
                   style={{
-                    width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${C.seaFog}`,
+                    width: "100%", padding: "10px 12px", borderRadius: 8,
+                    border: `1px solid ${isPostponeDateInvalid ? C.red : C.seaFog}`,
                     background: C.canvas, fontSize: 13, fontFamily: "Figtree, sans-serif", color: C.midnight
                   }}
                 />

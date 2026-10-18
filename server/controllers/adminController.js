@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
 import { sendWelcomeEmail, sendDocumentDecisionEmail } from '../services/emailService.js';
+import { computeProgressForUsers } from '../services/progressService.js';
 import crypto from 'crypto';
 
 function genId() { return crypto.randomUUID(); }
@@ -46,17 +47,31 @@ export async function createUser(req, res) {
 
 export async function getMetrics(req, res) {
   try {
-    const [[{ totalEmployees }], [{ totalSupervisors }], [{ totalModules }], [{ employeesWithRecord }], [{ completedEmployees }], [{ pendingTrainings }]] = await Promise.all([
+    const [
+      [{ totalEmployees }],
+      [{ totalSupervisors }],
+      [{ totalModules }],
+      [{ pendingTrainings }],
+      employeeRecords
+    ] = await Promise.all([
       query(`SELECT COUNT(*) as totalEmployees FROM \`User\` WHERE role='EMPLOYEE'`, []),
       query(`SELECT COUNT(*) as totalSupervisors FROM \`User\` WHERE role='SUPERVISOR'`, []),
       query(`SELECT COUNT(*) as totalModules FROM OnboardingModule WHERE isArchived=false`, []),
-      query(`SELECT COUNT(*) as employeesWithRecord FROM OnboardingRecord WHERE isArchived=false`, []),
-      query(`SELECT COUNT(*) as completedEmployees FROM OnboardingRecord WHERE isArchived=false AND completedAt IS NOT NULL`, []),
-      query(`SELECT COUNT(*) as pendingTrainings FROM TrainingRecord WHERE status != 'ATTENDED'`, [])
+      query(`SELECT COUNT(*) as pendingTrainings FROM TrainingRecord WHERE status != 'ATTENDED'`, []),
+      query(`SELECT u.id FROM \`User\` u JOIN OnboardingRecord r ON u.id = r.userId WHERE u.role = 'EMPLOYEE' AND r.isArchived = false`, [])
     ]);
-    const avgCompletion = employeesWithRecord > 0 ? Math.round((completedEmployees / employeesWithRecord) * 100) : 0;
+
+    let avgCompletion = 0;
+    if (employeeRecords.length > 0) {
+      const empIds = employeeRecords.map(r => r.id);
+      const progressMap = await computeProgressForUsers(empIds);
+      const sum = empIds.reduce((acc, id) => acc + (progressMap.get(id)?.progressPercent || 0), 0);
+      avgCompletion = Math.round(sum / empIds.length);
+    }
+
     res.json({ metrics: { totalEmployees, totalSupervisors, totalModules, avgCompletion, pendingTrainings } });
   } catch (error) {
+    console.error('getMetrics error:', error);
     res.status(500).json({ error: 'Failed to fetch metrics' });
   }
 }
@@ -89,9 +104,9 @@ export async function assignSupervisor(req, res) {
   try {
     const { id } = req.params;
     const { supervisorId } = req.body;
-    await query(`UPDATE \`User\` SET supervisorId=? WHERE id=?`, [supervisorId, id]);
+    await query(`UPDATE \`User\` SET supervisorId=? WHERE id=?`, [supervisorId ? supervisorId : null, id]);
     const user = await queryOne(`SELECT u.id, u.fullName, sup.fullName as supervisorName FROM \`User\` u LEFT JOIN \`User\` sup ON u.supervisorId=sup.id WHERE u.id=?`, [id]);
-    res.json({ user: { ...user, supervisor: { fullName: user.supervisorName } } });
+    res.json({ user: { ...user, supervisor: { fullName: user?.supervisorName || null } } });
   } catch (error) {
     res.status(500).json({ error: 'Failed to assign supervisor' });
   }
@@ -101,9 +116,9 @@ export async function assignPeerPartner(req, res) {
   try {
     const { id } = req.params;
     const { peerPartnerId } = req.body;
-    await query(`UPDATE \`User\` SET peerPartnerId=? WHERE id=?`, [peerPartnerId, id]);
+    await query(`UPDATE \`User\` SET peerPartnerId=? WHERE id=?`, [peerPartnerId ? peerPartnerId : null, id]);
     const user = await queryOne(`SELECT u.id, u.fullName, pp.fullName as peerPartnerName FROM \`User\` u LEFT JOIN \`User\` pp ON u.peerPartnerId=pp.id WHERE u.id=?`, [id]);
-    res.json({ user: { ...user, peerPartner: { fullName: user.peerPartnerName } } });
+    res.json({ user: { ...user, peerPartner: { fullName: user?.peerPartnerName || null } } });
   } catch (error) {
     res.status(500).json({ error: 'Failed to assign peer partner' });
   }
@@ -1054,3 +1069,159 @@ export async function exportFeedbackResponsesCsv(req, res) {
     res.status(500).json({ error: 'Failed to export feedback survey responses' });
   }
 }
+
+export async function getSupervisorTracker(req, res) {
+  try {
+    // 1. Fetch all supervisors
+    const supervisors = await query(
+      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.officeLocation, u.createdAt
+       FROM \`User\` u
+       WHERE u.role = 'SUPERVISOR' OR u.id IN (SELECT DISTINCT supervisorId FROM \`User\` WHERE supervisorId IS NOT NULL)
+       ORDER BY u.fullName ASC`,
+      []
+    );
+
+    // 2. Fetch all employees assigned to supervisors
+    const employees = await query(
+      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.supervisorId, ep.position, ep.dateHired,
+              r.id as recordId, r.startDate, r.completedAt,
+              p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
+       FROM \`User\` u
+       LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
+       LEFT JOIN OnboardingRecord r ON u.id = r.userId
+       LEFT JOIN Phase p ON r.phaseId = p.id
+       WHERE u.role = 'EMPLOYEE' AND u.supervisorId IS NOT NULL`,
+      []
+    );
+
+    const empIds = employees.map(e => e.id);
+    const progressMap = await computeProgressForUsers(empIds);
+
+    // 3. Fetch all meetings
+    const meetings = await query(
+      `SELECT m.id, m.employeeId, m.organizerId, m.meetingType, m.scheduledAt, m.completedAt, m.status, m.notes,
+              u.fullName as employeeName, u.email as employeeEmail
+       FROM Meeting m
+       LEFT JOIN \`User\` u ON m.employeeId = u.id
+       ORDER BY m.scheduledAt DESC`,
+      []
+    );
+
+    // 4. Fetch submissions
+    const submissions = empIds.length > 0 ? await query(
+      `SELECT userId, status FROM RequirementSubmission WHERE userId IN (${empIds.map(() => '?').join(',')})`,
+      empIds
+    ) : [];
+
+    // 5. Structure supervisor cards
+    const supervisorStats = supervisors.map(sup => {
+      const myMentees = employees.filter(e => e.supervisorId === sup.id).map(e => {
+        const prog = progressMap.get(e.id) || { stepsComplete: 0, stepsTotal: 1, progressPercent: 0, isCompleted: false };
+        const menteeMeetings = meetings.filter(m => m.employeeId === e.id && (m.organizerId === sup.id || !m.organizerId));
+        const rawEmploymentDate = e.dateHired || e.startDate || e.createdAt;
+
+        return {
+          id: e.id,
+          fullName: e.fullName,
+          email: e.email,
+          employeeId: e.employeeId,
+          division: e.division || sup.division || 'Unassigned',
+          position: e.position || 'Staff',
+          startDate: rawEmploymentDate ? new Date(rawEmploymentDate).toLocaleDateString() : '—',
+          rawStartDate: rawEmploymentDate,
+          employmentDate: rawEmploymentDate ? new Date(rawEmploymentDate).toISOString() : null,
+          completedAt: e.completedAt ? new Date(e.completedAt).toLocaleDateString() : null,
+          currentPhase: e.phaseName || 'PREPARATION',
+          stepsComplete: prog.stepsComplete,
+          stepsTotal: prog.stepsTotal,
+          progressPercent: prog.progressPercent,
+          isCompleted: prog.isCompleted,
+          meetingsCount: menteeMeetings.length,
+          completedMeetingsCount: menteeMeetings.filter(m => m.status === 'COMPLETED' || m.completedAt !== null).length
+        };
+      });
+
+      const menteesCount = myMentees.length;
+      const completedMenteesCount = myMentees.filter(m => m.isCompleted).length;
+      const inProgressMenteesCount = myMentees.filter(m => !m.isCompleted && m.progressPercent > 0).length;
+      const notStartedMenteesCount = myMentees.filter(m => !m.isCompleted && m.progressPercent === 0).length;
+      const totalProgSum = myMentees.reduce((acc, m) => acc + m.progressPercent, 0);
+      const avgProgress = menteesCount > 0 ? Math.round(totalProgSum / menteesCount) : 0;
+
+      // Supervisor meetings
+      const myMeetings = meetings.filter(m => m.organizerId === sup.id || myMentees.some(mentee => mentee.id === m.employeeId));
+      const completedMeetings = myMeetings.filter(m => m.status === 'COMPLETED' || m.completedAt !== null);
+      const scheduledMeetings = myMeetings.filter(m => m.status === 'SCHEDULED' && !m.completedAt);
+      const missedMeetings = myMeetings.filter(m => m.status === 'MISSED');
+      const postponedMeetings = myMeetings.filter(m => m.status === 'POSTPONED');
+
+      // Submissions
+      const myMenteeIds = new Set(myMentees.map(m => m.id));
+      const mySubmissions = submissions.filter(s => myMenteeIds.has(s.userId));
+      const pendingReviews = mySubmissions.filter(s => s.status === 'PENDING').length;
+      const approvedReviews = mySubmissions.filter(s => s.status === 'APPROVED').length;
+
+      return {
+        id: sup.id,
+        fullName: sup.fullName,
+        email: sup.email,
+        employeeId: sup.employeeId,
+        division: sup.division || 'Unassigned',
+        officeLocation: sup.officeLocation || 'Regional Office',
+        createdAt: sup.createdAt,
+        menteesCount,
+        completedMenteesCount,
+        inProgressMenteesCount,
+        notStartedMenteesCount,
+        avgProgress,
+        mentees: myMentees,
+        meetingStats: {
+          total: myMeetings.length,
+          completed: completedMeetings.length,
+          scheduled: scheduledMeetings.length,
+          missed: missedMeetings.length,
+          postponed: postponedMeetings.length
+        },
+        recentMeetings: myMeetings.slice(0, 10).map(m => ({
+          id: m.id,
+          employeeName: m.employeeName || 'Mentee',
+          employeeEmail: m.employeeEmail,
+          meetingType: m.meetingType,
+          scheduledAt: m.scheduledAt,
+          completedAt: m.completedAt,
+          status: m.status,
+          notes: m.notes
+        })),
+        submissionStats: {
+          pending: pendingReviews,
+          approved: approvedReviews
+        }
+      };
+    });
+
+    // Summary metrics
+    const totalSupervisors = supervisors.length;
+    const activeSupervisors = supervisorStats.filter(s => s.menteesCount > 0).length;
+    const totalMenteesAssigned = employees.length;
+    const allMenteesProgSum = employees.reduce((acc, e) => acc + (progressMap.get(e.id)?.progressPercent || 0), 0);
+    const overallMenteesAvgProgress = totalMenteesAssigned > 0 ? Math.round(allMenteesProgSum / totalMenteesAssigned) : 0;
+    const totalMeetingsConducted = meetings.filter(m => m.status === 'COMPLETED' || m.completedAt !== null).length;
+    const totalMeetingsScheduled = meetings.filter(m => m.status === 'SCHEDULED' && !m.completedAt).length;
+
+    res.json({
+      summary: {
+        totalSupervisors,
+        activeSupervisors,
+        totalMenteesAssigned,
+        overallMenteesAvgProgress,
+        totalMeetingsConducted,
+        totalMeetingsScheduled
+      },
+      supervisors: supervisorStats
+    });
+  } catch (error) {
+    console.error('getSupervisorTracker error:', error);
+    res.status(500).json({ error: 'Failed to fetch supervisor tracker data' });
+  }
+}
+

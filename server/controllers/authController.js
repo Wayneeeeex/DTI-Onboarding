@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { query, queryOne, genId } from '../utils/db.js';
 import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, newTokenId, generateAccessToken, generateRefreshToken } from '../services/tokenService.js';
 import { sendTwoFactorOtpEmail } from '../services/emailService.js';
+import { computeProgressForUser } from '../services/progressService.js';
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -294,31 +295,7 @@ export async function getMe(req, res) {
 }
 
 async function computeEmployeeProgress(userId) {
-  const [record, allModules, allRequirements, userProgress, submissions, meetings] = await Promise.all([
-    queryOne(`SELECT completedAt FROM OnboardingRecord WHERE userId = ?`, [userId]),
-    query(`SELECT id FROM OnboardingModule WHERE isArchived = false`, []),
-    query(`SELECT id FROM Requirement WHERE isArchived = false`, []),
-    query(`SELECT id FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [userId]),
-    query(`SELECT id FROM RequirementSubmission WHERE userId = ? AND status = 'APPROVED'`, [userId]),
-    query(`SELECT id, completedAt, status FROM Meeting WHERE employeeId = ?`, [userId])
-  ]);
-
-  const completedModules = userProgress.length;
-  const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED').length;
-  const approvedSubmissions = submissions.length;
-
-  let stepsComplete = completedModules + completedMeetings + approvedSubmissions;
-  let stepsTotal = allModules.length + allRequirements.length + completedMeetings;
-
-  // Root Cause Glitch Fix: If onboarding is officially completed or all modules & requirements are done
-  if (record?.completedAt || (allModules.length > 0 && completedModules >= allModules.length && approvedSubmissions >= allRequirements.length)) {
-    stepsTotal = Math.max(stepsTotal, stepsComplete);
-    stepsComplete = stepsTotal;
-    return { stepsComplete, stepsTotal, progressPercent: 100 };
-  }
-
-  const progressPercent = stepsTotal > 0 ? Math.min(100, Math.round((stepsComplete / stepsTotal) * 100)) : 0;
-  return { stepsComplete, stepsTotal, progressPercent };
+  return await computeProgressForUser(userId);
 }
 
 export async function changePassword(req, res) {

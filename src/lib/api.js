@@ -334,6 +334,9 @@ export const api = {
     }),
     getFeedbackResponses: token => request("/admin/feedback-responses", {
       method: "GET", headers: authHeader(token)
+    }),
+    getSupervisorTracker: token => request("/admin/supervisor-tracker", {
+      method: "GET", headers: authHeader(token)
     })
   },
   supervisor: {

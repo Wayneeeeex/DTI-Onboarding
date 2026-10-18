@@ -66,7 +66,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
 
   const statCards = [
     { label: "Total Employees", value: metrics?.totalEmployees, color: C.signal, route: "users" },
-    { label: "Total Supervisors", value: metrics?.totalSupervisors, color: C.teal, route: "users" },
+    { label: "Total Supervisors", value: metrics?.totalSupervisors, color: C.teal, route: "supervisor-tracker" },
     { label: "Onboarding Modules", value: metrics?.totalModules, color: C.midnight, route: "phases" },
     { label: "Avg. Completion", value: metrics?.avgCompletion != null ? `${metrics.avgCompletion}%` : null, color: C.signal, route: "supervisees", note: "cohort average" },
     { label: "Pending Trainings", value: metrics?.pendingTrainings, color: C.red, onClick: openTrainingReview }
@@ -79,6 +79,13 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
       title: "Users & Assignments",
       desc: "Create accounts and assign supervisors or peer partners.",
       accent: C.signal
+    },
+    {
+      id: "supervisor-tracker",
+      icon: Users,
+      title: "Supervisor Tracker",
+      desc: "Track supervisor mentee allocations, coaching completion, and supervisor stats.",
+      accent: C.teal
     },
     {
       id: "supervisees",
