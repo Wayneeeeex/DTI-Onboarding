@@ -19,6 +19,7 @@ import {
 import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
+import { formatShortDate } from "../../lib/utils";
 
 const MEETING_LABELS = {
   ORIENTATION: "Orientation for New Employees",
@@ -288,7 +289,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
         }}>
           <div style={{ flex: "1 1 300px" }}>
             <span style={{
-              background: `${C.signal}18`,
+              background: `C.ice`,
               color: C.signal,
               fontSize: 11,
               fontWeight: 800,
@@ -346,7 +347,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
             <div 
               key={phase.id} 
               style={{
-                background: phase.isCurrent ? (isDark ? "#162638" : "#f0f7ff") : (isLocked ? "transparent" : (isDark ? "#0f172a" : C.canvas)),
+                background: phase.isCurrent ? (isDark ? "#162638" : C.ice) : (isLocked ? "transparent" : (isDark ? "#0f172a" : C.canvas)),
                 border: `1px solid ${phase.isCurrent ? C.signal : C.seaFog}`,
                 opacity: isLocked ? 0.6 : 1,
                 borderRadius: 16,
@@ -445,7 +446,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
 
                                 {/* Status Badge */}
                                 <span style={{
-                                  background: isApproved ? `${C.teal}14` : (isRejected ? `${C.red}14` : (hasUploaded ? `${C.signal}12` : `${C.slate}14`)),
+                                  background: isApproved ? `C.tealTint` : (isRejected ? `C.redTint` : (hasUploaded ? `C.ice` : `C.bg`)),
                                   color: isApproved ? C.teal : (isRejected ? C.red : (hasUploaded ? C.signal : C.slate)),
                                   padding: "3px 8px", borderRadius: 8, fontSize: 10, fontWeight: 800, textTransform: "uppercase"
                                 }}>
@@ -585,7 +586,14 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                 )}
 
                                 {crit.isMet ? (
-                                  <span style={{ color: C.teal, fontSize: 12, fontWeight: 800, textTransform: "uppercase" }}>Completed</span>
+                                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+                                    <span style={{ color: C.teal, fontSize: 12, fontWeight: 800, textTransform: "uppercase" }}>Completed</span>
+                                    {crit.completedDate && (
+                                      <span style={{ fontSize: 10, color: C.slate, fontWeight: 700 }}>
+                                        {formatShortDate(crit.completedDate)}
+                                      </span>
+                                    )}
+                                  </div>
                                 ) : (
                                   <>
                                     {/* Actions to complete criteria */}
@@ -817,7 +825,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                         </div>
                       </div>
                       <span style={{
-                        background: t.status === "ATTENDED" ? `${C.teal}14` : `${C.signal}12`,
+                        background: t.status === "ATTENDED" ? `C.tealTint` : `C.ice`,
                         color: t.status === "ATTENDED" ? C.teal : C.signal,
                         padding: "3px 8px", borderRadius: 8, fontSize: 10, fontWeight: 800
                       }}>
@@ -914,7 +922,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                       </td>
                       <td style={{ padding: "12px", textAlign: "right" }}>
                         <span style={{
-                          background: m.completedAt ? `${C.teal}14` : `${C.signal}12`,
+                          background: m.completedAt ? `C.tealTint` : `C.ice`,
                           color: m.completedAt ? C.teal : C.signal,
                           padding: "3px 8px", borderRadius: 8, fontSize: 10, fontWeight: 800
                         }}>

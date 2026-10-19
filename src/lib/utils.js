@@ -27,6 +27,34 @@ export function moduleAccent(status) {
   };
 }
 
+// Formats a backend 'YYYY-MM-DD' (or 'YYYY-MM-DD HH:MM:SS') string for display.
+// Built from parts rather than `new Date(str)`, which would parse the value as
+// UTC and shift the day backwards for users east of Greenwich.
+export function formatShortDate(value) {
+  if (!value) return "";
+  const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(value);
+  const [, y, mo, d] = m;
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthName = months[Number(mo) - 1] || mo;
+  return `${monthName} ${Number(d)}, ${y}`;
+}
+
+export const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"
+];
+
+// Splits a backend 'YYYY-MM-DD...' string into numeric month/year without any
+// Date parsing (which would re-interpret the value as UTC and can shift the
+// month/year across a boundary for users east of Greenwich).
+export function monthYearOf(value) {
+  if (!value) return { month: null, year: null };
+  const m = String(value).match(/^(\d{4})-(\d{2})/);
+  if (!m) return { month: null, year: null };
+  return { month: Number(m[2]), year: Number(m[1]) };
+}
+
 export function initialsOf(name) {
   if (!name) return "?";
   const parts = name.trim().split(/\s+/).filter(Boolean);

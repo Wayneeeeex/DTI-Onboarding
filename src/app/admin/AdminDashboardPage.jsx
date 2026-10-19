@@ -233,7 +233,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
           <div
             style={{
               width: "100%", maxWidth: 760, maxHeight: "85vh",
-              background: isDark ? "#101d2b" : "#ffffff",
+              background: C.canvas,
               borderRadius: 22, border: `1px solid ${C.seaFog}`,
               boxShadow: "0 24px 64px rgba(0,0,0,0.3)",
               display: "flex", flexDirection: "column", overflow: "hidden"
@@ -303,7 +303,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
                         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                           <span style={{
                             padding: "4px 10px", borderRadius: 8, fontSize: 11, fontWeight: 700,
-                            background: isApproved ? "#eaf7f6" : isRejected ? C.redTint : C.ice,
+                            background: isApproved ? C.tealTint : isRejected ? C.redTint : C.ice,
                             color: isApproved ? C.teal : isRejected ? C.red : C.signal
                           }}>
                             {t.status}
@@ -316,7 +316,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
                                 onClick={() => handleTrainingDecision(t.id, "APPROVED")}
                                 style={{
                                   padding: "6px 12px", borderRadius: 8, border: "none",
-                                  background: C.teal, color: "#fff", fontSize: 12, fontWeight: 700,
+                                  background: C.teal, color: C.canvas, fontSize: 12, fontWeight: 700,
                                   cursor: "pointer", display: "flex", alignItems: "center", gap: 4
                                 }}
                               >
@@ -328,7 +328,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
                                 onClick={() => handleTrainingDecision(t.id, "REJECTED")}
                                 style={{
                                   padding: "6px 12px", borderRadius: 8, border: "none",
-                                  background: C.red, color: "#fff", fontSize: 12, fontWeight: 700,
+                                  background: C.red, color: C.canvas, fontSize: 12, fontWeight: 700,
                                   cursor: "pointer", display: "flex", alignItems: "center", gap: 4
                                 }}
                               >

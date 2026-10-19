@@ -122,7 +122,7 @@ export default function Sidebar({
             textAlign: "left",
             width: "100%"
           }} onMouseEnter={e => {
-            if (!isActive) e.currentTarget.style.background = "#f5f9fc";
+            if (!isActive) e.currentTarget.style.background = C.ice;
           }} onMouseLeave={e => {
             if (!isActive) e.currentTarget.style.background = "transparent";
           }}>

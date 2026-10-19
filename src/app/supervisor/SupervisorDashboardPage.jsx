@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import {
   Users, Calendar, CheckCircle2, ArrowRight, ShieldCheck, Play,
   ChevronLeft, ChevronRight, Video, X, Plus, Trash2, ExternalLink,
-  Sparkles, Loader2, TrendingUp
+  Sparkles, Loader2
 } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
@@ -44,6 +44,9 @@ function getEmbedInfo(url) {
 }
 
 export default function SupervisorDashboardPage({ user, token, onNavigate }) {
+  // Coaching guides are curated content for the whole supervisor group, so
+  // only admins may add or remove them. Supervisors keep read/watch access.
+  const canManageVideos = user?.role === "ADMIN" || user?.role === "DEVELOPER";
   const [supervisees, setSupervisees] = useState([]);
   const [meetings, setMeetings] = useState([]);
   const [learningVideos, setLearningVideos] = useState([]);
@@ -91,46 +94,63 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
     return false;
   };
 
-  const activeSuperviseesCount = supervisees.length;
-  const completedMeetingsCount = meetings.filter(isMeetingCompleted).length;
+  // The supervisor:employee ratio is 1:1, so the dashboard is always scoped
+  // to the single assigned supervisee rather than aggregating a team. This
+  // makes the numbers identical to what that employee sees on their own
+  // dashboard. Admins/developers can still have many supervisees, so the
+  // first one is used as the default scope.
+  const assigned = supervisees[0] || null;
+  const assignedId = assigned?.id || null;
 
-  // Accurate count of scheduled / active meetings matching MeetingsPage.jsx
-  const scheduledMeetingsCount = meetings.filter(m => {
+  // Only meetings belonging to the assigned supervisee (a supervisor may also
+  // be the organizer on meetings for others, which would otherwise leak in).
+  const scopedMeetings = assignedId
+    ? meetings.filter(m => m.employeeId === assignedId || m.emp_id === assignedId)
+    : [];
+
+  const completedMeetingsCount = scopedMeetings.filter(isMeetingCompleted).length;
+  const missedMeetingsCount = scopedMeetings.filter(m => (m.status || "").toUpperCase() === "MISSED").length;
+
+  // Active = scheduled but neither completed, missed nor postponed.
+  const scheduledMeetingsCount = scopedMeetings.filter(m => {
     const isCompleted = isMeetingCompleted(m);
-    const isMissed = (m.status || "").toUpperCase() === "MISSED";
-    const isPostponed = (m.status || "").toUpperCase() === "POSTPONED";
-    return !isCompleted && !isMissed && !isPostponed;
+    const status = (m.status || "").toUpperCase();
+    return !isCompleted && status !== "MISSED" && status !== "POSTPONED";
   }).length;
 
-  const avgMenteeProgress = supervisees.length > 0
-    ? Math.round(supervisees.reduce((acc, s) => acc + (Number(s.progressPercent) || 0), 0) / supervisees.length)
-    : 0;
-
-  const totalCompletedSteps = supervisees.reduce((acc, s) => acc + (Number(s.stepsComplete) || 0), 0);
+  // Checklist milestones for this supervisee only — sourced from the shared
+  // progress figure so it can never disagree with the employee's own view.
+  const completedSteps = Number(assigned?.stepsComplete) || 0;
+  const totalSteps = Number(assigned?.stepsTotal) || 0;
+  const progressPercent = Number(assigned?.progressPercent) || 0;
 
   const statCards = [
     {
-      label: "Active Supervisees",
-      value: activeSuperviseesCount,
-      subtext: `${activeSuperviseesCount} assigned employee${activeSuperviseesCount === 1 ? "" : "s"}`,
+      label: "Assigned Supervisee",
+      value: assigned ? assigned.fullName : "—",
+      subtext: assigned
+        ? `${assigned.position || "Employee"} · ${assigned.currentPhase || "PREPARATION"}`
+        : "No employee assigned yet",
       icon: Users,
       color: C.signal,
       route: "supervisees"
     },
     {
-      label: "Avg. Mentee Progress",
-      value: `${avgMenteeProgress}%`,
-      subtext: `${supervisees.filter(s => s.isCompleted || s.progressPercent === 100).length} of ${activeSuperviseesCount} completed onboarding`,
-      icon: TrendingUp,
-      color: C.teal,
+      label: "Onboarding Progress",
+      value: totalSteps > 0 ? `${progressPercent}%` : "—",
+      subtext: totalSteps > 0 ? `${completedSteps} of ${totalSteps} steps completed` : "No checklist items yet",
+      icon: CheckCircle2,
+      color: progressPercent === 100 ? C.teal : C.signal,
       route: "supervisees"
     },
     {
       label: "Coaching Sessions",
       value: completedMeetingsCount,
-      subtext: `${completedMeetingsCount} completed (${scheduledMeetingsCount} scheduled)`,
+      subtext: missedMeetingsCount > 0
+        ? `${scheduledMeetingsCount} scheduled · ${missedMeetingsCount} missed`
+        : `${scheduledMeetingsCount} scheduled`,
       icon: Calendar,
-      color: C.midnight,
+      color: missedMeetingsCount > 0 ? C.red : C.teal,
       route: "meetings"
     }
   ];
@@ -152,14 +172,15 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
       accent: C.teal,
       onClick: () => onNavigate?.("meetings")
     },
-    {
+    // Admins curate the shared guide library; supervisors only consume it.
+    ...(canManageVideos ? [{
       id: "add-video",
       title: "Add Video Learning Material",
       desc: "Share leadership tips, coaching techniques, or mentoring videos with your supervisor team.",
       icon: Video,
       accent: "#9333ea",
       onClick: () => setIsAddVideoOpen(true)
-    }
+    }] : [])
   ];
 
   const getIconBg = (colorVal) => {
@@ -412,7 +433,8 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {/* Quick Add Video Button (as many as we want) */}
+            {/* Quick Add Video Button (as many as we want) — admin only */}
+            {canManageVideos && (
             <button
               onClick={() => setIsAddVideoOpen(true)}
               style={{
@@ -432,6 +454,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
             >
               <Plus size={14} /> Add Video Tip
             </button>
+            )}
 
             {/* Carousel navigation arrows */}
             {learningVideos.length > itemsPerView && (
@@ -469,17 +492,21 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
             <Video size={40} style={{ margin: "0 auto 10px", opacity: 0.5, color: "#9333ea" }} />
             <div style={{ fontSize: 15, fontWeight: 700, color: C.midnight }}>No Learning Videos Configured Yet</div>
             <div style={{ fontSize: 12.5, marginTop: 4, maxWidth: 440, margin: "4px auto 16px" }}>
-              Add video materials on effective leadership and coaching tips for your supervisor team.
+              {canManageVideos
+                ? "Add video materials on effective leadership and coaching tips for your supervisor team."
+                : "Video materials on effective leadership and coaching tips will appear here once an administrator publishes them."}
             </div>
+            {canManageVideos && (
             <button
               onClick={() => setIsAddVideoOpen(true)}
               style={{
-                background: C.signal, color: "#fff", border: "none", borderRadius: 10,
+                background: C.signal, color: C.canvas, border: "none", borderRadius: 10,
                 padding: "8px 18px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6
               }}
             >
               <Plus size={14} /> Add First Video
             </button>
+            )}
           </div>
         ) : (
           <div>
@@ -557,7 +584,8 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                       {video.category || "Coaching & Mentoring"}
                     </span>
 
-                    {/* Delete button */}
+                    {/* Delete button — admin only */}
+                    {canManageVideos && (
                     <button
                       onClick={(e) => handleDeleteVideo(video.id, e)}
                       title="Delete video tip"
@@ -579,6 +607,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                     >
                       {deletingVideoId === video.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
                     </button>
+                    )}
                   </div>
 
                   <div style={{ padding: "18px 20px", flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
@@ -591,7 +620,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                       </p>
                     </div>
                     <div style={{ marginTop: 16, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span style={{ display: "flex", alignItems: "center", gap: 5, color: "#9333ea", fontSize: 12.5, fontWeight: 700 }}>
+                      <span style={{ display: "flex", alignItems: "center", gap: 5, color: C.signalText, fontSize: 12.5, fontWeight: 700 }}>
                         Watch Video Guide <ArrowRight size={14} />
                       </span>
                     </div>
@@ -626,7 +655,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
       </div>
 
       {/* ── Modal 1: Add Video Learning Material ── */}
-      {isAddVideoOpen && (
+      {isAddVideoOpen && canManageVideos && (
         <div
           style={{
             position: "fixed", inset: 0, zIndex: 1300,

@@ -225,7 +225,7 @@ export default function HomepageConfigPage({ token, onNavigate }) {
                 display: "flex", alignItems: "center", gap: 8,
                 padding: "8px 16px", borderRadius: 12, border: "none",
                 background: active ? C.signal : "transparent",
-                color: active ? "#ffffff" : C.slate,
+                color: active ? C.canvas : C.slate,
                 fontWeight: active ? 700 : 500, fontSize: 13,
                 cursor: "pointer", transition: "all 0.15s"
               }}
@@ -252,8 +252,8 @@ export default function HomepageConfigPage({ token, onNavigate }) {
       {success && (
         <div style={{
           display: "flex", alignItems: "center", gap: 8,
-          background: "#ecfdf5", border: "1px solid #10b981", borderRadius: 14,
-          padding: "12px 18px", fontSize: 13, color: "#065f46", marginBottom: 20
+          background: C.tealTint, border: `1px solid ${C.teal}`, borderRadius: 14,
+          padding: "12px 18px", fontSize: 13, color: C.teal, marginBottom: 20
         }}>
           <CheckCircle2 size={16} />
           Configuration saved successfully!
@@ -346,7 +346,7 @@ export default function HomepageConfigPage({ token, onNavigate }) {
             disabled={saving}
             style={{
               padding: "12px 28px", borderRadius: 14, border: "none",
-              background: C.signal, color: "#ffffff", fontWeight: 700, fontSize: 14,
+              background: C.signal, color: C.canvas, fontWeight: 700, fontSize: 14,
               cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
               boxShadow: "0 4px 14px rgba(78,154,217,0.3)", width: "fit-content"
             }}
@@ -380,7 +380,7 @@ export default function HomepageConfigPage({ token, onNavigate }) {
                 disabled={addingMeetingType || !newMeetingLabel.trim()}
                 style={{
                   padding: "10px 18px", borderRadius: 10, border: "none",
-                  background: C.signal, color: "#ffffff", fontWeight: 700, fontSize: 13,
+                  background: C.signal, color: C.canvas, fontWeight: 700, fontSize: 13,
                   cursor: "pointer", display: "flex", alignItems: "center", gap: 6
                 }}
               >
@@ -409,7 +409,7 @@ export default function HomepageConfigPage({ token, onNavigate }) {
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                     <span style={{
                       padding: "2px 8px", borderRadius: 6, fontSize: 10, fontWeight: 700,
-                      background: m.isSystem ? C.ice : "#eaf7f6",
+                      background: m.isSystem ? C.ice : C.tealTint,
                       color: m.isSystem ? C.signal : C.teal
                     }}>
                       {m.isSystem ? "System Default" : "Custom"}
@@ -480,7 +480,7 @@ export default function HomepageConfigPage({ token, onNavigate }) {
                 disabled={addingVideo || !newVideoTitle.trim() || !newVideoUrl.trim()}
                 style={{
                   padding: "10px 18px", borderRadius: 10, border: "none",
-                  background: C.signal, color: "#ffffff", fontWeight: 700, fontSize: 13,
+                  background: C.signal, color: C.canvas, fontWeight: 700, fontSize: 13,
                   cursor: "pointer", display: "flex", alignItems: "center", gap: 6, width: "fit-content"
                 }}
               >
@@ -549,7 +549,7 @@ export default function HomepageConfigPage({ token, onNavigate }) {
                 onClick={handleExportCsv}
                 style={{
                   padding: "10px 18px", borderRadius: 12, border: "none",
-                  background: C.teal, color: "#ffffff", fontWeight: 700, fontSize: 13,
+                  background: C.teal, color: C.canvas, fontWeight: 700, fontSize: 13,
                   cursor: "pointer", display: "flex", alignItems: "center", gap: 6,
                   boxShadow: "0 4px 12px rgba(66,179,177,0.3)"
                 }}

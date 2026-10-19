@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { Users, FileText, CheckCircle2, AlertCircle, X, ChevronRight, Check, PlayCircle, Loader2, Eye } from "lucide-react";
+import { Users, FileText, CheckCircle2, AlertCircle, X, ChevronRight, Check, PlayCircle, Loader2, Eye, Filter } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
+import { formatShortDate, monthYearOf, MONTH_NAMES } from "../../lib/utils";
 
 // Human labels for the phase criterion types. The raw targetRef is a UUID for
 // REQUIREMENT_APPROVED / MODULE_COMPLETED, so it must never be rendered alone.
@@ -57,6 +58,11 @@ export default function SuperviseesPage({ token, role }) {
   // Document approval is an Admin-only action. Supervisors get read-only
   // visibility of progress; ADMIN/DEVELOPER keep the review controls.
   const canApprove = role === "ADMIN" || role === "DEVELOPER";
+
+  // Employee tracking filters (Division + month/year started)
+  const [divisionFilter, setDivisionFilter] = useState("");
+  const [monthFilter, setMonthFilter] = useState("");
+  const [yearFilter, setYearFilter] = useState("");
 
   // Selected supervisee details for the drill-down panel
   const [selectedId, setSelectedId] = useState(null);
@@ -210,6 +216,32 @@ export default function SuperviseesPage({ token, role }) {
     );
   }
 
+  // Filter options are derived from the loaded data so they never offer a
+  // combination that matches nobody.
+  const availableDivisions = [...new Set(supervisees.map(s => (s.division || "").trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+  const availableYears = [...new Set(supervisees.map(s => monthYearOf(s.startDate).year).filter(Boolean))]
+    .sort((a, b) => b - a);
+
+  const filtered = supervisees.filter(s => {
+    if (divisionFilter && (s.division || "").trim() !== divisionFilter) return false;
+    const { month, year } = monthYearOf(s.startDate);
+    // An employee with no recorded start date can only appear under "no filter";
+    // filtering by month/year excludes them, which is the expected behaviour.
+    if (monthFilter && month !== Number(monthFilter)) return false;
+    if (yearFilter && year !== Number(yearFilter)) return false;
+    return true;
+  });
+
+  const filtersActive = Boolean(divisionFilter || monthFilter || yearFilter);
+  const clearFilters = () => { setDivisionFilter(""); setMonthFilter(""); setYearFilter(""); };
+
+  const selectStyle = {
+    padding: "8px 12px", borderRadius: 10, border: `1px solid ${C.seaFog}`,
+    fontSize: 12.5, fontFamily: "Figtree, sans-serif", color: C.midnight,
+    background: C.canvas, cursor: "pointer", minWidth: 130
+  };
+
   return (
     <div style={{ fontFamily: "Figtree, sans-serif", position: "relative" }}>
       <div style={{ marginBottom: 24 }}>
@@ -230,6 +262,53 @@ export default function SuperviseesPage({ token, role }) {
         </div>
       )}
 
+      {supervisees.length > 0 && (
+        <div style={{
+          display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap",
+          padding: 14, marginBottom: 20, background: C.canvas,
+          border: `1px solid ${C.seaFog}`, borderRadius: 14
+        }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: C.slate }}>
+            <Filter size={14} /> Filters
+          </span>
+
+          <select value={divisionFilter} onChange={e => setDivisionFilter(e.target.value)} style={selectStyle}>
+            <option value="">All Divisions</option>
+            {availableDivisions.map(d => <option key={d} value={d}>{d}</option>)}
+          </select>
+
+          <select value={monthFilter} onChange={e => setMonthFilter(e.target.value)} style={selectStyle}>
+            <option value="">All Months</option>
+            {MONTH_NAMES.map((name, i) => (
+              <option key={name} value={i + 1}>{name}</option>
+            ))}
+          </select>
+
+          <select value={yearFilter} onChange={e => setYearFilter(e.target.value)} style={selectStyle}>
+            <option value="">All Years</option>
+            {availableYears.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+
+          {filtersActive && (
+            <button
+              onClick={clearFilters}
+              style={{
+                background: "none", border: "none", color: C.signal, cursor: "pointer",
+                fontSize: 12, fontWeight: 700, fontFamily: "Figtree, sans-serif",
+                display: "inline-flex", alignItems: "center", gap: 4, padding: 0
+              }}
+            >
+              <X size={13} /> Clear
+            </button>
+          )}
+
+          <span style={{ marginLeft: "auto", fontSize: 12, color: C.slate, fontWeight: 600 }}>
+            Showing {filtered.length} of {supervisees.length}{" "}
+            {filtered.length === 1 ? "employee" : "employees"}
+          </span>
+        </div>
+      )}
+
       {supervisees.length === 0 ? (
         <div style={{
           textAlign: "center", padding: "48px 24px", background: C.canvas, borderRadius: 16,
@@ -239,9 +318,27 @@ export default function SuperviseesPage({ token, role }) {
           <h3 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, margin: "0 0 4px" }}>No Supervisees Assigned</h3>
           <p style={{ fontSize: 13, margin: 0 }}>Ask an administrator to assign employees to your supervision record.</p>
         </div>
+      ) : filtered.length === 0 ? (
+        <div style={{
+          textAlign: "center", padding: "48px 24px", background: C.canvas, borderRadius: 16,
+          border: `1px solid ${C.seaFog}`, color: C.slate
+        }}>
+          <Filter size={36} style={{ margin: "0 auto 12px", color: C.slate, opacity: 0.5 }} />
+          <h3 style={{ fontSize: 16, fontWeight: 700, color: C.midnight, margin: "0 0 4px" }}>No matching employees</h3>
+          <p style={{ fontSize: 13, margin: 0 }}>No employees match the selected filters.</p>
+          <button
+            onClick={clearFilters}
+            style={{
+              marginTop: 14, background: C.signal, color: C.white, border: "none",
+              borderRadius: 10, padding: "8px 16px", fontSize: 12, fontWeight: 700, cursor: "pointer"
+            }}
+          >
+            Clear Filters
+          </button>
+        </div>
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))", gap: 16 }}>
-          {supervisees.map(s => {
+          {filtered.map(s => {
             const hasRecord = s.progressPercent != null;
             return (
               <div key={s.id} onClick={() => setSelectedId(s.id)} style={{
@@ -262,7 +359,7 @@ export default function SuperviseesPage({ token, role }) {
                       <p style={{ fontSize: 11, color: C.slate, margin: 0 }}>{s.email} • {s.division || "No Division"}</p>
                     </div>
                     <span style={{
-                      background: s.completedAt ? `${C.teal}14` : `${C.signal}12`,
+                      background: s.completedAt ? `C.tealTint` : `C.ice`,
                       color: s.completedAt ? C.teal : C.signal,
                       padding: "4px 8px", borderRadius: 12, fontSize: 10, fontWeight: 700, textTransform: "uppercase"
                     }}>
@@ -288,7 +385,7 @@ export default function SuperviseesPage({ token, role }) {
                   borderTop: `1px solid ${C.seaFog}`, paddingTop: "12px", display: "flex",
                   justifyContent: "space-between", alignItems: "center", fontSize: 11, color: C.slate
                 }}>
-                  <span>Start Date: {s.startDate || "—"}</span>
+                  <span>Start Date: {s.startDate ? formatShortDate(s.startDate) : "Not yet set"}</span>
                   <span style={{ display: "flex", alignItems: "center", gap: 3, fontWeight: 700, color: C.signal }}>
                     Checklist Details <ChevronRight size={12} />
                   </span>
@@ -358,7 +455,7 @@ export default function SuperviseesPage({ token, role }) {
                     {/* Phase Header */}
                     <div style={{
                       padding: "16px 20px", borderBottom: `1px solid ${phase.isCurrent ? (isDark ? "#1e3b59" : "#e0eeff") : C.seaFog}`,
-                      background: phase.isCurrent ? (isDark ? "#17314d" : "#f0f7ff") : (isDark ? "#142436" : "#fafbfc"), display: "flex",
+                      background: phase.isCurrent ? (isDark ? "#17314d" : C.ice) : (isDark ? "#142436" : C.canvas), display: "flex",
                       justifyContent: "space-between", alignItems: "center"
                     }}>
                       <div>
@@ -407,7 +504,7 @@ export default function SuperviseesPage({ token, role }) {
                                     </div>
                                     <span style={{
                                       fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10,
-                                      background: isApproved ? `${C.teal}14` : isPending ? `${C.signal}12` : isRejected ? `${C.red}12` : (isDark ? "#21364a" : "#e2e8f0"),
+                                      background: isApproved ? `C.tealTint` : isPending ? `C.ice` : isRejected ? `C.redTint` : (isDark ? "#21364a" : "#e2e8f0"),
                                       color: isApproved ? C.teal : isPending ? C.signal : isRejected ? C.red : C.slate
                                     }}>
                                       {req.status === "NOT_STARTED" ? "Not Uploaded" : req.status.replace(/_/g, " ")}
@@ -495,7 +592,7 @@ export default function SuperviseesPage({ token, role }) {
                                   {crit.orphan && (
                                     <span title={`No matching record for ${crit.targetRef}`} style={{
                                       fontSize: 9, fontWeight: 800, padding: "1px 6px", borderRadius: 8,
-                                      background: `${C.red}14`, color: C.red, flexShrink: 0
+                                      background: `C.redTint`, color: C.red, flexShrink: 0
                                     }}>
                                       MISCONFIGURED
                                     </span>
@@ -521,10 +618,11 @@ export default function SuperviseesPage({ token, role }) {
                                   )}
                                   <span style={{
                                     fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10,
-                                    background: crit.isMet ? `${C.teal}14` : (isDark ? "#21364a" : "#e2e8f0"),
-                                    color: crit.isMet ? C.teal : C.slate
+                                    background: crit.isMet ? `C.tealTint` : (isDark ? "#21364a" : "#e2e8f0"),
+                                    color: crit.isMet ? C.teal : C.slate,
+                                    whiteSpace: "nowrap"
                                   }}>
-                                    {crit.isMet ? (crit.completedDate ? `Met (${crit.completedDate})` : "Met") : "Unmet"}
+                                    {crit.isMet ? (crit.completedDate ? `Met · ${formatShortDate(crit.completedDate)}` : "Met") : "Unmet"}
                                   </span>
                                 </div>
                               </div>
@@ -549,7 +647,7 @@ export default function SuperviseesPage({ token, role }) {
                     border: `1px solid ${C.seaFog}`, borderRadius: 16, overflow: "hidden", background: C.canvas
                   }}>
                     <div style={{
-                      padding: "16px 20px", borderBottom: `1px solid ${C.seaFog}`, background: isDark ? "#142436" : "#fafbfc"
+                      padding: "16px 20px", borderBottom: `1px solid ${C.seaFog}`, background: isDark ? "#142436" : C.canvas
                     }}>
                       <h3 style={{ fontSize: 14, fontWeight: 800, color: C.midnight, margin: 0 }}>
                         Modules
@@ -642,7 +740,7 @@ export default function SuperviseesPage({ token, role }) {
                 return (
                   <div key={qIdx} style={{
                     padding: 14, border: `1px solid ${isCorrect ? C.teal : C.red}44`,
-                    borderRadius: 12, background: isCorrect ? "#f4fbfb" : "#fef8f8"
+                    borderRadius: 12, background: isCorrect ? C.tealTint : C.redTint
                   }}>
                     <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
                       <span style={{ color: isCorrect ? C.teal : C.red, fontWeight: 800 }}>
@@ -660,7 +758,7 @@ export default function SuperviseesPage({ token, role }) {
                             <div key={oIdx} style={{
                               fontSize: 12, padding: "4px 8px", borderRadius: 6,
                               color: isAnswerKey ? C.teal : isEmployeeSelected ? C.red : C.slate,
-                              background: isAnswerKey ? "#eaf7f6" : isEmployeeSelected ? "#fdf2f2" : "none",
+                              background: isAnswerKey ? C.tealTint : isEmployeeSelected ? C.redTint : "none",
                               fontWeight: (isAnswerKey || isEmployeeSelected) ? 700 : 400
                             }}>
                               {opt} {isAnswerKey && " (Correct Key)"} {isEmployeeSelected && !isAnswerKey && " (Employee Selected)"}
@@ -705,7 +803,7 @@ export default function SuperviseesPage({ token, role }) {
         }}>
           <div style={{
             background: C.canvas, borderRadius: 20, maxWidth: 520, width: "100%",
-            boxShadow: shadow.lg, border: `1px solid ${C.seaFog}`, overflow: "hidden",
+            boxShadow: shadow.xl, border: `1px solid ${C.seaFog}`, overflow: "hidden",
             fontFamily: "Figtree, sans-serif"
           }}>
             <div style={{
@@ -728,7 +826,7 @@ export default function SuperviseesPage({ token, role }) {
             <div style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
               {reviewingReq.filePath && (
                 <div style={{
-                  background: isDark ? "#142436" : "#f0f7ff", border: `1px solid ${C.seaFog}`, borderRadius: 12,
+                  background: isDark ? "#142436" : C.ice, border: `1px solid ${C.seaFog}`, borderRadius: 12,
                   padding: "12px 16px", display: "flex", alignItems: "center", justifyContent: "space-between"
                 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.midnight, fontWeight: 500 }}>
@@ -758,7 +856,7 @@ export default function SuperviseesPage({ token, role }) {
                     onClick={() => setReviewStatus("APPROVED")}
                     style={{
                       padding: "14px", borderRadius: 12, border: `2px solid ${reviewStatus === "APPROVED" ? C.teal : C.seaFog}`,
-                      background: reviewStatus === "APPROVED" ? `${C.teal}10` : C.canvas,
+                      background: reviewStatus === "APPROVED" ? `C.tealTint` : C.canvas,
                       cursor: "pointer", textAlign: "left"
                     }}
                   >
@@ -775,7 +873,7 @@ export default function SuperviseesPage({ token, role }) {
                     onClick={() => setReviewStatus("REJECTED_NEEDS_REVISION")}
                     style={{
                       padding: "14px", borderRadius: 12, border: `2px solid ${reviewStatus === "REJECTED_NEEDS_REVISION" ? C.red : C.seaFog}`,
-                      background: reviewStatus === "REJECTED_NEEDS_REVISION" ? `${C.red}10` : C.canvas,
+                      background: reviewStatus === "REJECTED_NEEDS_REVISION" ? `C.redTint` : C.canvas,
                       cursor: "pointer", textAlign: "left"
                     }}
                   >
@@ -800,7 +898,7 @@ export default function SuperviseesPage({ token, role }) {
                   rows={3}
                   style={{
                     width: "100%", borderRadius: 10, border: `1px solid ${C.seaFog}`,
-                    padding: "10px 12px", fontSize: 13, background: isDark ? "#142436" : "#ffffff",
+                    padding: "10px 12px", fontSize: 13, background: C.canvas,
                     color: C.midnight, fontFamily: "inherit", outline: "none", resize: "vertical"
                   }}
                 />

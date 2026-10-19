@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import { query, queryOne, genId } from '../utils/db.js';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
+import { buildCompletedDateResolver } from '../services/criterionCompletion.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,17 +12,26 @@ const __dirname = path.dirname(__filename);
 export async function updateProfile(req, res) {
   try {
     const userId = req.user.userId;
-    const { division, officeLocation, fullName } = req.body;
-    const updates = [];
-    const vals = [];
-    if (division !== undefined) { updates.push('division = ?'); vals.push(division); }
-    if (officeLocation !== undefined) { updates.push('officeLocation = ?'); vals.push(officeLocation); }
-    if (fullName !== undefined) { updates.push('fullName = ?'); vals.push(fullName); }
-    if (updates.length) {
-      vals.push(userId);
-      await query(`UPDATE \`User\` SET ${updates.join(', ')} WHERE id = ?`, vals);
+    // Only the display name is self-service. `division` is an HR fact set by an
+    // administrator in Users & Assignments, and `officeLocation` is unused by
+    // the single-office deployment -- both were previously writable from here,
+    // which let a user overwrite their own division.
+    const { fullName } = req.body;
+
+    const trimmed = typeof fullName === 'string' ? fullName.trim() : '';
+    if (fullName !== undefined && !trimmed) {
+      return res.status(400).json({ error: 'Full name cannot be empty' });
     }
-    const user = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [userId]);
+    if (trimmed) {
+      await query('UPDATE `User` SET fullName = ? WHERE id = ?', [trimmed, userId]);
+    }
+
+    // Explicit column list: `SELECT *` would return passwordHash to the client,
+    // and the caller merges this straight into the frontend user object.
+    const user = await queryOne(
+      `SELECT id, fullName, email, employeeId, role, division, startDate FROM \`User\` WHERE id = ?`,
+      [userId]
+    );
     res.json({ user });
   } catch (error) {
     console.error('updateProfile error:', error);
@@ -58,7 +68,7 @@ export async function getChecklist(req, res) {
     const phases = await query(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC`, []);
     const phaseIds = phases.map(p => p.id);
 
-    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, completedModules, allModules] = await Promise.all([
+    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, completedModules, allModules, latestJournal] = await Promise.all([
       phaseIds.length ? query(`SELECT r.*, m.type as moduleType FROM Requirement r LEFT JOIN OnboardingModule m ON r.moduleId = m.id WHERE r.isArchived = false AND r.phaseId IN (${phaseIds.map(() => '?').join(',')}) ORDER BY r.\`order\` ASC`, phaseIds) : [],
       phaseIds.length ? query(`SELECT * FROM PhaseCriterion WHERE phaseId IN (${phaseIds.map(() => '?').join(',')})`, phaseIds) : [],
       query(`SELECT * FROM RequirementSubmission WHERE userId = ?`, [userId]),
@@ -66,11 +76,12 @@ export async function getChecklist(req, res) {
       query(`SELECT * FROM Meeting WHERE employeeId = ?`, [userId]),
       query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [userId]),
       query(`SELECT moduleId, completedAt FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [userId]),
-      query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived = false`, [])
+      query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived = false`, []),
+      // For JOURNAL_MIN_COUNT criteria: date the count threshold was reached.
+      query(`SELECT MAX(createdAt) as latest FROM JournalEntry WHERE userId = ?`, [userId])
     ]);
 
     const journalCount = journalRows[0]?.cnt || 0;
-    const completedModuleMap = new Map((completedModules || []).map(r => [r.moduleId, r.completedAt]));
     const completedModuleIds = new Set((completedModules || []).map(r => r.moduleId));
     const moduleMap = {};
     (allModules || []).forEach(m => { moduleMap[m.id] = m; });
@@ -78,6 +89,11 @@ export async function getChecklist(req, res) {
     (allRequirements || []).forEach(r => { requirementMap[r.id] = r; });
     const approvedSubs = submissions.filter(s => s.status === 'APPROVED');
     const completedMeetings = meetings.filter(m => m.completedAt !== null || m.status === 'COMPLETED');
+    const completedDateFor = buildCompletedDateResolver({
+      submissions, milestones, meetings,
+      moduleProgress: completedModules,
+      latestJournalAt: latestJournal?.[0]?.latest
+    });
 
     const formattedPhases = phases.map(phase => {
       const phaseReqs = allRequirements.filter(r => r.phaseId === phase.id);
@@ -95,49 +111,21 @@ export async function getChecklist(req, res) {
       });
 
       const criteriaStatus = phaseCriteria.map(crit => {
-        let isMet = false, details = '', orphan = false, completedDate = null;
+        let isMet = false, details = '', orphan = false;
         switch (crit.type) {
           case 'REQUIREMENT_APPROVED': {
             const req = requirementMap[crit.targetRef];
             orphan = !req;
-            const sub = approvedSubs.find(s => s.requirementId === crit.targetRef);
-            isMet = !!sub;
-            if (sub?.reviewedAt || sub?.submittedAt) {
-              completedDate = new Date(sub.reviewedAt || sub.submittedAt).toLocaleDateString();
-            }
+            isMet = approvedSubs.some(s => s.requirementId === crit.targetRef);
             details = req ? `Req: ${req.title}` : `Req: ${crit.targetRef} (no matching requirement — please contact your admin)`;
             break;
           }
-          case 'MILESTONE_COMPLETED': {
-            const ms = milestones.find(m => m.type === crit.targetRef && m.completedAt !== null);
-            isMet = !!ms;
-            if (ms?.completedAt) {
-              completedDate = new Date(ms.completedAt).toLocaleDateString();
-            }
-            details = `Milestone: ${crit.targetRef}`;
-            break;
-          }
-          case 'MEETING_COMPLETED': {
-            const mt = completedMeetings.find(m => matchesMeetingType(m.meetingType, crit.targetRef));
-            isMet = !!mt;
-            if (mt?.completedAt) {
-              completedDate = new Date(mt.completedAt).toLocaleDateString();
-            }
-            details = `Meeting: ${MEETING_LABELS[crit.targetRef] || String(crit.targetRef).replace(/_/g, ' ')}`;
-            break;
-          }
-          case 'JOURNAL_MIN_COUNT': {
-            isMet = journalCount >= (crit.minCount || 0);
-            details = `Journals: ${journalCount}/${crit.minCount}`;
-            break;
-          }
+          case 'MILESTONE_COMPLETED': isMet = milestones.some(ms => ms.type === crit.targetRef && ms.completedAt !== null); details = `Milestone: ${crit.targetRef}`; break;
+          case 'MEETING_COMPLETED': isMet = completedMeetings.some(m => matchesMeetingType(m.meetingType, crit.targetRef)); details = `Meeting: ${MEETING_LABELS[crit.targetRef] || String(crit.targetRef).replace(/_/g, ' ')}`; break;
+          case 'JOURNAL_MIN_COUNT': isMet = journalCount >= (crit.minCount || 0); details = `Journals: ${journalCount}/${crit.minCount}`; break;
           case 'MODULE_COMPLETED': {
             const mod = moduleMap[crit.targetRef];
             isMet = completedModuleIds.has(crit.targetRef);
-            const compAt = completedModuleMap.get(crit.targetRef);
-            if (compAt) {
-              completedDate = new Date(compAt).toLocaleDateString();
-            }
             details = `Module: ${mod ? mod.title : crit.targetRef}`;
             break;
           }
@@ -148,7 +136,7 @@ export async function getChecklist(req, res) {
           targetRef: crit.targetRef,
           minCount: crit.minCount,
           isMet,
-          completedDate: isMet ? completedDate : null,
+          completedDate: isMet ? completedDateFor(crit) : null,
           details,
           orphan,
           requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined,

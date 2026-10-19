@@ -27,6 +27,7 @@ import { api, ApiError } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 import Input from "../../components/ui/Input";
 import logo from "../../assets/logo.png";
+import { OFFICE_LABEL, OFFICE_ADDRESS } from "../../lib/office";
 
 export default function LoginView({ onAuthSuccess }) {
   const { isDark, toggleTheme } = useTheme();
@@ -329,7 +330,7 @@ export default function LoginView({ onAuthSuccess }) {
               margin: "0 0 14px"
             }}
           >
-            Welcome to DTI Region 11 <br />
+            Welcome to DTI 11 <br />
             <span
               style={{
                 background: "linear-gradient(135deg, #4e9ad9 0%, #42b3b1 100%)",
@@ -373,7 +374,7 @@ export default function LoginView({ onAuthSuccess }) {
               { icon: FileText, title: "Employee Induction & Requirements", desc: "Complete your onboarding checklist, access essential information, and submit your required documents electronically.", color: "#42b3b1" },
               { icon: TrendingUp, title: "Supervisor Hub", desc: "Coaching & review", color: "#4e9ad9" },
               { icon: Shield, title: "Admin Governance", desc: "System & user control", color: "#a78bfa" },
-              { icon: MapPin, title: "DTI Region 11", desc: "Mintrade Bldg., Monteverde-Sales Sts., Davao City", color: "#42b3b1" }
+              { icon: MapPin, title: OFFICE_LABEL, desc: OFFICE_ADDRESS, color: "#42b3b1" }
             ].map(({ icon: Icon, title, desc, color }) => (
               <div
                 key={title}
@@ -503,7 +504,7 @@ export default function LoginView({ onAuthSuccess }) {
                   <div
                     style={{
                       background: isDark ? "rgba(78, 154, 217, 0.15)" : "#eef6fd",
-                      border: "1px dashed #4e9ad9",
+                      border: `1px dashed ${isDark ? "#6db4f0" : "#4e9ad9"}`,
                       borderRadius: 12,
                       padding: "10px 14px",
                       fontSize: 12,
@@ -593,7 +594,7 @@ export default function LoginView({ onAuthSuccess }) {
                       gap: 8,
                       padding: "10px 14px",
                       borderRadius: 12,
-                      background: "#eaf7f6",
+                      background: C.tealTint,
                       border: `1px solid rgba(66, 179, 177, 0.25)`,
                       color: C.teal,
                       fontSize: 12,
@@ -882,7 +883,7 @@ export default function LoginView({ onAuthSuccess }) {
                   background: "none",
                   border: "none",
                   fontSize: 13,
-                  color: C.signal,
+                  color: C.signalText,
                   fontWeight: 600,
                   cursor: "pointer",
                   padding: 0
@@ -927,7 +928,7 @@ export default function LoginView({ onAuthSuccess }) {
                 borderRadius: 16,
                 border: "none",
                 background: loading
-                  ? "#7fb3de"
+                  ? C.ice
                   : "linear-gradient(135deg, #4e9ad9 0%, #3a87c5 100%)",
                 color: "#ffffff",
                 fontFamily: "Figtree, sans-serif",
@@ -1071,7 +1072,7 @@ export default function LoginView({ onAuthSuccess }) {
                 borderRadius: 14,
                 border: "none",
                 background: C.signal,
-                color: "#ffffff",
+                color: C.canvas,
                 fontWeight: 700,
                 fontSize: 14,
                 cursor: "pointer"

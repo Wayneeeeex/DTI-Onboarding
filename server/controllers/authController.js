@@ -2,8 +2,10 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { query, queryOne, genId } from '../utils/db.js';
 import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, newTokenId, generateAccessToken, generateRefreshToken } from '../services/tokenService.js';
+import { ensureUserSettings, shapeSettings } from '../services/userSettings.js';
+import { resolveStartDate } from '../services/startDate.js';
+import { computeProgressForUser } from '../services/progress.js';
 import { sendTwoFactorOtpEmail } from '../services/emailService.js';
-import { computeProgressForUser } from '../services/progressService.js';
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -39,7 +41,7 @@ async function issueSession(user, res) {
     userData.stepsComplete = progress.stepsComplete;
     userData.stepsTotal = progress.stepsTotal;
     userData.progressPercent = progress.progressPercent;
-    userData.startDate = record?.startDate ? new Date(record.startDate).toLocaleDateString() : null;
+    userData.startDate = resolveStartDate(user, record);
   }
 
   return { accessToken, token: accessToken, user: userData };
@@ -64,11 +66,10 @@ export async function login(req, res) {
     const isValidPassword = await bcrypt.compare(password, user.passwordHash);
     if (!isValidPassword) return res.status(401).json({ error: 'Invalid credentials' });
 
-    // Check if 2FA via Email OTP is enabled for this user
-    const userSettings = await queryOne(
-      `SELECT * FROM UserSettings WHERE userId = ?`,
-      [user.id]
-    );
+    // Check if 2FA via Email OTP is enabled for this user.
+    // ensureUserSettings backfills the row if this account has never had one,
+    // so the flag below always reflects a real stored value.
+    const userSettings = await ensureUserSettings(user.id);
 
     const is2FA = userSettings ? (userSettings.twoFactorEnabled !== false && userSettings.twoFactorEnabled !== 0) : true;
 
@@ -253,21 +254,29 @@ export async function getMe(req, res) {
       return res.status(401).json({ error: 'Developer accounts are disabled in production' });
     }
 
-    const [supervisor, peerPartner, record, userSettings] = await Promise.all([
+    const [supervisor, peerPartner, record] = await Promise.all([
       user.supervisorId ? queryOne(`SELECT id, fullName, email FROM \`User\` WHERE id = ?`, [user.supervisorId]) : null,
       user.peerPartnerId ? queryOne(`SELECT id, fullName, email FROM \`User\` WHERE id = ?`, [user.peerPartnerId]) : null,
-      queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]),
-      queryOne(`SELECT * FROM UserSettings WHERE userId = ?`, [user.id])
+      queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id])
     ]);
+
+    // Self-heal so /auth/me always carries a real, complete settings object.
+    const userSettings = await ensureUserSettings(user.id);
 
     const userData = {
       id: user.id, fullName: user.fullName, email: user.email,
       employeeId: user.employeeId, role: user.role, mustChangePassword: user.mustChangePassword,
-      settings: userSettings || { emailNotifications: true, darkMode: false, timezone: 'Asia/Manila' },
+      settings: shapeSettings(userSettings, user.id),
       supervisor: supervisor || null,
       peerPartner: peerPartner || null,
       onboardingRecord: record ? { startDate: record.startDate } : null
     };
+
+    // Exposed for every role, not just employees: the Profile page and the
+    // supervisor/admin views render the start date for whoever is looking at
+    // the account, and hiding it behind a role check left admins/supervisors
+    // with no value at all.
+    userData.startDate = resolveStartDate(user, record);
 
     if (user.role === 'EMPLOYEE' || user.role === 'DEVELOPER') {
       let rec = record;
@@ -275,8 +284,8 @@ export async function getMe(req, res) {
         const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
         const recId = genId();
         await query(
-          `INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?, ?, ?, NOW(), false)`,
-          [recId, user.id, firstPhase?.id || null]
+          `INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?, ?, ?, ?, false)`,
+          [recId, user.id, firstPhase?.id || null, user.startDate || new Date()]
         );
         rec = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]);
       }
@@ -284,7 +293,7 @@ export async function getMe(req, res) {
       userData.stepsComplete = progress.stepsComplete;
       userData.stepsTotal = progress.stepsTotal;
       userData.progressPercent = progress.progressPercent;
-      userData.startDate = rec?.startDate ? new Date(rec.startDate).toLocaleDateString() : null;
+      userData.startDate = resolveStartDate(user, rec);
     }
 
     res.json({ user: userData });
@@ -294,8 +303,11 @@ export async function getMe(req, res) {
   }
 }
 
-async function computeEmployeeProgress(userId) {
-  return await computeProgressForUser(userId);
+export async function computeEmployeeProgress(userId) {
+  // Thin alias kept so existing callers read clearly; the single source of
+  // truth for the formula lives in services/progress.js so the supervisor view
+  // cannot drift from the employee view again.
+  return computeProgressForUser(userId);
 }
 
 export async function changePassword(req, res) {

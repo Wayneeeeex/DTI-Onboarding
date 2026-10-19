@@ -75,13 +75,13 @@ export default function EmployeeMeetingsPage({ token, user }) {
   const getMeetingStatus = (m) => {
     const rawStatus = (m.status || "").toUpperCase();
     if (m.completedAt || rawStatus === "COMPLETED") {
-      return { key: "completed", label: "Completed", color: C.teal, bg: "#eaf7f6", Icon: CheckCircle2 };
+      return { key: "completed", label: "Completed", color: C.teal, bg: C.tealTint, Icon: CheckCircle2 };
     }
     if (rawStatus === "MISSED") {
-      return { key: "missed", label: "Missed", color: C.red, bg: "#fdf2f2", Icon: AlertTriangle };
+      return { key: "missed", label: "Missed", color: C.red, bg: C.redTint, Icon: AlertTriangle };
     }
     if (rawStatus === "POSTPONED") {
-      return { key: "postponed", label: "Postponed", color: "#d97706", bg: "#fef3c7", Icon: Clock };
+      return { key: "postponed", label: "Postponed", color: C.red, bg: C.redTint, Icon: Clock };
     }
     return { key: "scheduled", label: "Upcoming", color: C.signal, bg: C.ice, Icon: Clock };
   };
@@ -289,7 +289,7 @@ export default function EmployeeMeetingsPage({ token, user }) {
                         disabled={savingState[m.id]}
                         style={{
                           background: C.signal,
-                          color: "#fff",
+                          color: C.canvas,
                           border: "none",
                           borderRadius: 8,
                           padding: "8px 16px",

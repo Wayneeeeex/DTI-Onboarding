@@ -403,7 +403,7 @@ export default function ChatWidget({ user, token }) {
             <div
               style={{
                 padding: "12px 14px",
-                background: "#f8fafc",
+                background: C.bg,
                 borderBottom: `1px solid ${C.seaFog}`,
                 display: "flex",
                 flexDirection: "column",
@@ -415,7 +415,7 @@ export default function ChatWidget({ user, token }) {
                 <span style={{ fontSize: 11, fontWeight: 700, color: C.midnight, textTransform: "uppercase", letterSpacing: 0.5 }}>
                   ⚙️ Admin LLM Configuration
                 </span>
-                <span style={{ fontSize: 10, color: "#16a34a", fontWeight: 600 }}>
+                <span style={{ fontSize: 10, color: C.teal, fontWeight: 600 }}>
                   Active Port: 8002
                 </span>
               </div>
@@ -452,7 +452,7 @@ export default function ChatWidget({ user, token }) {
                     borderRadius: 6,
                     border: "none",
                     background: C.signal,
-                    color: "#ffffff",
+                    color: C.canvas,
                     fontWeight: 600,
                     fontSize: 11,
                     cursor: savingConfig ? "default" : "pointer",
@@ -478,7 +478,7 @@ export default function ChatWidget({ user, token }) {
                     padding: "6px 10px",
                     borderRadius: 6,
                     border: `1px solid ${C.seaFog}`,
-                    background: "#ffffff",
+                    background: C.bg,
                     color: C.midnight,
                     fontSize: 11,
                     cursor: "pointer"
@@ -499,7 +499,7 @@ export default function ChatWidget({ user, token }) {
               display: "flex",
               flexDirection: "column",
               gap: 12,
-              background: "#fcfdfe"
+              background: C.bg
             }}
           >
             {chatMessages.map((msg, i) => (
@@ -519,8 +519,8 @@ export default function ChatWidget({ user, token }) {
                   style={{
                     padding: "10px 14px",
                     borderRadius: msg.from === "user" ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
-                    background: msg.from === "user" ? C.signal : "#ffffff",
-                    color: msg.from === "user" ? "#ffffff" : C.midnight,
+                    background: msg.from === "user" ? C.signal : C.canvas,
+                    color: msg.from === "user" ? C.canvas : C.midnight,
                     border: msg.from === "user" ? "none" : `1px solid ${C.seaFog}`,
                     fontSize: 13,
                     lineHeight: 1.5,
@@ -553,11 +553,11 @@ export default function ChatWidget({ user, token }) {
                         style={{
                           fontSize: 10,
                           fontWeight: 500,
-                          background: "#f1f5f9",
-                          color: "#334155",
+                          background: C.bg,
+                          color: C.slate,
                           padding: "2px 6px",
                           borderRadius: 6,
-                          border: "1px solid #e2e8f0"
+                          border: `1px solid ${C.seaFog}`
                         }}
                       >
                         {formatSourceName(src)}
@@ -573,8 +573,8 @@ export default function ChatWidget({ user, token }) {
                       width: "100%",
                       marginTop: 4,
                       padding: "8px 10px",
-                      background: "#fffbeb",
-                      border: "1px solid #fef3c7",
+                      background: C.redTint,
+                      border: `1px solid ${C.red}`,
                       borderRadius: 8,
                       display: "flex",
                       alignItems: "center",
@@ -582,7 +582,7 @@ export default function ChatWidget({ user, token }) {
                       gap: 8
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "#92400e" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: C.red }}>
                       <HelpCircle size={14} />
                       <span>Need official approval or review?</span>
                     </div>
@@ -591,7 +591,7 @@ export default function ChatWidget({ user, token }) {
                       style={{
                         fontSize: 10,
                         fontWeight: 600,
-                        color: "#b45309",
+                        color: C.red,
                         textDecoration: "underline"
                       }}
                     >
@@ -624,7 +624,7 @@ export default function ChatWidget({ user, token }) {
                           padding: "6px 10px",
                           borderRadius: 8,
                           border: `1px solid ${C.seaFog}`,
-                          background: "#ffffff",
+                          background: C.canvas,
                           fontSize: 11,
                           color: C.midnight,
                           cursor: "pointer",
@@ -636,11 +636,11 @@ export default function ChatWidget({ user, token }) {
                         }}
                         onMouseEnter={e => {
                           e.currentTarget.style.borderColor = C.signal;
-                          e.currentTarget.style.background = "#f0f7ff";
+                          e.currentTarget.style.background = C.ice;
                         }}
                         onMouseLeave={e => {
                           e.currentTarget.style.borderColor = C.seaFog;
-                          e.currentTarget.style.background = "#ffffff";
+                          e.currentTarget.style.background = C.canvas;
                         }}
                       >
                         <span>{q}</span>
@@ -667,7 +667,7 @@ export default function ChatWidget({ user, token }) {
                       padding: "8px 10px",
                       borderRadius: 10,
                       border: `1px solid ${C.seaFog}`,
-                      background: "#ffffff",
+                      background: C.canvas,
                       display: "flex",
                       alignItems: "center",
                       gap: 8,
@@ -681,11 +681,11 @@ export default function ChatWidget({ user, token }) {
                     }}
                     onMouseEnter={e => {
                       e.currentTarget.style.borderColor = C.signal;
-                      e.currentTarget.style.background = "#f0f7ff";
+                      e.currentTarget.style.background = C.ice;
                     }}
                     onMouseLeave={e => {
                       e.currentTarget.style.borderColor = C.seaFog;
-                      e.currentTarget.style.background = "#ffffff";
+                      e.currentTarget.style.background = C.canvas;
                     }}
                   >
                     <span style={{ fontSize: 14 }}>{item.icon}</span>
@@ -703,7 +703,7 @@ export default function ChatWidget({ user, token }) {
                   alignSelf: "flex-start",
                   padding: "8px 14px",
                   borderRadius: "16px 16px 16px 4px",
-                  background: "#ffffff",
+                  background: C.canvas,
                   border: `1px solid ${C.seaFog}`,
                   display: "flex",
                   alignItems: "center",
@@ -725,7 +725,7 @@ export default function ChatWidget({ user, token }) {
             style={{
               padding: "10px 12px",
               borderTop: `1px solid ${C.seaFog}`,
-              background: "#ffffff",
+              background: C.canvas,
               display: "flex",
               alignItems: "center",
               gap: 8,
@@ -744,7 +744,7 @@ export default function ChatWidget({ user, token }) {
                 padding: "9px 12px",
                 borderRadius: 20,
                 border: `1px solid ${C.seaFog}`,
-                background: "#f8fafc",
+                background: C.bg,
                 fontFamily: "Figtree, sans-serif",
                 fontSize: 12,
                 color: C.midnight,
@@ -760,7 +760,7 @@ export default function ChatWidget({ user, token }) {
                 borderRadius: "50%",
                 border: "none",
                 background: C.signal,
-                color: "#ffffff",
+                color: C.canvas,
                 cursor: botTyping || !chatInput.trim() ? "default" : "pointer",
                 display: "flex",
                 alignItems: "center",

@@ -242,13 +242,13 @@ export default function CalendarPage({
                       fontWeight: 800,
                       color: C.signal,
                       background: C.ice,
-                      border: `1px solid ${C.signal}44`,
+                      border: `1px solid C.seaFog`,
                       borderRadius: 6,
                       padding: "2px 6px",
                       cursor: "pointer",
                       transition: "all 0.15s ease"
                     }}
-                    onMouseEnter={(e) => e.currentTarget.style.background = `${C.signal}22`}
+                    onMouseEnter={(e) => e.currentTarget.style.background = `C.ice`}
                     onMouseLeave={(e) => e.currentTarget.style.background = C.ice}
                   >
                     +{dayEvents.length - 3} more
@@ -282,7 +282,7 @@ export default function CalendarPage({
                       style={{
                         ...chipStyle,
                         color: isCompleted ? C.teal : C.signal,
-                        background: isCompleted ? "#eaf7f6" : C.ice,
+                        background: isCompleted ? C.tealTint : C.ice,
                         border: `1px solid ${isCompleted ? C.teal : C.signal}33`,
                         cursor: "pointer"
                       }}
@@ -300,9 +300,9 @@ export default function CalendarPage({
                       title={`Journal: ${j.content}`} 
                       style={{
                         ...chipStyle,
-                        color: "#9333ea",
-                        background: "#f3e8ff",
-                        border: "1px solid #d8b4fe",
+                        color: C.signalText,
+                        background: C.ice,
+                        border: `1px solid ${C.seaFog}`,
                         cursor: "pointer"
                       }}
                     >
@@ -485,7 +485,7 @@ export default function CalendarPage({
                             </div>
                           </div>
                         </div>
-                        <span style={{ fontSize: 11, fontWeight: 700, color: "#9333ea" }}>View →</span>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: C.signalText }}>View →</span>
                       </div>
                     );
                   }
@@ -637,12 +637,12 @@ export default function CalendarPage({
                 <span style={{
                   display: "inline-block", fontSize: 11, fontWeight: 800, textTransform: "uppercase",
                   padding: "3px 8px", borderRadius: 6, marginBottom: 8,
-                  background: selectedItem.type === "module" ? "#e0f2fe" :
-                              selectedItem.type === "meeting" ? "#ccfbf1" :
-                              selectedItem.type === "journal" ? "#f3e8ff" : "#fee2e2",
-                  color: selectedItem.type === "module" ? "#0284c7" :
-                         selectedItem.type === "meeting" ? "#0d9488" :
-                         selectedItem.type === "journal" ? "#9333ea" : "#dc2626"
+                  background: selectedItem.type === "module" ? C.ice :
+                              selectedItem.type === "meeting" ? C.tealTint :
+                              selectedItem.type === "journal" ? C.ice : C.redTint,
+                  color: selectedItem.type === "module" ? C.signalText :
+                         selectedItem.type === "meeting" ? C.teal :
+                         selectedItem.type === "journal" ? C.signalText : C.red
                 }}>
                   {selectedItem.type === "module" ? "Onboarding Module" :
                    selectedItem.type === "meeting" ? "Coaching Meeting" :

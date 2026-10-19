@@ -1,82 +1,9 @@
 import { query, queryOne, genId } from '../utils/db.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
+import { buildCompletedDateResolver } from '../services/criterionCompletion.js';
+import { resolveStartDate } from '../services/startDate.js';
+import { computeProgressForUsers } from '../services/progress.js';
 import { sendMeetingScheduledEmail, sendMeetingPostponedEmail } from '../services/emailService.js';
-import { computeProgressForUsers } from '../services/progressService.js';
-
-export async function validateMeetingScheduledDate(employeeId, meetingType, scheduledAtDate) {
-  if (!employeeId || !scheduledAtDate) return null;
-
-  const [profile, record, user] = await Promise.all([
-    queryOne(`SELECT dateHired FROM EmployeeProfile WHERE userId = ?`, [employeeId]),
-    queryOne(`SELECT startDate FROM OnboardingRecord WHERE userId = ?`, [employeeId]),
-    queryOne(`SELECT createdAt FROM \`User\` WHERE id = ?`, [employeeId])
-  ]);
-
-  const rawEmploymentDate = profile?.dateHired || record?.startDate || user?.createdAt;
-  if (!rawEmploymentDate) return null;
-
-  const employmentDate = new Date(rawEmploymentDate);
-  const targetDate = new Date(scheduledAtDate);
-
-  if (isNaN(targetDate.getTime())) {
-    return 'Invalid scheduled meeting date and time format.';
-  }
-
-  // Normalize to beginning of day in local time for strict date comparisons
-  const empDateDay = new Date(employmentDate.getFullYear(), employmentDate.getMonth(), employmentDate.getDate());
-  const targetDateDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
-
-  const formattedEmpDate = empDateDay.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
-
-  // Rule 1: No meeting can occur before the employee's start date
-  if (targetDateDay < empDateDay) {
-    return `Meeting date cannot be earlier than the employee's employment date (${formattedEmpDate}).`;
-  }
-
-  const normType = String(meetingType || '').toUpperCase().replace(/[\s_\-]+/g, '');
-
-  const getMilestoneDate = (baseDate, months) => {
-    return new Date(baseDate.getFullYear(), baseDate.getMonth() + months, baseDate.getDate());
-  };
-
-  // Rule 2: 1-Month Coaching session (COACHING_1MO, 1STMONTH, etc.)
-  if (normType.includes('COACHING1') || normType.includes('1STMONTH') || normType.includes('1MONTH') || normType === 'COACHING1MO') {
-    const min1Mo = getMilestoneDate(empDateDay, 1);
-    if (targetDateDay < min1Mo) {
-      const formattedMin = min1Mo.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
-      return `1st Month Coaching session must be scheduled on or after the employee's 1-month employment milestone (${formattedMin}), based on start date (${formattedEmpDate}).`;
-    }
-  }
-
-  // Rule 3: 3-Month Coaching session (COACHING_3MO, 3RDMONTH, etc.)
-  if (normType.includes('COACHING3') || normType.includes('3RDMONTH') || normType.includes('3MONTH') || normType === 'COACHING3MO') {
-    const min3Mo = getMilestoneDate(empDateDay, 3);
-    if (targetDateDay < min3Mo) {
-      const formattedMin = min3Mo.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
-      return `3rd Month Coaching session must be scheduled on or after the employee's 3-month milestone (${formattedMin}), based on start date (${formattedEmpDate}).`;
-    }
-  }
-
-  // Rule 4: 6-Month Coaching session (COACHING_6MO, 6THMONTH, etc.)
-  if (normType.includes('COACHING6') || normType.includes('6THMONTH') || normType.includes('6MONTH') || normType === 'COACHING6MO') {
-    const min6Mo = getMilestoneDate(empDateDay, 6);
-    if (targetDateDay < min6Mo) {
-      const formattedMin = min6Mo.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
-      return `6th Month Coaching session must be scheduled on or after the employee's 6-month milestone (${formattedMin}), based on start date (${formattedEmpDate}).`;
-    }
-  }
-
-  // Rule 5: 1-Year Coaching session (COACHING_1YR, 1STYEAR, etc.)
-  if (normType.includes('COACHING1YR') || normType.includes('1STYEAR') || normType.includes('1YEAR') || normType.includes('COACHING1YEAR')) {
-    const min1Yr = getMilestoneDate(empDateDay, 12);
-    if (targetDateDay < min1Yr) {
-      const formattedMin = min1Yr.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
-      return `1st Year Coaching session must be scheduled on or after the employee's 1-year employment milestone (${formattedMin}), based on start date (${formattedEmpDate}).`;
-    }
-  }
-
-  return null;
-}
 
 export async function getSupervisees(req, res) {
   try {
@@ -84,52 +11,36 @@ export async function getSupervisees(req, res) {
     const userRole = req.user.role;
     const isFullAccess = userRole === 'ADMIN' || userRole === 'DEVELOPER';
 
-    let supervisees = await query(
-      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.createdAt, ep.position, ep.dateHired,
-              r.id as recordId, r.startDate, r.completedAt,
+    const supervisees = await query(
+      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.startDate, ep.position,
+              r.id as recordId, r.startDate AS recordStartDate, r.completedAt,
               p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
        FROM \`User\` u
        LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
        LEFT JOIN OnboardingRecord r ON u.id = r.userId
        LEFT JOIN Phase p ON r.phaseId = p.id
-       WHERE (u.role = 'EMPLOYEE' OR u.role = 'PEER_PARTNER' OR u.role IS NOT NULL) ${isFullAccess ? '' : 'AND u.supervisorId = ?'}`,
+       WHERE u.role = 'EMPLOYEE' ${isFullAccess ? '' : 'AND u.supervisorId = ?'}`,
       isFullAccess ? [] : [supervisorId]
     );
 
-    if (!isFullAccess && supervisees.length === 0) {
-      // Auto-assign first unassigned employee if supervisor has none
-      const unassigned = await queryOne(
-        `SELECT id FROM \`User\` WHERE role = 'EMPLOYEE' AND (supervisorId IS NULL OR supervisorId = '') LIMIT 1`,
-        []
-      );
-      if (unassigned) {
-        await query(`UPDATE \`User\` SET supervisorId = ? WHERE id = ?`, [supervisorId, unassigned.id]);
-        supervisees = await query(
-          `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.createdAt, ep.position, ep.dateHired,
-                  r.id as recordId, r.startDate, r.completedAt,
-                  p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
-           FROM \`User\` u
-           LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
-           LEFT JOIN OnboardingRecord r ON u.id = r.userId
-           LEFT JOIN Phase p ON r.phaseId = p.id
-           WHERE u.role = 'EMPLOYEE' AND u.supervisorId = ?`,
-          [supervisorId]
-        );
-      }
-    }
-
+    // NOTE: the previous version auto-assigned the first unassigned employee
+    // to a supervisor who had none, and used
+    //   WHERE (u.role = 'EMPLOYEE' OR u.role = 'PEER_PARTNER' OR u.role IS NOT NULL)
+    // which is a tautology — `role` is NOT NULL, so it matched every user and
+    // relied on the supervisorId filter alone. Assignment is now an explicit
+    // admin action (Users & Assignments -> Line Manager), so a supervisor with
+    // nobody assigned simply sees an empty list.
     if (supervisees.length === 0) {
       return res.json({ supervisees: [] });
     }
 
-    const superviseeIds = supervisees.map(s => s.id);
-    const progressMap = await computeProgressForUsers(superviseeIds);
+    // Progress comes from the shared service so the supervisor always sees exactly
+    // what the employee sees. This used to be a second copy of the formula with a
+    // different denominator, which made the two views disagree.
+    const progressMap = await computeProgressForUsers(supervisees.map(s => s.id));
 
     const data = supervisees.map(s => {
-      const prog = progressMap.get(s.id) || { stepsComplete: 0, stepsTotal: 1, progressPercent: 0, isCompleted: false };
-      const rawEmploymentDate = s.dateHired || s.startDate || s.createdAt;
-      const formattedStartDate = rawEmploymentDate ? new Date(rawEmploymentDate).toLocaleDateString() : null;
-
+      const progress = progressMap.get(s.id) || { stepsComplete: 0, stepsTotal: 0, progressPercent: 0 };
       return {
         id: s.id,
         fullName: s.fullName,
@@ -137,15 +48,12 @@ export async function getSupervisees(req, res) {
         email: s.email,
         employeeId: s.employeeId,
         division: s.division,
-        startDate: formattedStartDate,
-        rawStartDate: rawEmploymentDate,
-        employmentDate: rawEmploymentDate ? new Date(rawEmploymentDate).toISOString() : null,
+        startDate: resolveStartDate(s, { startDate: s.recordStartDate }),
         completedAt: s.completedAt ? new Date(s.completedAt).toLocaleDateString() : null,
         currentPhase: s.phaseName || 'PREPARATION',
-        stepsComplete: prog.stepsComplete,
-        stepsTotal: prog.stepsTotal,
-        progressPercent: prog.progressPercent,
-        isCompleted: prog.isCompleted
+        stepsComplete: progress.stepsComplete,
+        stepsTotal: progress.stepsTotal,
+        progressPercent: progress.progressPercent
       };
     });
 
@@ -185,7 +93,7 @@ export async function getSuperviseeChecklist(req, res) {
     const phases = await query(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC`, []);
     const phaseIds = phases.map(p => p.id);
 
-    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, quizSubmissions, completedModules, allModules] = await Promise.all([
+    const [allRequirements, allCriteria, submissions, milestones, meetings, journalRows, quizSubmissions, completedModules, allModules, latestJournal] = await Promise.all([
       phaseIds.length ? query(`SELECT r.*, m.type as moduleType FROM Requirement r LEFT JOIN OnboardingModule m ON r.moduleId = m.id WHERE r.isArchived = false AND r.phaseId IN (${phaseIds.map(() => '?').join(',')}) ORDER BY r.\`order\` ASC`, phaseIds) : [],
       phaseIds.length ? query(`SELECT * FROM PhaseCriterion WHERE phaseId IN (${phaseIds.map(() => '?').join(',')})`, phaseIds) : [],
       query(`SELECT * FROM RequirementSubmission WHERE userId = ?`, [id]),
@@ -193,8 +101,9 @@ export async function getSuperviseeChecklist(req, res) {
       query(`SELECT * FROM Meeting WHERE employeeId = ?`, [id]),
       query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [id]),
       query(`SELECT qs.*, q.title as quizTitle FROM QuizSubmission qs LEFT JOIN Quiz q ON qs.quizId = q.id WHERE qs.userId = ?`, [id]),
-      query(`SELECT moduleId FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [id]),
-      query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived = false`, [])
+      query(`SELECT moduleId, completedAt FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [id]),
+      query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived = false`, []),
+      query(`SELECT MAX(createdAt) as latest FROM JournalEntry WHERE userId = ?`, [id])
     ]);
 
     const journalCount = journalRows[0]?.cnt || 0;
@@ -205,6 +114,11 @@ export async function getSuperviseeChecklist(req, res) {
     (allModules || []).forEach(m => { moduleMap[m.id] = m; });
     const requirementMap = {};
     (allRequirements || []).forEach(r => { requirementMap[r.id] = r; });
+    const completedDateFor = buildCompletedDateResolver({
+      submissions, milestones, meetings,
+      moduleProgress: completedModules,
+      latestJournalAt: latestJournal?.[0]?.latest
+    });
 
     const formattedPhases = phases.map(phase => {
       const phaseReqs = allRequirements.filter(r => r.phaseId === phase.id);
@@ -264,6 +178,7 @@ export async function getSuperviseeChecklist(req, res) {
           targetRef: crit.targetRef,
           minCount: crit.minCount,
           isMet,
+          completedDate: isMet ? completedDateFor(crit) : null,
           details,
           orphan,
           requirementTitle: crit.type === 'REQUIREMENT_APPROVED' ? (requirementMap[crit.targetRef]?.title || null) : undefined,
@@ -376,12 +291,7 @@ export async function scheduleMeeting(req, res) {
       return res.status(403).json({ error: 'Access denied: not your supervisee' });
     }
 
-    const dateValidationError = await validateMeetingScheduledDate(employeeId, meetingType, scheduledAt);
-    if (dateValidationError) {
-      return res.status(400).json({ error: dateValidationError });
-    }
-
-    const id = genId();
+    const id = crypto.randomUUID ? crypto.randomUUID() : `mtg-${Date.now()}`;
     await query(
       `INSERT INTO Meeting (id, employeeId, organizerId, meetingType, scheduledAt, status) VALUES (?, ?, ?, ?, ?, 'SCHEDULED')`,
       [id, employeeId, supervisorId, meetingType, new Date(scheduledAt)]
@@ -466,11 +376,6 @@ export async function postponeMeeting(req, res) {
 
     const canModify = await canUserModifyMeeting(meeting, req.user);
     if (!canModify) return res.status(403).json({ error: 'Access denied: you are not authorized to update this meeting' });
-
-    const dateValidationError = await validateMeetingScheduledDate(meeting.employeeId, meeting.meetingType, scheduledAt);
-    if (dateValidationError) {
-      return res.status(400).json({ error: dateValidationError });
-    }
 
     await query(`UPDATE Meeting SET scheduledAt = ?, status = 'POSTPONED', completedAt = NULL WHERE id = ?`, [new Date(scheduledAt), id]);
     const updated = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);
@@ -701,6 +606,11 @@ export async function getSupervisorLearningVideos(req, res) {
 
 export async function createSupervisorLearningVideo(req, res) {
   try {
+    // Coach guides are shared content for the whole supervisor group, so only
+    // admins curate them. Supervisors keep read access via the GET route.
+    if (req.user.role !== 'ADMIN' && req.user.role !== 'DEVELOPER') {
+      return res.status(403).json({ error: 'Only administrators can add coaching guide videos.' });
+    }
     const { title, description, videoUrl, order, category } = req.body;
     if (!title || !videoUrl) {
       return res.status(400).json({ error: 'Title and Video URL are required' });
@@ -720,6 +630,9 @@ export async function createSupervisorLearningVideo(req, res) {
 
 export async function deleteSupervisorLearningVideo(req, res) {
   try {
+    if (req.user.role !== 'ADMIN' && req.user.role !== 'DEVELOPER') {
+      return res.status(403).json({ error: 'Only administrators can remove coaching guide videos.' });
+    }
     const { id } = req.params;
     await query(`DELETE FROM SupervisorLearningVideo WHERE id = ?`, [id]);
     res.json({ success: true });

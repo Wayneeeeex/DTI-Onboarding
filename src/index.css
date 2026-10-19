@@ -10,6 +10,17 @@
   --red: #d4183d;
    --red-tint: #fdf0f2;
   --teal-tint: #eaf7f6;
+  /* Text-weight variant of --signal. #4e9ad9 on white is only 3.02:1, which
+     fails WCAG AA for small text, so labels use this darker step instead.
+     Fills, icons and borders keep using --signal. */
+  --signal-text: #1f6fa8;
+  /* Shadows are dark-navy tinted for the light theme. The dark override below
+     switches them to neutral black, because navy-on-navy elevation is
+     invisible once the surfaces invert. */
+  --shadow-card: 0 2px 12px rgba(11, 54, 88, 0.06), 0 1px 3px rgba(11, 54, 88, 0.04);
+  --shadow-md: 0 4px 20px rgba(11, 54, 88, 0.08);
+  --shadow-xl: 0 12px 48px rgba(11, 54, 88, 0.1);
+  --shadow-xxl: 0 24px 64px rgba(11, 54, 88, 0.14);
 }
 
 [data-theme="dark"] {
@@ -24,6 +35,12 @@
   --red: #ff5c72;
   --red-tint: #3a1620;
   --teal-tint: #0f2b28;
+  /* #6db4f0 already clears 7.5:1 on --canvas, so the text step stays the same. */
+  --signal-text: #6db4f0;
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.44);
+  --shadow-xl: 0 12px 48px rgba(0, 0, 0, 0.52);
+  --shadow-xxl: 0 24px 64px rgba(0, 0, 0, 0.6);
 }
 
 html {
@@ -47,7 +64,7 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background: #f0f5f9;
+  background: var(--bg);
 }
 
 button {
