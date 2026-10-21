@@ -230,15 +230,28 @@ export async function deleteUser(req, res) {
     const user = await queryOne(`SELECT id FROM \`User\` WHERE id=?`, [id]);
     if (!user) return res.status(404).json({ error: 'User not found' });
     // Delete related records first (foreign key constraints)
+    // Clear self-referencing FKs on other users pointing to this user
+    await query(`UPDATE \`User\` SET supervisorId=NULL WHERE supervisorId=?`, [id]);
+    await query(`UPDATE \`User\` SET peerPartnerId=NULL WHERE peerPartnerId=?`, [id]);
+    // RESTRICT FK tables — must be deleted manually
     await query(`DELETE FROM OnboardingRecord WHERE userId=?`, [id]);
     await query(`DELETE FROM RequirementSubmission WHERE userId=?`, [id]);
     await query(`DELETE FROM Milestone WHERE userId=?`, [id]);
     await query(`DELETE FROM Meeting WHERE employeeId=? OR organizerId=?`, [id, id]);
     await query(`DELETE FROM JournalEntry WHERE userId=?`, [id]);
     await query(`DELETE FROM QuizSubmission WHERE userId=?`, [id]);
+    // CASCADE FK tables — explicit delete for safety
     await query(`DELETE FROM TrainingRecord WHERE userId=?`, [id]);
     await query(`DELETE FROM OnboardingKitFile WHERE userId=?`, [id]);
     await query(`DELETE FROM UserModuleProgress WHERE userId=?`, [id]);
+    await query(`DELETE FROM UserSettings WHERE userId=?`, [id]);
+    await query(`DELETE FROM CalendarEvent WHERE userId=?`, [id]);
+    await query(`DELETE FROM EmployeeProfile WHERE userId=?`, [id]);
+    await query(`DELETE FROM EmployeeFeedbackSurvey WHERE userId=?`, [id]);
+    // Tables without FK constraints — prevent orphan rows
+    await query(`DELETE FROM FeedbackResponse WHERE userId=?`, [id]);
+    await query(`DELETE FROM RefreshToken WHERE userId=?`, [id]);
+    await query(`DELETE FROM TwoFactorCode WHERE userId=?`, [id]);
     await query(`DELETE FROM \`User\` WHERE id=?`, [id]);
     res.json({ message: 'User deleted successfully' });
   } catch (error) {
