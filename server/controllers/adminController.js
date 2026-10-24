@@ -46,13 +46,18 @@ export async function createUser(req, res) {
       return res.status(400).json({ error: 'Employee ID must follow the format (e.g. DTI-2024-0471).' });
     }
     const userExist = await queryOne(`SELECT id FROM \`User\` WHERE employeeId=?`, [employeeId]);
-    if (userExist) return res.status(400).json({ error: 'User already exists' });
+    if (userExist) return res.status(400).json({ error: 'Employee ID already in use.' });
+    const emailExist = await queryOne(`SELECT id FROM \`User\` WHERE email=?`, [String(email || '').trim()]);
+    if (emailExist) return res.status(400).json({ error: 'Email already registered.' });
     // Division is an HR fact shown on the employee's profile, and employees
     // cannot edit it themselves -- so it has to be captured at creation.
     if ((role || 'EMPLOYEE') === 'EMPLOYEE' && !division?.trim()) {
       return res.status(400).json({ error: 'Division is required when creating an employee.' });
     }
-    const passwordHash = await bcrypt.hash(password, 10);
+    // Temp password mirrors the UI fallback: the Employee ID, forcing a
+    // proper change on first login.
+    const tempPassword = password || employeeId;
+    const passwordHash = await bcrypt.hash(tempPassword, 10);
     const id = genId();
     const parsedStart = parseStartDate(startDate);
     await query(
@@ -78,7 +83,7 @@ export async function createUser(req, res) {
       to: email,
       employeeName: fullName,
       username: email,
-      password: password
+      password: tempPassword
     }).catch(err => console.error('[admin] Welcome email dispatch error:', err.message));
 
     res.status(201).json({ user });
@@ -122,7 +127,7 @@ export async function getMetrics(req, res) {
 export async function getUsers(req, res) {
   try {
     const users = await query(
-`SELECT u.id, u.fullName, u.email, u.employeeId, u.role, u.division, u.startDate,
+`SELECT u.id, u.fullName, u.email, u.employeeId, u.role, u.division, u.startDate, u.mustChangePassword,
         sup.id as supervisorId, sup.fullName as supervisorName,
         pp.id as peerPartnerId, pp.fullName as peerPartnerName,
         r.id as recordId, r.phaseId, r.startDate AS recordStartDate, r.completedAt
@@ -135,6 +140,7 @@ export async function getUsers(req, res) {
       // Official start date (User.startDate), falling back to the journey's
       // start date for accounts created before migration 009.
       startDate: resolveStartDate(u, { startDate: u.recordStartDate }),
+      mustChangePassword: !!u.mustChangePassword,
       supervisor: u.supervisorId ? { id: u.supervisorId, fullName: u.supervisorName } : null,
       peerPartner: u.peerPartnerId ? { id: u.peerPartnerId, fullName: u.peerPartnerName } : null,
       onboardingRecord: u.recordId ? { id: u.recordId, phaseId: u.phaseId, startDate: u.recordStartDate, completedAt: u.completedAt } : null
@@ -232,13 +238,58 @@ export async function updateUser(req, res) {
   }
 }
 
+// Tables captured in the audit snapshot and wiped with the user, listed in
+// FK-safe restore order. RefreshToken rows are cleared but never restored
+// (tokens are revoked, not recovered).
+const AUDITED_TABLES = [
+  'OnboardingRecord', 'RequirementSubmission', 'Milestone', 'JournalEntry',
+  'QuizSubmission', 'TrainingRecord', 'OnboardingKitFile', 'UserModuleProgress',
+  'UserSettings', 'CalendarEvent', 'EmployeeProfile', 'EmployeeFeedbackSurvey',
+  'FeedbackResponse', 'TwoFactorCode'
+];
+
 export async function deleteUser(req, res) {
   try {
     const { id } = req.params;
     if (req.user && req.user.userId === id) return res.status(400).json({ error: 'You cannot delete your own account' });
-    const user = await queryOne(`SELECT id FROM \`User\` WHERE id=?`, [id]);
+    const user = await queryOne(`SELECT * FROM \`User\` WHERE id=?`, [id]);
     if (!user) return res.status(404).json({ error: 'User not found' });
-    // Delete related records first (foreign key constraints)
+
+    // ── Snapshot everything for the audit / recovery log BEFORE deleting ──
+    const snapshotResults = await Promise.all([
+      query(`SELECT * FROM Meeting WHERE employeeId=? OR organizerId=?`, [id, id]),
+      ...AUDITED_TABLES.map(t => query(`SELECT * FROM \`${t}\` WHERE userId=?`, [id]))
+    ]);
+    const relatedRows = {};
+    const relatedCounts = {};
+    snapshotResults.forEach((rows, i) => {
+      const table = i === 0 ? 'Meeting' : AUDITED_TABLES[i - 1];
+      relatedRows[table] = rows;
+      relatedCounts[table] = rows.length;
+    });
+
+    const actor = req.user?.userId
+      ? await queryOne(`SELECT fullName FROM \`User\` WHERE id=?`, [req.user.userId])
+      : null;
+
+    // NOTE: passwordHash is intentionally kept in the snapshot -- restore
+    // needs it so the recovered account is loggable (bcrypt hashes are
+    // one-way; mustChangePassword is forced true on restore anyway).
+    const userRow = user;
+
+    await query(
+      `INSERT INTO UserDeletionAudit
+        (id, deletedUserId, deletedUserName, deletedUserEmail, deletedUserEmployeeId,
+         deletedByUserId, deletedByName, userRow, relatedRows, relatedCounts, deletedAt)
+       VALUES (?,?,?,?,?,?,?,?,?,?,NOW(3))`,
+      [
+        genId(), user.id, user.fullName, user.email, user.employeeId,
+        req.user?.userId || null, actor?.fullName || null,
+        JSON.stringify(userRow), JSON.stringify(relatedRows), JSON.stringify(relatedCounts)
+      ]
+    );
+
+    // ── Actual deletion (related records first, FK constraints) ──
     // Clear self-referencing FKs on other users pointing to this user
     await query(`UPDATE \`User\` SET supervisorId=NULL WHERE supervisorId=?`, [id]);
     await query(`UPDATE \`User\` SET peerPartnerId=NULL WHERE peerPartnerId=?`, [id]);
@@ -262,10 +313,110 @@ export async function deleteUser(req, res) {
     await query(`DELETE FROM RefreshToken WHERE userId=?`, [id]);
     await query(`DELETE FROM TwoFactorCode WHERE userId=?`, [id]);
     await query(`DELETE FROM \`User\` WHERE id=?`, [id]);
-    res.json({ message: 'User deleted successfully' });
+
+    res.json({ message: 'User deleted successfully', auditLog: 'A recovery snapshot was saved to the deletion audit.' });
   } catch (error) {
     console.error('deleteUser error:', error);
     res.status(500).json({ error: 'Failed to delete user' });
+  }
+}
+
+export async function getDeletedUsers(req, res) {
+  try {
+    const audits = await query(
+      `SELECT id, deletedUserId, deletedUserName, deletedUserEmail, deletedUserEmployeeId,
+              deletedByName, deletedAt, restoredAt, restoredByName
+         FROM UserDeletionAudit ORDER BY deletedAt DESC LIMIT 100`, []);
+    res.json({ audits });
+  } catch (error) {
+    console.error('getDeletedUsers error:', error);
+    res.status(500).json({ error: 'Failed to fetch deletion audit' });
+  }
+}
+
+export async function restoreDeletedUser(req, res) {
+  try {
+    const { auditId } = req.params;
+    const audit = await queryOne(`SELECT * FROM UserDeletionAudit WHERE id=?`, [auditId]);
+    if (!audit) return res.status(404).json({ error: 'Audit record not found' });
+    if (audit.restoredAt) return res.status(409).json({ error: 'This account has already been restored.' });
+
+    // mysql2 returns JSON columns already parsed
+    const userRow = typeof audit.userRow === 'string' ? JSON.parse(audit.userRow) : audit.userRow;
+    const relatedRows = typeof audit.relatedRows === 'string' ? JSON.parse(audit.relatedRows) : (audit.relatedRows || {});
+
+    // Refuse if email / employee ID / id is now occupied by a different account
+    const clash = await queryOne(
+      `SELECT id FROM \`User\` WHERE email=? OR employeeId=? OR id=?`,
+      [userRow.email, userRow.employeeId, userRow.id]
+    );
+    if (clash) return res.status(409).json({ error: 'Cannot restore: the email or employee ID is already in use by another account.' });
+
+    // Supervisor / peer partner links were cleared at delete time and cannot
+    // be recovered; password must be re-setup on first login.
+    // Older audit snapshots (pre-migration-010 patch) have no passwordHash;
+    // fall back to a fresh temp password hash of the Employee ID so the
+    // restored account is always loggable and forced to reset.
+    const loginHash = userRow.passwordHash || await bcrypt.hash(String(userRow.employeeId || 'changeme'), 10);
+    const restoredUser = {
+      fullName: userRow.fullName || null,
+      email: userRow.email || null,
+      employeeId: userRow.employeeId || null,
+      passwordHash: loginHash,
+      mustChangePassword: true,
+      role: userRow.role,
+      supervisorId: null,
+      peerPartnerId: null,
+      division: userRow.division || null,
+      officeLocation: userRow.officeLocation || null,
+      startDate: userRow.startDate || null,
+      createdAt: userRow.createdAt || new Date(),
+      updatedAt: new Date()
+    };
+    await query(
+      `INSERT INTO \`User\` (id, fullName, email, employeeId, passwordHash, mustChangePassword, role, supervisorId, peerPartnerId, division, officeLocation, startDate, createdAt, updatedAt)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [
+        userRow.id, restoredUser.fullName, restoredUser.email, restoredUser.employeeId,
+        restoredUser.passwordHash, restoredUser.mustChangePassword, restoredUser.role,
+        restoredUser.supervisorId, restoredUser.peerPartnerId, restoredUser.division,
+        restoredUser.officeLocation, restoredUser.startDate, restoredUser.createdAt, restoredUser.updatedAt
+      ]
+    );
+
+    // Reinsert related rows best-effort; a row belonging to since-archived
+    // modules/phases can legitimately fail its FK — skip it, not the restore.
+    let restoredRelated = 0;
+    for (const [table, rows] of Object.entries(relatedRows)) {
+      if (!Array.isArray(rows) || rows.length === 0) continue;
+      for (const row of rows) {
+        const cols = Object.keys(row);
+        const vals = cols.map(c => {
+          const v = row[c];
+          return v && typeof v === 'object' && !(v instanceof Date) ? JSON.stringify(v) : v;
+        });
+        try {
+          await query(
+            `INSERT INTO \`${table}\` (${cols.map(c => `\`${c}\``).join(',')}) VALUES (${cols.map(() => '?').join(',')})`,
+            vals
+          );
+          restoredRelated += 1;
+        } catch (rowErr) {
+          console.warn(`[restore] skipping ${table} row ${row.id}:`, rowErr.message);
+        }
+      }
+    }
+
+    const actor = await queryOne(`SELECT fullName FROM \`User\` WHERE id=?`, [req.user.userId]);
+    await query(
+      `UPDATE UserDeletionAudit SET restoredAt=NOW(3), restoredByName=? WHERE id=?`,
+      [actor?.fullName || req.user.userId, auditId]
+    );
+
+    res.json({ message: `${restoredUser.fullName} has been restored.`, relatedRestored: restoredRelated });
+  } catch (error) {
+    console.error('restoreDeletedUser error:', error);
+    res.status(500).json({ error: 'Failed to restore user' });
   }
 }
 

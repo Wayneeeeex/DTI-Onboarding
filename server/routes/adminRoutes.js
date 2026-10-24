@@ -19,6 +19,10 @@ router.delete('/users/:id', adminController.deleteUser);
 router.patch('/users/:id/supervisor', adminController.assignSupervisor);
 router.post('/users/:id/peer-partner', adminController.assignPeerPartner);
 router.post('/users/:userId/onboarding-kit', adminController.pushOnboardingKitFile);
+
+// User deletion audit (who deleted what, when) + manual restore
+router.get('/user-deletion-audits', adminController.getDeletedUsers);
+router.post('/user-deletion-audits/:auditId/restore', adminController.restoreDeletedUser);
 router.get('/supervisor-tracker', adminController.getSupervisorTracker);
 
 // Training Records

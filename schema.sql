@@ -384,3 +384,23 @@ CREATE TABLE IF NOT EXISTS `TwoFactorCode` (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 
+
+-- UserDeletionAudit: recovery snapshot written before a user is deleted
+CREATE TABLE `UserDeletionAudit` (
+    id VARCHAR(191) NOT NULL,
+    deletedUserId VARCHAR(191) NOT NULL,
+    deletedUserName VARCHAR(191) NULL,
+    deletedUserEmail VARCHAR(191) NULL,
+    deletedUserEmployeeId VARCHAR(64) NULL,
+    deletedByUserId VARCHAR(191) NULL,
+    deletedByName VARCHAR(191) NULL,
+    userRow JSON NOT NULL,
+    elatedRows JSON NULL,
+    elatedCounts JSON NULL,
+    deletedAt DATETIME(3) NOT NULL,
+    estoredAt DATETIME(3) NULL,
+    estoredByName VARCHAR(191) NULL,
+    PRIMARY KEY (id),
+    INDEX UserDeletionAudit_deletedAt_idx(deletedAt),
+    INDEX UserDeletionAudit_restoredAt_idx(estoredAt)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
