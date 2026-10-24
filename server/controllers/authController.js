@@ -25,6 +25,12 @@ async function issueSession(user, res) {
     email: user.email, role: user.role, mustChangePassword: user.mustChangePassword
   };
 
+  // Symmetry with /auth/me: the session payload must carry the real settings
+  // row too. Without this the Profile pills read "off" right after login even
+  // though getSettings/getMe report them enabled.
+  const sessionSettings = await ensureUserSettings(user.id);
+  userData.settings = shapeSettings(sessionSettings, user.id);
+
   if (user.role === 'EMPLOYEE' || user.role === 'DEVELOPER') {
     let record = await queryOne(`SELECT * FROM OnboardingRecord WHERE userId = ?`, [user.id]);
     if (!record) {

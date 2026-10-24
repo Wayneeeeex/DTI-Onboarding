@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+﻿import { useState, useEffect, useMemo, useCallback } from "react";
 import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
@@ -78,7 +78,7 @@ export default function DashboardView({
   const isSupervisor = activeRole === "SUPERVISOR";
   const isEmployee = activeRole === "EMPLOYEE";
 
-  // ── Employee-only shared state ──────────────────────────────────────
+  // â”€â”€ Employee-only shared state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   // Modules fetched once here so the employee Dashboard and Modules page
   // never get out of sync or fetch twice. Admin uses its own dedicated
   // data fetched inside each admin page instead.
@@ -246,7 +246,7 @@ useEffect(() => {
     return () => clearInterval(timer);
   }, []);
 
-  // The bottom sheet — opened from a module card on the employee Dashboard only.
+  // The bottom sheet â€” opened from a module card on the employee Dashboard only.
   const [selectedModule, setSelectedModule] = useState(null);
   const [focusModuleId, setFocusModuleId] = useState(null);
 
@@ -256,7 +256,7 @@ useEffect(() => {
     setActivePage("modules");
   }
 
-  // ── Content map, selected by role ───────────────────────────────────
+  // â”€â”€ Content map, selected by role â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   let content;
 
   if (isAdmin) {
@@ -270,7 +270,7 @@ useEffect(() => {
       phases: <PhasesPage token={token} />,
       homepageConfig: <HomepageConfigPage token={token} onNavigate={setActivePage} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
-      settings: <SettingsPage token={token} />
+      settings: <SettingsPage token={token} onUpdateUser={onUpdateUser} />
     };
   } else if (isSupervisor) {
     content = {
@@ -278,10 +278,10 @@ useEffect(() => {
       supervisees: <SuperviseesPage token={token} role={user?.role} />,
       meetings: <MeetingsPage token={token} user={user} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
-      settings: <SettingsPage token={token} />
+      settings: <SettingsPage token={token} onUpdateUser={onUpdateUser} />
     };
   } else if (isEmployee) {
-    // EMPLOYEE (includes Peer Partners — same dashboard, elevated status
+    // EMPLOYEE (includes Peer Partners â€” same dashboard, elevated status
     // is expected to surface as data/flags within these pages, not a
     // separate route, once the backend exposes that field).
     content = {
@@ -291,7 +291,7 @@ useEffect(() => {
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       calendar: <CalendarPage token={token} modules={modules} meetings={meetings} events={calendarEvents} journals={journals} onEventsChanged={loadData} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
-      settings: <SettingsPage token={token} />
+      settings: <SettingsPage token={token} onUpdateUser={onUpdateUser} />
     };
   } else {
     // Pure DEVELOPER role default layout: shows admin dashboard, user management, phases, and developer's own checklist
@@ -307,7 +307,7 @@ useEffect(() => {
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} refreshSignal={checklistRefresh} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
-      settings: <SettingsPage token={token} />
+      settings: <SettingsPage token={token} onUpdateUser={onUpdateUser} />
     };
   }
 
@@ -400,14 +400,14 @@ useEffect(() => {
       });
     }
 
-    // 5. Add personal calendar reminders — only once the reminder time has arrived
+    // 5. Add personal calendar reminders â€” only once the reminder time has arrived
     if (calendarEvents && calendarEvents.length > 0) {
       const now = new Date();
       calendarEvents
         .filter(ev => ev.reminderAt && new Date(ev.reminderAt.replace(" ", "T")) <= now)
         .forEach(ev => {
           list.push({
-            text: `Reminder: "${ev.title}"${ev.notes ? ` — ${ev.notes}` : ""}`,
+            text: `Reminder: "${ev.title}"${ev.notes ? ` â€” ${ev.notes}` : ""}`,
             time: new Date(ev.eventDate + "T00:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }),
             urgent: ev.isImportant
           });
@@ -607,7 +607,7 @@ useEffect(() => {
                 </div>
 
                 <h4 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, margin: "0 0 4px" }}>
-                  {quizResult.passed ? "Congratulations! You Passed" : "Not Passed Yet — Try Again"}
+                  {quizResult.passed ? "Congratulations! You Passed" : "Not Passed Yet â€” Try Again"}
                 </h4>
                 <p style={{ fontSize: 13, color: C.slate, margin: "0 0 8px" }}>
                   You scored {quizResult.score}% ({quizResult.correct} out of {quizResult.total} questions correct).
@@ -618,8 +618,8 @@ useEffect(() => {
                   color: quizResult.passed ? C.teal : C.red
                 }}>
                   {quizResult.passed
-                    ? "Passed — your checklist has been marked complete automatically."
-                    : "This attempt was not counted — your checklist is unchanged. Retake the quiz to complete this requirement."}
+                    ? "Passed â€” your checklist has been marked complete automatically."
+                    : "This attempt was not counted â€” your checklist is unchanged. Retake the quiz to complete this requirement."}
                 </p>
 
                 {!quizResult.passed && (

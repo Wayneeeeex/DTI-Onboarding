@@ -11,7 +11,7 @@ const defaultSettings = {
   twoFactorEnabled: true,
 };
 
-export default function SettingsPage({ token }) {
+export default function SettingsPage({ token, onUpdateUser }) {
   const [vals, setVals] = useState(defaultSettings);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -51,7 +51,7 @@ export default function SettingsPage({ token }) {
       setSaving(true);
       setSavedRecently(false);
       try {
-        await api.settings.update(token, {
+        const res = await api.settings.update(token, {
           emailNotifications: next.email,
           twoFactorEnabled: next.twofa,
           email: next.email,
@@ -60,13 +60,20 @@ export default function SettingsPage({ token }) {
         setSavedRecently(true);
         if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
         feedbackTimer.current = setTimeout(() => setSavedRecently(false), 2500);
+        // Keep the shared user copy (Profile pills) in sync immediately
+        // instead of waiting for the next /auth/me refetch.
+        const updated = res?.settings;
+        if (updated && onUpdateUser) onUpdateUser(prev => ({
+          ...prev,
+          settings: { ...prev.settings, ...updated }
+        }));
       } catch (err) {
         console.warn("[settings] failed to update settings:", err);
       } finally {
         setSaving(false);
       }
     }, 400);
-  }, [token]);
+  }, [token, onUpdateUser]);
 
   const toggle = k => setVals(v => {
     const nextVal = !v[k];
