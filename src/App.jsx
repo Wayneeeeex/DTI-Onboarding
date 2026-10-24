@@ -4,11 +4,28 @@ import { ThemeProvider } from "./lib/ThemeContext";
 import FullScreenLoader from "./components/ui/FullScreenLoader";
 import LoginView from "./app/auth/LoginView";
 import DashboardView from "./app/dashboard/DashboardView";
+import PrivacyNoticeModal, { STORAGE_KEY as DPA_STORAGE_KEY } from "./components/PrivacyNoticeModal";
 
 export default function App() {
   const [token, setToken] = useState(null);
   const [user, setUser] = useState(null);
   const [restoringSession, setRestoringSession] = useState(true);
+  const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => {
+    try {
+      return !window.localStorage.getItem(DPA_STORAGE_KEY);
+    } catch {
+      return true;
+    }
+  });
+
+  function handlePrivacyAcknowledge() {
+    try {
+      window.localStorage.setItem(DPA_STORAGE_KEY, new Date().toISOString());
+    } catch {
+      // localStorage unavailable — notice just shows again on next load
+    }
+    setShowPrivacyNotice(false);
+  }
 
   // On mount, try to rehydrate a session from a previously stored JWT.
   useEffect(() => {
@@ -76,6 +93,9 @@ export default function App() {
           <LoginView onAuthSuccess={handleAuthSuccess} />
         ) : (
           <DashboardView user={user} token={token} onLogout={handleLogout} onUpdateUser={setUser} />
+        )}
+        {showPrivacyNotice && (
+          <PrivacyNoticeModal onAcknowledge={handlePrivacyAcknowledge} />
         )}
       </ThemeProvider>
     );
