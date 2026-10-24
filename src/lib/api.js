@@ -175,6 +175,18 @@ export const api = {
       body: JSON.stringify(payload)
     }),
 
+    // User deletion audit
+    // Ready to hit: GET /api/admin/user-deletion-audits -> { audits }
+    getDeletedUsers: token => request("/admin/user-deletion-audits", {
+      method: "GET",
+      headers: authHeader(token)
+    }),
+    // Ready to hit: POST /api/admin/user-deletion-audits/:auditId/restore -> { message }
+    restoreDeletedUser: (token, auditId) => request(`/admin/user-deletion-audits/${auditId}/restore`, {
+      method: "POST",
+      headers: authHeader(token)
+    }),
+
     // Training Records
     // Ready to hit: PATCH /api/admin/training-records/:id -> { record }
     markTrainingAttended: (token, recordId) => request(`/admin/training-records/${recordId}`, {

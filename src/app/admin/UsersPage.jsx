@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { UserPlus, Loader2, Link2, Edit3, Trash2, X, AlertTriangle } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { UserPlus, Loader2, Link2, Edit3, Trash2, X, AlertTriangle, Search } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import Input from "../../components/ui/Input";
@@ -42,6 +42,12 @@ export default function UsersPage({ token }) {
   const [assignType, setAssignType] = useState("supervisor");
   const [assigning, setAssigning] = useState(false);
 
+  // List search / role filter / incremental paging
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("ALL");
+  const PAGE_STEP = 15;
+  const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
+
   // Edit User modal state
   const [editingUser, setEditingUser] = useState(null);
   const [editFullName, setEditFullName] = useState("");
@@ -58,6 +64,11 @@ export default function UsersPage({ token }) {
   const [deletingUser, setDeletingUser] = useState(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+
+  // Deletion audit (recoverable deleted accounts)
+  const [deletedAudits, setDeletedAudits] = useState([]);
+  const [restoringId, setRestoringId] = useState(null);
 
   async function loadUsers() {
     setLoading(true);
@@ -71,11 +82,40 @@ export default function UsersPage({ token }) {
     } finally {
       setLoading(false);
     }
+    try {
+      const { audits } = await api.admin.getDeletedUsers(token);
+      setDeletedAudits(audits || []);
+    } catch {
+      setDeletedAudits([]);
+    }
+  }
+
+  function openDeleteUser(u) {
+    setDeletingUser(u);
+    setDeleteConfirmText("");
+    setDeleteError(null);
   }
 
   useEffect(() => { loadUsers(); }, [token]);
 
   const supervisorOptions = users.filter(u => u.role === "SUPERVISOR" || u.role === "ADMIN");
+
+  const filteredUsers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return users.filter(u => {
+      if (roleFilter !== "ALL" && u.role !== roleFilter) return false;
+      if (!q) return true;
+      return [u.fullName, u.email, u.employeeId, u.division]
+        .some(v => String(v || "").toLowerCase().includes(q));
+    });
+  }, [users, search, roleFilter]);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_STEP);
+  }, [search, roleFilter]);
+
+  const pagedUsers = filteredUsers.slice(0, visibleCount);
+  const hiddenCount = filteredUsers.length - pagedUsers.length;
 
   async function handleCreate(e) {
     e.preventDefault();
@@ -181,11 +221,6 @@ export default function UsersPage({ token }) {
     }
   }
 
-  function openDeleteUser(u) {
-    setDeletingUser(u);
-    setDeleteError(null);
-  }
-
   async function handleDeleteUser() {
     if (!deletingUser) return;
     setDeleteSubmitting(true);
@@ -198,6 +233,19 @@ export default function UsersPage({ token }) {
       setDeleteError(err instanceof ApiError ? err.message : "Failed to delete user.");
     } finally {
       setDeleteSubmitting(false);
+    }
+  }
+
+  async function handleRestoreUser(audit) {
+    setRestoringId(audit.id);
+    setError(null);
+    try {
+      await api.admin.restoreDeletedUser(token, audit.id);
+      loadUsers();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to restore account.");
+    } finally {
+      setRestoringId(null);
     }
   }
 
@@ -247,7 +295,7 @@ export default function UsersPage({ token }) {
             {/* Division Dropdown */}
             <div>
               <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: 6 }}>
-                Division (required for employees)
+                Division {role === "EMPLOYEE" ? "(required)" : "(optional)"}
               </label>
               <select
                 id="division"
@@ -319,20 +367,64 @@ export default function UsersPage({ token }) {
     background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
     boxShadow: shadow.card, overflow: "hidden"
   }}>
-    <div style={{ padding: "16px 20px", borderBottom: `1px solid ${C.seaFog}`, fontSize: 14, fontWeight: 700, color: C.midnight }}>
-      All Users ({users.length})
+    <div style={{
+      padding: "16px 20px", borderBottom: `1px solid ${C.seaFog}`,
+      display: "flex", flexDirection: "column", gap: 12
+    }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight }}>
+          All Users ({filteredUsers.length})
+        </div>
+        <div style={{ position: "relative", width: 220 }}>
+          <Search size={14} color={C.slate} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
+          <input
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search name, email, ID…"
+            aria-label="Search users"
+            style={{
+              width: "100%",
+              padding: "8px 12px 8px 32px",
+              borderRadius: 10,
+              border: `1px solid ${C.seaFog}`,
+              background: C.bg,
+              color: C.midnight,
+              fontSize: 12,
+              fontFamily: "Figtree, sans-serif",
+              outline: "none",
+              boxSizing: "border-box"
+            }}
+          />
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {["ALL", "EMPLOYEE", "SUPERVISOR", "ADMIN", "DEVELOPER"].map(r => (
+          <button key={r} onClick={() => setRoleFilter(r)} style={{
+            padding: "5px 12px", borderRadius: 20, cursor: "pointer",
+            border: `1px solid ${roleFilter === r ? C.signal : C.seaFog}`,
+            background: roleFilter === r ? C.ice : C.canvas,
+            color: roleFilter === r ? C.midnight : C.slate,
+            fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase",
+            fontFamily: "Figtree, sans-serif"
+          }}>
+            {r === "ALL" ? "All roles" : r}
+          </button>
+        ))}
+      </div>
     </div>
     {loading ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>Loading users…</div>
       : error ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.red }}>{error}</div>
-        : users.length === 0 ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>No users yet. Create the first one using the form.</div>
+        : filteredUsers.length === 0 ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>
+          {users.length === 0 ? "No users yet. Create the first one using the form." : "No users match your search or filter."}
+        </div>
           : <div>
-            {users.map((u, i) => <div key={u.id} style={{
+            {pagedUsers.map((u, i) => <div key={u.id} style={{
               padding: "14px 20px",
-              borderBottom: i < users.length - 1 ? `1px solid ${C.seaFog}` : "none"
+              borderBottom: i < pagedUsers.length - 1 ? `1px solid ${C.seaFog}` : "none"
             }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <div style={{
-                  width: 34, height: 34, borderRadius: "50%", background: C.midnight,
+                  width: 34, height: 34, borderRadius: "50%", background: C.signal,
                   display: "flex", alignItems: "center", justifyContent: "center",
                   fontSize: 11, fontWeight: 800, color: C.canvas, flexShrink: 0
                 }}>
@@ -423,7 +515,80 @@ export default function UsersPage({ token }) {
               </div>}
             </div>)}
           </div>}
+      {hiddenCount > 0 && (
+        <button
+          onClick={() => setVisibleCount(c => c + PAGE_STEP)}
+          style={{
+            width: "100%", padding: "11px 20px", border: "none", borderTop: `1px solid ${C.seaFog}`,
+            background: C.bg, color: C.signalText, fontSize: 12, fontWeight: 700,
+            cursor: "pointer", fontFamily: "Figtree, sans-serif"
+          }}
+        >
+          Show {Math.min(PAGE_STEP, hiddenCount)} more of {hiddenCount} remaining
+        </button>
+      )}
   </div>
+
+  {/* DELETED ACCOUNTS (audit trail + restore) */ }
+  {deletedAudits.length > 0 && (
+    <div style={{
+      background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
+      boxShadow: shadow.card, overflow: "hidden", marginTop: 20
+    }}>
+      <div style={{
+        padding: "14px 20px", borderBottom: `1px solid ${C.seaFog}`,
+        fontSize: 13, fontWeight: 700, color: C.midnight, display: "flex", alignItems: "center", gap: 8
+      }}>
+        <AlertTriangle size={14} color={C.slate} />
+        Deleted accounts ({deletedAudits.filter(a => !a.restoredAt).length} restorable)
+      </div>
+      {deletedAudits.map((a, i) => (
+        <div key={a.id} style={{
+          padding: "12px 20px",
+          borderBottom: i < deletedAudits.length - 1 ? `1px solid ${C.seaFog}` : "none",
+          display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap"
+        }}>
+          <div style={{
+            width: 30, height: 30, borderRadius: "50%", background: C.redTint,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 10, fontWeight: 800, color: C.red, flexShrink: 0
+          }}>
+            {initialsOf(a.deletedUserName || "?")}
+          </div>
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: C.midnight }}>
+              {a.deletedUserName} <span style={{ fontWeight: 500, color: C.slate }}>({a.deletedUserEmployeeId || "—"})</span>
+            </div>
+            <div style={{ fontSize: 11, color: C.slate }}>
+              Deleted {a.deletedAt ? new Date(a.deletedAt).toLocaleString() : "—"}
+              {a.deletedByName ? ` by ${a.deletedByName}` : ""}
+            </div>
+          </div>
+          {a.restoredAt ? (
+            <span style={{
+              fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase",
+              padding: "4px 10px", borderRadius: 20, background: C.tealTint, color: C.teal, flexShrink: 0
+            }}>
+              Restored {a.restoredByName ? `by ${a.restoredByName}` : ""}
+            </span>
+          ) : (
+            <button
+              onClick={() => handleRestoreUser(a)}
+              disabled={restoringId === a.id}
+              style={{
+                padding: "6px 14px", borderRadius: 10, border: "none",
+                background: C.signal, color: C.canvas, fontSize: 11, fontWeight: 600,
+                cursor: restoringId === a.id ? "default" : "pointer", fontFamily: "Figtree, sans-serif",
+                display: "flex", alignItems: "center", gap: 6, flexShrink: 0
+              }}
+            >
+              {restoringId === a.id ? <><Loader2 size={12} style={{ animation: "spin 0.8s linear infinite" }} /> Restoring…</> : "Restore"}
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  )}
       </div >
 
     {/* EDIT USER MODAL */ }
@@ -562,9 +727,50 @@ export default function UsersPage({ token }) {
           <div style={{ fontSize: 17, fontWeight: 800, color: C.midnight, marginBottom: 8 }}>
             Delete User Account?
           </div>
-          <p style={{ fontSize: 13, color: C.slate, margin: "0 0 20px", lineHeight: 1.5 }}>
-            Are you sure you want to delete <strong>{deletingUser.fullName}</strong> ({deletingUser.employeeId})? This will permanently remove their user data and records. This action cannot be undone.
+          <p style={{ fontSize: 13, color: C.slate, margin: "0 0 14px", lineHeight: 1.5 }}>
+            You are about to delete <strong>{deletingUser.fullName}</strong> ({deletingUser.employeeId}). This will remove:
           </p>
+
+          {/* explicit scope of everything the delete wipes */}
+          <ul style={{
+            textAlign: "left", margin: "0 0 16px", paddingLeft: 20,
+            fontSize: 12, lineHeight: 1.7, color: C.slate
+          }}>
+            <li>Their onboarding journey record and phase progress</li>
+            <li>All submitted requirements and their file attachments</li>
+            <li>Milestones, journal entries, and quiz submissions</li>
+            <li>Meetings and coaching sessions they organize or attend</li>
+            <li>Training requests and onboarding kit documents</li>
+            <li>Calendar events, profile data, and account settings</li>
+          </ul>
+
+          <div style={{
+            background: C.tealTint, borderRadius: 12,
+            padding: "10px 14px", margin: "0 0 16px",
+            fontSize: 12, color: C.midnight, lineHeight: 1.5, textAlign: "left"
+          }}>
+            <strong>Recoverable:</strong> a recovery snapshot is saved to the deletion audit, so the account can be restored from this page afterward. Supervisor and peer-partner links will need to be re-assigned.
+          </div>
+
+          {/* type-to-confirm guard */}
+          <div style={{ textAlign: "left", marginBottom: 16 }}>
+            <label htmlFor="delete-confirm" style={{ fontSize: 11, fontWeight: 700, color: C.slate, letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: 6 }}>
+              Type the Employee ID ({deletingUser.employeeId}) to confirm
+            </label>
+            <input
+              id="delete-confirm"
+              value={deleteConfirmText}
+              onChange={e => setDeleteConfirmText(e.target.value)}
+              placeholder={deletingUser.employeeId}
+              autoComplete="off"
+              style={{
+                width: "100%", padding: "10px 14px", borderRadius: 12, boxSizing: "border-box",
+                border: `1.5px solid ${deleteConfirmText.trim() === deletingUser.employeeId ? C.teal : C.seaFog}`,
+                fontSize: 13, fontFamily: "Figtree, sans-serif", fontWeight: 600,
+                color: C.midnight, background: C.bg, outline: "none"
+              }}
+            />
+          </div>
 
           {deleteError && <div style={{ marginBottom: 16, fontSize: 12, color: C.red, fontWeight: 500 }}>{deleteError}</div>}
 
@@ -576,10 +782,13 @@ export default function UsersPage({ token }) {
             }}>
               Cancel
             </button>
-            <button onClick={handleDeleteUser} disabled={deleteSubmitting} style={{
+            <button onClick={handleDeleteUser} disabled={deleteSubmitting || deleteConfirmText.trim() !== deletingUser.employeeId} style={{
               flex: 1, padding: "10px 16px", borderRadius: 14, border: "none",
-              background: C.red, color: C.canvas, fontSize: 13, fontWeight: 600,
-              cursor: deleteSubmitting ? "default" : "pointer", fontFamily: "Figtree, sans-serif",
+              background: deleteConfirmText.trim() === deletingUser.employeeId ? C.red : C.seaFog,
+              color: deleteConfirmText.trim() === deletingUser.employeeId ? C.canvas : C.slate,
+              fontSize: 13, fontWeight: 600,
+              cursor: deleteConfirmText.trim() === deletingUser.employeeId && !deleteSubmitting ? "pointer" : "default",
+              fontFamily: "Figtree, sans-serif",
               display: "flex", alignItems: "center", justifyContent: "center", gap: 6
             }}>
               {deleteSubmitting ? <><Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} /> Deleting…</> : "Delete User"}

@@ -5,7 +5,6 @@ import { useTheme } from "../../lib/ThemeContext";
 import { initialsOf } from "../../lib/utils";
 
 export default function TopNav({
-  pageName,
   user,
   notifications = [],
   onLogout,
@@ -53,13 +52,6 @@ export default function TopNav({
             lineHeight: 1.2
           }}>
             {isMobile ? "DTI Region 11" : "Department of Trade and Industry Region 11"}
-          </div>
-          <div style={{
-            fontSize: isMobile ? 10 : 11,
-            color: C.slate,
-            fontWeight: 400
-          }}>
-            {pageName}
           </div>
         </div>
       </div>
@@ -218,13 +210,14 @@ export default function TopNav({
             width: 32,
             height: 32,
             borderRadius: "50%",
-            background: C.midnight,
+            background: C.signal,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             fontSize: 11,
             fontWeight: 800,
-            color: C.canvas
+            color: C.canvas,
+            flexShrink: 0
           }}>
               {initialsOf(user.fullName)}
             </div>

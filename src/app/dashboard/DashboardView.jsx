@@ -34,24 +34,6 @@ import MeetingsPage from "../supervisor/MeetingsPage";
 // (an EMPLOYEE who has progressed further in onboarding), so it uses
 // the same employee dashboard/sidebar as everyone else.
 
-const pageNames = {
-  dashboard: "Onboarding Dashboard",
-  modules: "Onboarding Modules",
-  checklist: "My Checklist",
-  calendar: "Calendar",
-  profile: "My Profile",
-  settings: "Account Settings",
-  // admin
-  users: "Users & Assignments",
-  "admin-modules": "Module Creation",
-  phases: "Phases & Criteria",
-  homepageConfig: "Homepage Configuration",
-  "supervisor-tracker": "Supervisor Tracker",
-  // supervisor
-  supervisees: "Supervisee Progress",
-  meetings: "Meetings & Coaching"
-};
-
 export default function DashboardView({
   user,
   token,
@@ -479,7 +461,6 @@ useEffect(() => {
         overflow: "hidden"
       }}>
         <TopNav
-          pageName={pageNames[resolvedPage]}
           user={user}
           notifications={notifications}
           onLogout={onLogout}
