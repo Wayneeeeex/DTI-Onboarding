@@ -24,13 +24,16 @@ const employeeItems = [
   { id: "calendar", icon: Calendar, label: "Calendar" }
 ];
 
+// Admin/developer lists are long enough to need section headers; items carry
+// an optional `group` label that the Sidebar renders once per section.
+// Supervisor/employee lists stay flat (no group => no headers).
 const adminItems = [
-  { id: "supervisees", icon: ClipboardList, label: "Employee Tracking" },
-  { id: "supervisor-tracker", icon: Users, label: "Supervisor Tracker" },
-  { id: "meetings", icon: Calendar, label: "Meetings & Coaching" },
-  { id: "users", icon: UserPlus, label: "Users & Assignments" },
-  { id: "admin-modules", icon: LayoutGrid, label: "Module Creation" },
-  { id: "phases", icon: Layers, label: "Phases & Criteria" }
+  { id: "supervisees", icon: ClipboardList, label: "Employee Tracking", group: "Management" },
+  { id: "supervisor-tracker", icon: Users, label: "Supervisor Tracker", group: "Management" },
+  { id: "meetings", icon: Calendar, label: "Meetings & Coaching", group: "Management" },
+  { id: "users", icon: UserPlus, label: "Users & Assignments", group: "Management" },
+  { id: "admin-modules", icon: LayoutGrid, label: "Module Creation", group: "Onboarding" },
+  { id: "phases", icon: Layers, label: "Phases & Criteria", group: "Onboarding" }
 ];
 
 const supervisorItems = [
@@ -39,19 +42,20 @@ const supervisorItems = [
 ];
 
 export function navItemsForRole(role) {
+  const grouped = role === "ADMIN" || role === "DEVELOPER";
   let roleItems = employeeItems;
   if (role === "ADMIN") {
     roleItems = adminItems;
   } else if (role === "SUPERVISOR") {
     roleItems = supervisorItems;
   } else if (role === "DEVELOPER") {
-    roleItems = [...adminItems, { id: "checklist", icon: ClipboardList, label: "My Checklist" }];
+    roleItems = [...adminItems, { id: "checklist", icon: ClipboardList, label: "My Checklist", group: "Management" }];
   }
 
   return [
     { id: "dashboard", icon: LayoutDashboard, label: "Dashboard" },
     ...roleItems,
-    { id: "profile", icon: User, label: "My Profile" },
-    { id: "settings", icon: Settings, label: "Settings" }
+    { id: "profile", icon: User, label: "My Profile", ...(grouped ? { group: "Account" } : {}) },
+    { id: "settings", icon: Settings, label: "Settings", ...(grouped ? { group: "Account" } : {}) }
   ];
 }

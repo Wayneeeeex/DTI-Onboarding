@@ -99,13 +99,34 @@ export default function Sidebar({
         flexDirection: "column",
         gap: 3
       }}>
-        {navItems.map(({
-          id,
-          icon: Icon,
-          label
-        }) => {
-          const isActive = active === id;
-          return <button key={id} onClick={() => onNav(id)} style={{
+        {(() => {
+          // Insert a section header the first time each `group` label appears
+          const shownGroups = [];
+          const rows = [];
+          navItems.forEach(({ id, icon: Icon, label, group }) => {
+            if (group && !shownGroups.includes(group)) {
+              shownGroups.push(group);
+              rows.push({ header: group, key: `group-${group}` });
+            }
+            rows.push({ item: { id, icon: Icon, label } });
+          });
+          return rows.map(row => {
+            if (row.header) {
+              return <div key={row.key} style={{
+                fontSize: 9,
+                fontWeight: 700,
+                letterSpacing: "0.14em",
+                color: C.slate,
+                textTransform: "uppercase",
+                padding: "0 10px",
+                margin: "14px 0 6px"
+              }}>
+                {row.header}
+              </div>;
+            }
+            const { id, icon: Icon, label } = row.item;
+            const isActive = active === id;
+            return <button key={id} onClick={() => onNav(id)} style={{
             display: "flex",
             alignItems: "center",
             gap: 10,
@@ -138,7 +159,8 @@ export default function Sidebar({
               flexShrink: 0
             }} />}
           </button>;
-        })}
+          })
+        })()}
       </div>
     </nav>
 
