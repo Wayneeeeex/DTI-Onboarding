@@ -12,7 +12,8 @@ export default function Input({
   onSuffixClick,
   focused,
   setFocused,
-  loading
+  loading,
+  error
 }) {
   const active = focused === id;
   return (
@@ -69,7 +70,7 @@ export default function Input({
             paddingLeft: Icon ? 46 : 20,
             paddingRight: suffix ? 46 : 20,
             borderRadius: 16,
-            border: `1.5px solid ${active ? C.signal : C.seaFog}`,
+            border: `1.5px solid ${error ? C.red : active ? C.signal : C.seaFog}`,
             outline: "none",
             fontSize: 14,
             fontFamily: "Figtree, sans-serif",
@@ -107,6 +108,17 @@ export default function Input({
           </div>
         )}
       </div>
+      {error && (
+        <span style={{
+          display: "block",
+          fontSize: 11,
+          fontWeight: 500,
+          color: C.red,
+          marginTop: 5
+        }}>
+          {error}
+        </span>
+      )}
     </div>
   );
 }

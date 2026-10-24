@@ -11,6 +11,9 @@ import crypto from 'crypto';
 
 function genId() { return crypto.randomUUID(); }
 
+const DTI_EMAIL_FORMAT = /^[A-Za-z0-9._%+-]+@dti\.gov\.ph$/;
+const DTI_EMPLOYEE_ID_FORMAT = /^DTI-\d{4}-\d{4}$/;
+
 // =============================================================================
 // Users & Roles
 // =============================================================================
@@ -36,6 +39,12 @@ function parseStartDate(value) {
 export async function createUser(req, res) {
   try {
     const { fullName, email, employeeId, password, role, supervisorId, division, startDate } = req.body;
+    if (!DTI_EMAIL_FORMAT.test(String(email || '').trim())) {
+      return res.status(400).json({ error: 'Email must be a valid DTI address in the format user@dti.gov.ph.' });
+    }
+    if (!DTI_EMPLOYEE_ID_FORMAT.test(String(employeeId || '').trim())) {
+      return res.status(400).json({ error: 'Employee ID must follow the format (e.g. DTI-2024-0471).' });
+    }
     const userExist = await queryOne(`SELECT id FROM \`User\` WHERE employeeId=?`, [employeeId]);
     if (userExist) return res.status(400).json({ error: 'User already exists' });
     // Division is an HR fact shown on the employee's profile, and employees
