@@ -5,6 +5,7 @@ import { api } from "../../lib/api";
 
 import Sidebar from "../../components/layout/Sidebar";
 import TopNav from "../../components/layout/TopNav";
+import ChangePasswordGate from "../auth/ChangePasswordGate";
 import CalendarPage from "./CalendarPage";
 import ChatWidget from "../../components/ChatWidget";
 import ModuleDetailSheet from "../../components/ModuleDetailSheet";
@@ -77,6 +78,17 @@ export default function DashboardView({
   const isAdmin = activeRole === "ADMIN";
   const isSupervisor = activeRole === "SUPERVISOR";
   const isEmployee = activeRole === "EMPLOYEE";
+
+  // While mustChangePassword is set (admin-issued temporary password, or an
+  // admin reset), the forced password-change screen replaces the ENTIRE
+  // dashboard: no sidebar, no tabs, no chat widget — nothing else is
+  // reachable until the user sets their own password. It applies to every
+  // role and survives refreshes because /auth/me re-returns the flag.
+  const needsPasswordChange = !!user.mustChangePassword;
+
+  const handlePasswordChanged = () => {
+    onUpdateUser?.({ ...user, mustChangePassword: false });
+  };
 
   // â”€â”€ Employee-only shared state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   // Modules fetched once here so the employee Dashboard and Modules page
@@ -417,6 +429,14 @@ useEffect(() => {
     // Sort notifications: put urgent ones at the top
     return list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
   }, [meetings, modules, checklist, currentPhase, calendarEvents, nowTick]);
+
+  // Forced password-change takeover — early return so none of the dashboard
+  // chrome (sidebar, top nav, chat, module sheet) mounts until it's done.
+  if (needsPasswordChange) {
+    return (
+      <ChangePasswordGate user={user} token={token} onSuccess={handlePasswordChanged} />
+    );
+  }
 
   return <div 
     className="dashboard-ambient-bg"

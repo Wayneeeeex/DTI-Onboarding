@@ -71,6 +71,17 @@ export const api = {
     me: token => request("/auth/me", {
       method: "GET",
       headers: authHeader(token)
+    }),
+    // POST /api/auth/change-password { currentPassword, newPassword } -> { message }
+    // Only succeeds while mustChangePassword is still set (forced first change);
+    // afterwards password changes go through a system admin.
+    changePassword: (token, currentPassword, newPassword) => request("/auth/change-password", {
+      method: "POST",
+      headers: authHeader(token),
+      body: JSON.stringify({
+        currentPassword,
+        newPassword
+      })
     })
   },
   settings: {

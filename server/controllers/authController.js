@@ -324,6 +324,33 @@ export async function changePassword(req, res) {
     const user = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [userId]);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
+    // Password changes are self-service only while this flag is set (the
+    // forced first-login change). Afterwards, reset is admin-only: admins
+    // issue a temp password that re-arms mustChangePassword, so this branch
+    // is what makes the change endpoint unusable as a hidden self-service
+    // path once the user has completed their first change.
+    if (user.mustChangePassword !== true && user.mustChangePassword !== 1) {
+      return res.status(403).json({ error: 'Password changes are handled by the system administrator. Please contact your admin.' });
+    }
+
+    // Mirrors the rules enforced client-side by ChangePasswordGate.jsx;
+    // the UI checklist alone is bypassable so the policy also lives here.
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
+    }
+    if (!/[A-Z]/.test(newPassword)) {
+      return res.status(400).json({ error: 'Password must include at least one uppercase letter.' });
+    }
+    if (!/[a-z]/.test(newPassword)) {
+      return res.status(400).json({ error: 'Password must include at least one lowercase letter.' });
+    }
+    if (!/[0-9]/.test(newPassword)) {
+      return res.status(400).json({ error: 'Password must include at least one number.' });
+    }
+    if (!/[^A-Za-z0-9]/.test(newPassword)) {
+      return res.status(400).json({ error: 'Password must include at least one special character.' });
+    }
+
     const isValid = await bcrypt.compare(currentPassword, user.passwordHash);
     if (!isValid) return res.status(401).json({ error: 'Invalid current password' });
 
