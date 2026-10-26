@@ -6,6 +6,7 @@ import {
 import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
+import { usePagedList } from "../../hooks/usePagedList";
 
 export default function HomepageConfigPage({ token, onNavigate }) {
   const { isDark } = useTheme();
@@ -31,9 +32,14 @@ export default function HomepageConfigPage({ token, onNavigate }) {
   const [newVideoUrl, setNewVideoUrl] = useState("");
   const [addingVideo, setAddingVideo] = useState(false);
 
-  // Feedback Responses State
-  const [feedbackResponses, setFeedbackResponses] = useState([]);
-  const [loadingFeedback, setLoadingFeedback] = useState(false);
+  // Feedback Responses State — server-paged (opt-in ?page=), 15 per batch
+  // with a "Show more" row inside the responses modal.
+  const feedbackList = usePagedList({
+    loaderFn: (page, pageSize) => api.admin.getFeedbackResponses(token, { page, pageSize }),
+    itemsKey: "responses",
+    pageSize: 15
+  });
+  const feedbackResponses = feedbackList.items;
 
   // Global State
   const [loading, setLoading] = useState(true);
@@ -45,11 +51,11 @@ export default function HomepageConfigPage({ token, onNavigate }) {
     setLoading(true);
     setError(null);
     try {
-      const [configRes, meetingRes, videosRes, feedbackRes] = await Promise.all([
+      const [configRes, meetingRes, videosRes] = await Promise.all([
         api.admin.getHomepageConfig(token),
         api.admin.getMeetingTypes(token).catch(() => ({ meetingTypes: [] })),
         api.admin.getLearningVideos(token).catch(() => ({ videos: [] })),
-        api.admin.getFeedbackResponses(token).catch(() => ({ responses: [] }))
+        feedbackList.reset().catch(() => null)
       ]);
 
       if (configRes?.config) {
@@ -61,7 +67,7 @@ export default function HomepageConfigPage({ token, onNavigate }) {
       }
       setMeetingTypes(meetingRes.meetingTypes || []);
       setLearningVideos(videosRes.videos || []);
-      setFeedbackResponses(feedbackRes.responses || []);
+      /* feedback page 1 is loaded separately below via feedbackList */
     } catch (err) {
       console.error("[admin] loadData failed:", err);
       setError("Failed to load configuration settings.");
@@ -592,6 +598,22 @@ export default function HomepageConfigPage({ token, onNavigate }) {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+            {!feedbackList.loading && feedbackResponses.length > 0 && feedbackList.meta.hasMore && (
+              <div style={{ display: "flex", justifyContent: "center", padding: "12px 0 0" }}>
+                <button
+                  onClick={() => feedbackList.loadMore()}
+                  disabled={feedbackList.loadingMore}
+                  style={{
+                    padding: "8px 18px", borderRadius: 999, border: `1px solid ${C.seaFog}`,
+                    background: C.canvas, color: C.midnight, fontSize: 12.5, fontWeight: 700,
+                    fontFamily: "Figtree, sans-serif", cursor: feedbackList.loadingMore ? "wait" : "pointer",
+                    display: "inline-flex", alignItems: "center", gap: 6
+                  }}
+                >
+                  {feedbackList.loadingMore ? "Loading..." : `Show more (${feedbackList.meta.total - feedbackResponses.length} of ${feedbackList.meta.total} remaining)`}
+                </button>
               </div>
             )}
           </div>

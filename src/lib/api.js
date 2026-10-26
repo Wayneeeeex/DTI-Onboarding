@@ -348,7 +348,7 @@ export const api = {
       headers: authHeader(token),
       body: JSON.stringify({ title, questions })
     }),
-    getTrainingRecords: token => request("/admin/training-records", {
+    getTrainingRecords: (token, params = {}) => request(`/admin/training-records${qs(params)}`, {
       method: "GET", headers: authHeader(token)
     }),
     reviewTrainingRecord: (token, id, payload) => request(`/admin/training-records/${id}/review`, {
@@ -372,7 +372,7 @@ export const api = {
     deleteLearningVideo: (token, id) => request(`/admin/learning-videos/${id}`, {
       method: "DELETE", headers: authHeader(token)
     }),
-    getFeedbackResponses: token => request("/admin/feedback-responses", {
+    getFeedbackResponses: (token, params = {}) => request(`/admin/feedback-responses${qs(params)}`, {
       method: "GET", headers: authHeader(token)
     }),
     getSupervisorTracker: (token, params = {}) => request(`/admin/supervisor-tracker${qs(params)}`, {

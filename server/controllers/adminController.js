@@ -1201,13 +1201,30 @@ export async function upsertQuiz(req, res) {
 
 export async function getTrainingRecords(req, res) {
   try {
-    const records = await query(`
-      SELECT tr.*, u.fullName as employeeName, u.email as employeeEmail, u.employeeId
-      FROM TrainingRecord tr
-      LEFT JOIN \`User\` u ON tr.userId = u.id
-      ORDER BY tr.requestedAt DESC
-    `);
-    res.json({ records });
+    // OPT-IN PAGINATION (?page) — see utils/paging.js. KPI consumers keep the
+    // legacy full-list call.
+    const paging = parsePaging(req);
+    let records, meta = {};
+    if (paging.hasPageParam) {
+      const countRow = await queryOne(`SELECT COUNT(*) AS total FROM TrainingRecord`, []);
+      const total = Number(countRow?.total ?? 0);
+      records = await query(`
+        SELECT tr.*, u.fullName as employeeName, u.email as employeeEmail, u.employeeId
+        FROM TrainingRecord tr
+        LEFT JOIN \`User\` u ON tr.userId = u.id
+        ORDER BY tr.requestedAt DESC
+        LIMIT ? OFFSET ?
+      `, [paging.pageSize, paging.offset]);
+      meta = { page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total };
+    } else {
+      records = await query(`
+        SELECT tr.*, u.fullName as employeeName, u.email as employeeEmail, u.employeeId
+        FROM TrainingRecord tr
+        LEFT JOIN \`User\` u ON tr.userId = u.id
+        ORDER BY tr.requestedAt DESC
+      `);
+    }
+    res.json({ records, ...meta });
   } catch (error) {
     console.error('getTrainingRecords error:', error);
     res.status(500).json({ error: 'Failed to retrieve training records' });
@@ -1356,17 +1373,35 @@ export async function deleteSupervisorLearningVideo(req, res) {
 
 export async function getFeedbackResponses(req, res) {
   try {
-    const responses = await query(`
-      SELECT f.*, u.fullName as employeeName, u.email as employeeEmail, u.division
-      FROM EmployeeFeedbackSurvey f
-      LEFT JOIN \`User\` u ON f.userId = u.id
-      ORDER BY f.submittedAt DESC
-    `);
-    const formatted = responses.map(r => ({
+    // OPT-IN PAGINATION (?page) — see utils/paging.js.
+    const paging = parsePaging(req);
+    const fmt = r => ({
       ...r,
       responses: typeof r.responses === 'string' ? JSON.parse(r.responses) : (r.responses || {})
-    }));
-    res.json({ responses: formatted });
+    });
+    let formatted, meta = {};
+    if (paging.hasPageParam) {
+      const countRow = await queryOne(`SELECT COUNT(*) AS total FROM EmployeeFeedbackSurvey`, []);
+      const total = Number(countRow?.total ?? 0);
+      const rows = await query(`
+        SELECT f.*, u.fullName as employeeName, u.email as employeeEmail, u.division
+        FROM EmployeeFeedbackSurvey f
+        LEFT JOIN \`User\` u ON f.userId = u.id
+        ORDER BY f.submittedAt DESC
+        LIMIT ? OFFSET ?
+      `, [paging.pageSize, paging.offset]);
+      formatted = rows.map(fmt);
+      meta = { page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total };
+    } else {
+      const responses = await query(`
+        SELECT f.*, u.fullName as employeeName, u.email as employeeEmail, u.division
+        FROM EmployeeFeedbackSurvey f
+        LEFT JOIN \`User\` u ON f.userId = u.id
+        ORDER BY f.submittedAt DESC
+      `);
+      formatted = responses.map(fmt);
+    }
+    res.json({ responses: formatted, ...meta });
   } catch (error) {
     console.error('getFeedbackResponses error:', error);
     res.status(500).json({ error: 'Failed to retrieve feedback survey responses' });

@@ -3,6 +3,7 @@ import { UserPlus, ArrowRight, Users, LayoutGrid, AlertTriangle, Award, CheckCir
 import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
+import { usePagedList } from "../../hooks/usePagedList";
 
 // Minimal dependency-free donut chart matching the app's theme tokens.
 // Segments get a small canvas-colored gap so adjacent slices stay readable
@@ -51,8 +52,15 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
 
   // Training Review Modal State
   const [showTrainingModal, setShowTrainingModal] = useState(false);
-  const [trainings, setTrainings] = useState([]);
-  const [loadingTrainings, setLoadingTrainings] = useState(false);
+  // Server-paged training records (opt-in ?page=): 10 per batch, refreshed
+  // after every approve/reject decision.
+  const trainingList = usePagedList({
+    loaderFn: (page, pageSize) => api.admin.getTrainingRecords(token, { page, pageSize }),
+    itemsKey: "records",
+    pageSize: 10
+  });
+  const trainings = trainingList.items;
+  const [trainingLoadError, setTrainingLoadError] = useState(false);
   const [updatingTrainingId, setUpdatingTrainingId] = useState(null);
 
   async function loadMetrics() {
@@ -80,15 +88,13 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
   }
 
   async function loadTrainings() {
-    setLoadingTrainings(true);
-    try {
-      const res = await api.admin.getTrainingRecords(token);
-      setTrainings(res.records || []);
-    } catch (err) {
-      console.error("[admin] failed to fetch training records:", err);
-    } finally {
-      setLoadingTrainings(false);
+    setTrainingLoadError(false);
+    const res = await trainingList.reset();
+    if (!res) {
+      console.error("[admin] failed to fetch training records:", res);
+      setTrainingLoadError(true);
     }
+    return res;
   }
 
   useEffect(() => {
@@ -505,10 +511,16 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
             </div>
 
             <div style={{ padding: "20px 24px", overflowY: "auto", flex: 1 }}>
-              {loadingTrainings ? (
+              {trainingList.loading && trainings.length === 0 ? (
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: 40, gap: 10, color: C.slate }}>
                   <Loader2 className="animate-spin" size={20} />
                   <span>Loading training requests...</span>
+                </div>
+              ) : trainingLoadError ? (
+                <div style={{ textAlign: "center", padding: "40px 20px", color: C.red }}>
+                  <Award size={36} style={{ margin: "0 auto 8px", opacity: 0.5 }} />
+                  <div style={{ fontWeight: 700, color: C.midnight, marginBottom: 4 }}>Couldn't load requests</div>
+                  <div style={{ fontSize: 13 }}>Please close the panel and try again.</div>
                 </div>
               ) : trainings.length === 0 ? (
                 <div style={{ textAlign: "center", padding: "40px 20px", color: C.slate }}>
@@ -598,6 +610,27 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
                       </div>
                     );
                   })}
+                </div>
+              )}
+              {!trainingList.loading && trainings.length > 0 && trainingList.meta.hasMore && (
+                <div style={{ display: "flex", justifyContent: "center", padding: "8px 0 0" }}>
+                  <button
+                    onClick={() => trainingList.loadMore()}
+                    disabled={trainingList.loadingMore}
+                    style={{
+                      padding: "8px 18px", borderRadius: 999, border: `1px solid ${C.seaFog}`,
+                      background: C.canvas, color: C.midnight, fontSize: 12.5, fontWeight: 700,
+                      fontFamily: "Figtree, sans-serif", cursor: trainingList.loadingMore ? "wait" : "pointer",
+                      display: "inline-flex", alignItems: "center", gap: 6
+                    }}
+                  >
+                    {trainingList.loadingMore
+                      ? <Loader2 className="animate-spin" size={13} />
+                      : <Award size={13} />}
+                    Show more{trainingList.meta.total > trainings.length
+                      ? ` (${Math.min(10, trainingList.meta.total - trainings.length)} of ${trainingList.meta.total - trainings.length} remaining)`
+                      : ""}
+                  </button>
                 </div>
               )}
             </div>
