@@ -69,9 +69,30 @@ export default function UsersPage({ token }) {
   const [deleteError, setDeleteError] = useState(null);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
 
-  // Deletion audit (recoverable deleted accounts)
+  // Deletion audit (recoverable deleted accounts) — paginated, server enforces
+  // the retention purge; meta carries hasMore/total/retentionDays for the card.
   const [deletedAudits, setDeletedAudits] = useState([]);
+  const [deletedMeta, setDeletedMeta] = useState({ page: 1, hasMore: false, total: 0, retentionDays: 90 });
+  const [loadingAudits, setLoadingAudits] = useState(false);
   const [restoringId, setRestoringId] = useState(null);
+
+  async function loadDeletedAudits(nextPage = 1, append = false) {
+    setLoadingAudits(true);
+    try {
+      const res = await api.admin.getDeletedUsers(token, nextPage);
+      setDeletedAudits(prev => (append ? [...prev, ...(res.audits || [])] : (res.audits || [])));
+      setDeletedMeta({
+        page: res.page || nextPage,
+        hasMore: !!res.hasMore,
+        total: res.total ?? 0,
+        retentionDays: res.retentionDays || 90
+      });
+    } catch {
+      if (!append) setDeletedAudits([]);
+    } finally {
+      setLoadingAudits(false);
+    }
+  }
 
   async function loadUsers() {
     setLoading(true);
@@ -85,12 +106,7 @@ export default function UsersPage({ token }) {
     } finally {
       setLoading(false);
     }
-    try {
-      const { audits } = await api.admin.getDeletedUsers(token);
-      setDeletedAudits(audits || []);
-    } catch {
-      setDeletedAudits([]);
-    }
+    loadDeletedAudits(1, false);
   }
 
   function openDeleteUser(u) {
@@ -575,10 +591,16 @@ export default function UsersPage({ token }) {
     }}>
       <div style={{
         padding: "14px 20px", borderBottom: `1px solid ${C.seaFog}`,
-        fontSize: 13, fontWeight: 700, color: C.midnight, display: "flex", alignItems: "center", gap: 8
+        display: "flex", flexDirection: "column", gap: 3
       }}>
-        <AlertTriangle size={14} color={C.slate} />
-        Deleted accounts ({deletedAudits.filter(a => !a.restoredAt).length} restorable)
+        <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, display: "flex", alignItems: "center", gap: 8 }}>
+          <AlertTriangle size={14} color={C.slate} />
+          Deleted accounts ({deletedAudits.filter(a => !a.restoredAt).length} restorable
+          {deletedMeta.hasMore ? ` · ${deletedMeta.total} total` : ""})
+        </div>
+        <div style={{ fontSize: 11, color: C.slate, paddingLeft: 22 }}>
+          Snapshots are recoverable for {deletedMeta.retentionDays} days, after which they are permanently purged.
+        </div>
       </div>
       {deletedAudits.map((a, i) => (
         <div key={a.id} style={{
@@ -625,6 +647,23 @@ export default function UsersPage({ token }) {
           )}
         </div>
       ))}
+      {deletedMeta.hasMore && (
+        <button
+          onClick={() => loadDeletedAudits(deletedMeta.page + 1, true)}
+          disabled={loadingAudits}
+          style={{
+            width: "100%", padding: "11px 20px", border: "none",
+            borderTop: `1px solid ${C.seaFog}`, background: C.bg,
+            color: C.signalText, fontSize: 12, fontWeight: 700,
+            cursor: loadingAudits ? "default" : "pointer", fontFamily: "Figtree, sans-serif",
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 8
+          }}
+        >
+          {loadingAudits
+            ? <><Loader2 size={13} style={{ animation: "spin 0.8s linear infinite" }} /> Loading…</>
+            : <>Show more ({deletedMeta.total - deletedAudits.length} older remaining)</>}
+        </button>
+      )}
     </div>
   )}
       </div >

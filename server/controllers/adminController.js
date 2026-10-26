@@ -248,10 +248,34 @@ const AUDITED_TABLES = [
   'FeedbackResponse', 'TwoFactorCode'
 ];
 
+// Retention window for recovery snapshots, in days. Snapshots older than
+// this are permanently unrecoverable (their user data was already hard-
+// deleted at delete time — the audit row is the only surviving copy).
+// Overridable for policy changes without a code deploy.
+const AUDIT_RETENTION_DAYS = Math.max(parseInt(process.env.DELETION_AUDIT_RETENTION_DAYS, 10) || 90, 1);
+
+// Called opportunistically by the admin delete/list endpoints — no cron or
+// background timer needed (the NAS runs bare nohup node). Uses the deletedAt
+// index, so the DELETE is cheap; admin traffic alone keeps the table pruned.
+async function purgeExpiredAudits() {
+  try {
+    const result = await query(
+      `DELETE FROM UserDeletionAudit WHERE deletedAt < NOW() - INTERVAL ? DAY`,
+      [AUDIT_RETENTION_DAYS]
+    );
+    if (result?.affectedRows > 0) {
+      console.log(`[admin] purged ${result.affectedRows} expired deletion audit snapshot(s) (>${AUDIT_RETENTION_DAYS} days)`);
+    }
+  } catch (err) {
+    console.warn('[admin] deletion audit purge failed (list/delete continues):', err.message);
+  }
+}
+
 export async function deleteUser(req, res) {
   try {
     const { id } = req.params;
     if (req.user && req.user.userId === id) return res.status(400).json({ error: 'You cannot delete your own account' });
+    await purgeExpiredAudits();
     const user = await queryOne(`SELECT * FROM \`User\` WHERE id=?`, [id]);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
@@ -323,11 +347,32 @@ export async function deleteUser(req, res) {
 
 export async function getDeletedUsers(req, res) {
   try {
+    await purgeExpiredAudits();
+
+    // Snapshot retention policy is decided at purge time; surfaced here so
+    // the UI can caption the card with the real window in effect.
+    const retentionDays = AUDIT_RETENTION_DAYS;
+
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    // Cap pageSize so a bad client query can't pull the whole audit table.
+    const pageSize = Math.min(Math.max(parseInt(req.query.pageSize, 10) || 25, 1), 100);
+
+    const [{ total } = { total: 0 }] = await query(
+      `SELECT COUNT(*) AS total FROM UserDeletionAudit`, []
+    );
+
+    // deletedAt DESC keeps newest deletions first and rides the existing
+    // UserDeletionAudit_deletedAt_idx, so OFFSET paging stays cheap.
     const audits = await query(
       `SELECT id, deletedUserId, deletedUserName, deletedUserEmail, deletedUserEmployeeId,
               deletedByName, deletedAt, restoredAt, restoredByName
-         FROM UserDeletionAudit ORDER BY deletedAt DESC LIMIT 100`, []);
-    res.json({ audits });
+         FROM UserDeletionAudit
+        ORDER BY deletedAt DESC
+        LIMIT ? OFFSET ?`,
+      [pageSize, (page - 1) * pageSize]
+    );
+
+    res.json({ audits, page, pageSize, total, hasMore: page * pageSize < total, retentionDays });
   } catch (error) {
     console.error('getDeletedUsers error:', error);
     res.status(500).json({ error: 'Failed to fetch deletion audit' });

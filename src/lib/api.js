@@ -186,9 +186,9 @@ export const api = {
       body: JSON.stringify(payload)
     }),
 
-    // User deletion audit
-    // Ready to hit: GET /api/admin/user-deletion-audits -> { audits }
-    getDeletedUsers: token => request("/admin/user-deletion-audits", {
+    // User deletion audit (paginated / purge policy)
+    // Ready to hit: GET /api/admin/user-deletion-audits?page=1 -> { audits, page, total, hasMore, retentionDays }
+    getDeletedUsers: (token, page = 1) => request(`/admin/user-deletion-audits?page=${encodeURIComponent(page)}`, {
       method: "GET",
       headers: authHeader(token)
     }),
