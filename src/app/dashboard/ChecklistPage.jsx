@@ -289,7 +289,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
         }}>
           <div style={{ flex: "1 1 300px" }}>
             <span style={{
-              background: `C.ice`,
+              background: C.ice,
               color: C.signal,
               fontSize: 11,
               fontWeight: 800,
@@ -446,7 +446,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
 
                                 {/* Status Badge */}
                                 <span style={{
-                                  background: isApproved ? `C.tealTint` : (isRejected ? `C.redTint` : (hasUploaded ? `C.ice` : `C.bg`)),
+                                  background: isApproved ? C.tealTint : (isRejected ? C.redTint : (hasUploaded ? C.ice : C.bg)),
                                   color: isApproved ? C.teal : (isRejected ? C.red : (hasUploaded ? C.signal : C.slate)),
                                   padding: "3px 8px", borderRadius: 8, fontSize: 10, fontWeight: 800, textTransform: "uppercase"
                                 }}>
@@ -825,7 +825,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                         </div>
                       </div>
                       <span style={{
-                        background: t.status === "ATTENDED" ? `C.tealTint` : `C.ice`,
+                        background: t.status === "ATTENDED" ? C.tealTint : C.ice,
                         color: t.status === "ATTENDED" ? C.teal : C.signal,
                         padding: "3px 8px", borderRadius: 8, fontSize: 10, fontWeight: 800
                       }}>
@@ -922,7 +922,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                       </td>
                       <td style={{ padding: "12px", textAlign: "right" }}>
                         <span style={{
-                          background: m.completedAt ? `C.tealTint` : `C.ice`,
+                          background: m.completedAt ? C.tealTint : C.ice,
                           color: m.completedAt ? C.teal : C.signal,
                           padding: "3px 8px", borderRadius: 8, fontSize: 10, fontWeight: 800
                         }}>

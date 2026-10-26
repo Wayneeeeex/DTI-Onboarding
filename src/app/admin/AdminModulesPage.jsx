@@ -962,7 +962,7 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
             <div style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
               {quizLoadError && (
                 <div style={{
-                  padding: "10px 14px", borderRadius: 10, background: `C.redTint`,
+                  padding: "10px 14px", borderRadius: 10, background: C.redTint,
                   border: `1px solid C.red`, color: C.red, fontSize: 12, fontWeight: 600
                 }}>
                   {quizLoadError}

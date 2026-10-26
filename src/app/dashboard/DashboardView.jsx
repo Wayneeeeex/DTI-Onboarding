@@ -604,7 +604,7 @@ useEffect(() => {
                                 style={{
                                   textAlign: "left", padding: "8px 12px", fontSize: 12, borderRadius: 8,
                                   border: `1px solid ${isSelected ? C.signal : C.seaFog}`,
-                                  background: isSelected ? `C.ice` : C.canvas,
+                                  background: isSelected ? C.ice : C.canvas,
                                   color: C.midnight, cursor: "pointer", transition: "all 0.1s ease"
                                 }}
                               >
@@ -656,7 +656,7 @@ useEffect(() => {
             ) : (
               <div style={{ textAlign: "center", padding: "12px 0" }}>
                 <div style={{
-                  width: 60, height: 60, borderRadius: "50%", background: quizResult.passed ? `C.tealTint` : `C.redTint`,
+                  width: 60, height: 60, borderRadius: "50%", background: quizResult.passed ? C.tealTint : C.redTint,
                   color: quizResult.passed ? C.teal : C.red, display: "flex", alignItems: "center", justifyContent: "center",
                   margin: "0 auto 16px"
                 }}>

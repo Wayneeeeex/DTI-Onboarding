@@ -248,7 +248,7 @@ export default function CalendarPage({
                       cursor: "pointer",
                       transition: "all 0.15s ease"
                     }}
-                    onMouseEnter={(e) => e.currentTarget.style.background = `C.ice`}
+                    onMouseEnter={(e) => e.currentTarget.style.background = C.ice}
                     onMouseLeave={(e) => e.currentTarget.style.background = C.ice}
                   >
                     +{dayEvents.length - 3} more

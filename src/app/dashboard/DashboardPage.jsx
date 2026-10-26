@@ -522,7 +522,7 @@ export default function DashboardPage({
                   width: 42,
                   height: 42,
                   borderRadius: "50%",
-                  background: `C.bg`,
+                  background: C.bg,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -564,7 +564,7 @@ export default function DashboardPage({
             width: 90,
             height: 90,
             borderRadius: "50%",
-            background: `C.ice`,
+            background: C.ice,
             pointerEvents: "none"
           }} />
 
@@ -573,7 +573,7 @@ export default function DashboardPage({
               width: 36,
               height: 36,
               borderRadius: 10,
-              background: `C.ice`,
+              background: C.ice,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -639,7 +639,7 @@ export default function DashboardPage({
             position: "absolute",
             right: 12,
             top: 12,
-            color: isDark ? "rgba(255, 255, 255, 1)" : `C.ice`,
+            color: isDark ? "rgba(255, 255, 255, 1)" : C.ice,
             pointerEvents: "none"
           }}>
             <Sparkles size={28} />

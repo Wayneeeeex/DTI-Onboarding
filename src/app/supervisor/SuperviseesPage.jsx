@@ -360,7 +360,7 @@ export default function SuperviseesPage({ token, role }) {
                       <p style={{ fontSize: 11, color: C.slate, margin: 0 }}>{s.email} • {s.division || "No Division"}</p>
                     </div>
                     <span style={{
-                      background: s.completedAt ? `C.tealTint` : `C.ice`,
+                      background: s.completedAt ? C.tealTint : C.ice,
                       color: s.completedAt ? C.teal : C.signal,
                       padding: "4px 8px", borderRadius: 12, fontSize: 10, fontWeight: 700, textTransform: "uppercase"
                     }}>
@@ -525,7 +525,7 @@ export default function SuperviseesPage({ token, role }) {
                                     </div>
                                     <span style={{
                                       fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10,
-                                      background: isApproved ? `C.tealTint` : isPending ? `C.ice` : isRejected ? `C.redTint` : (isDark ? "#21364a" : "#e2e8f0"),
+                                      background: isApproved ? C.tealTint : isPending ? C.ice : isRejected ? C.redTint : (isDark ? "#21364a" : "#e2e8f0"),
                                       color: isApproved ? C.teal : isPending ? C.signal : isRejected ? C.red : C.slate
                                     }}>
                                       {req.status === "NOT_STARTED" ? "Not Uploaded" : req.status.replace(/_/g, " ")}
@@ -613,7 +613,7 @@ export default function SuperviseesPage({ token, role }) {
                                   {crit.orphan && (
                                     <span title={`No matching record for ${crit.targetRef}`} style={{
                                       fontSize: 9, fontWeight: 800, padding: "1px 6px", borderRadius: 8,
-                                      background: `C.redTint`, color: C.red, flexShrink: 0
+                                      background: C.redTint, color: C.red, flexShrink: 0
                                     }}>
                                       MISCONFIGURED
                                     </span>
@@ -639,7 +639,7 @@ export default function SuperviseesPage({ token, role }) {
                                   )}
                                   <span style={{
                                     fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10,
-                                    background: crit.isMet ? `C.tealTint` : (isDark ? "#21364a" : "#e2e8f0"),
+                                    background: crit.isMet ? C.tealTint : (isDark ? "#21364a" : "#e2e8f0"),
                                     color: crit.isMet ? C.teal : C.slate,
                                     whiteSpace: "nowrap"
                                   }}>
@@ -877,7 +877,7 @@ export default function SuperviseesPage({ token, role }) {
                     onClick={() => setReviewStatus("APPROVED")}
                     style={{
                       padding: "14px", borderRadius: 12, border: `2px solid ${reviewStatus === "APPROVED" ? C.teal : C.seaFog}`,
-                      background: reviewStatus === "APPROVED" ? `C.tealTint` : C.canvas,
+                      background: reviewStatus === "APPROVED" ? C.tealTint : C.canvas,
                       cursor: "pointer", textAlign: "left"
                     }}
                   >
@@ -894,7 +894,7 @@ export default function SuperviseesPage({ token, role }) {
                     onClick={() => setReviewStatus("REJECTED_NEEDS_REVISION")}
                     style={{
                       padding: "14px", borderRadius: 12, border: `2px solid ${reviewStatus === "REJECTED_NEEDS_REVISION" ? C.red : C.seaFog}`,
-                      background: reviewStatus === "REJECTED_NEEDS_REVISION" ? `C.redTint` : C.canvas,
+                      background: reviewStatus === "REJECTED_NEEDS_REVISION" ? C.redTint : C.canvas,
                       cursor: "pointer", textAlign: "left"
                     }}
                   >
