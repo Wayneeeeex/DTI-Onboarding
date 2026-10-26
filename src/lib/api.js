@@ -42,10 +42,11 @@ function authHeader(token) {
 // sites can pass options without hand-assembling URLs (used by paged list
 // endpoints — see server/utils/paging.js for the matching convention).
 function qs(params) {
-  return Object.entries(params)
+  const search = Object.entries(params)
     .filter(([, v]) => v !== undefined && v !== null && String(v) !== "")
     .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
     .join("&");
+  return search ? `?${search}` : "";
 }
 export const api = {
   auth: {
