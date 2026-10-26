@@ -1,0 +1,7 @@
+* text=auto
+
+*.png binary
+*.pdf binary
+*.pickle binary
+*.bin binary
+*.sqlite3 binary
