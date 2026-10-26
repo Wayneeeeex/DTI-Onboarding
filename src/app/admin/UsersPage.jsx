@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { UserPlus, Loader2, Link2, Edit3, Trash2, X, AlertTriangle, Search } from "lucide-react";
+import { UserPlus, Loader2, Link2, Edit3, Trash2, X, AlertTriangle, Search, KeyRound } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import Input from "../../components/ui/Input";
@@ -45,6 +45,9 @@ export default function UsersPage({ token }) {
   // List search / role filter / incremental paging
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
+  // Off == default view; on == only accounts still on their admin-issued
+  // temp password (the destination of the admin dashboard KPI click).
+  const [tempPasswordOnly, setTempPasswordOnly] = useState(false);
   const PAGE_STEP = 15;
   const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
 
@@ -104,15 +107,16 @@ export default function UsersPage({ token }) {
     const q = search.trim().toLowerCase();
     return users.filter(u => {
       if (roleFilter !== "ALL" && u.role !== roleFilter) return false;
+      if (tempPasswordOnly && !u.mustChangePassword) return false;
       if (!q) return true;
       return [u.fullName, u.email, u.employeeId, u.division]
         .some(v => String(v || "").toLowerCase().includes(q));
     });
-  }, [users, search, roleFilter]);
+  }, [users, search, roleFilter, tempPasswordOnly]);
 
   useEffect(() => {
     setVisibleCount(PAGE_STEP);
-  }, [search, roleFilter]);
+  }, [search, roleFilter, tempPasswordOnly]);
 
   const pagedUsers = filteredUsers.slice(0, visibleCount);
   const hiddenCount = filteredUsers.length - pagedUsers.length;
@@ -410,6 +414,24 @@ export default function UsersPage({ token }) {
             {r === "ALL" ? "All roles" : r}
           </button>
         ))}
+        {/* Surge highlight: shows only the accounts the dashboard KPI counts */}
+        {(tempPasswordOnly || users.some(u => u.mustChangePassword)) && (
+          <button
+            onClick={() => setTempPasswordOnly(v => !v)}
+            title="Show only accounts still using their temporary password"
+            style={{
+              padding: "5px 12px", borderRadius: 20, cursor: "pointer",
+              display: "flex", alignItems: "center", gap: 5,
+              border: `1px solid ${tempPasswordOnly ? C.red : C.seaFog}`,
+              background: tempPasswordOnly ? C.redTint : C.canvas,
+              color: tempPasswordOnly ? C.red : C.slate,
+              fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase",
+              fontFamily: "Figtree, sans-serif"
+            }}
+          >
+            <KeyRound size={11} /> Temp password
+          </button>
+        )}
       </div>
     </div>
     {loading ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>Loading users…</div>
@@ -442,12 +464,28 @@ export default function UsersPage({ token }) {
                     Supervisor: {u.supervisor?.fullName || "unassigned"} · Peer Partner: {u.peerPartner?.fullName || "unassigned"}
                   </div>}
                 </div>
-                <span style={{
-                  fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em",
-                  padding: "4px 10px", borderRadius: 20, background: C.ice, color: C.signal, flexShrink: 0
-                }}>
-                  {u.role}
-                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                  {/* Flags accounts the password-reset flow re-arms — matches the
+                      dashboard KPI count so admins can spot them at a glance. */}
+                  {u.mustChangePassword && (
+                    <span
+                      title="Still using the admin-issued temporary password; forced to change it on next login."
+                      style={{
+                        fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em",
+                        padding: "4px 10px", borderRadius: 20, background: C.redTint, color: C.red,
+                        display: "flex", alignItems: "center", gap: 4
+                      }}
+                    >
+                      <KeyRound size={10} /> Temp password
+                    </span>
+                  )}
+                  <span style={{
+                    fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em",
+                    padding: "4px 10px", borderRadius: 20, background: C.ice, color: C.signal, flexShrink: 0
+                  }}>
+                    {u.role}
+                  </span>
+                </div>
 
                 <div style={{ display: "flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
                   {u.role === "EMPLOYEE" && assigningId !== u.id && (
