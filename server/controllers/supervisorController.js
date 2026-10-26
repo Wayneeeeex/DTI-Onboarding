@@ -34,8 +34,8 @@ export async function getSupervisees(req, res) {
         countVals);
       const total = Number(countRow?.total ?? 0);
       supervisees = await query(
-        `${baseSql} ORDER BY u.fullName ASC LIMIT ? OFFSET ?`,
-        [...countVals, paging.pageSize, paging.offset]
+        `${baseSql} ORDER BY u.fullName ASC LIMIT ${paging.pageSize} OFFSET ${paging.offset}`,
+        [...countVals]
       );
       meta = { page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total };
     } else {
@@ -288,11 +288,13 @@ export async function getMeetings(req, res) {
     let meetings;
     let meta = {};
     if (paging.hasPageParam) {
-      const [{ total } = { total: 0 }] = await queryOne(
+      const countRow = await queryOne(
         `SELECT COUNT(*) AS total FROM Meeting m ${whereClause}`, params);
-      meetings = await query(`${baseSql}
+      const total = Number(countRow?.total ?? 0);
+      meetings = await query(
+        `${baseSql}
        ORDER BY m.scheduledAt DESC
-       LIMIT ? OFFSET ?`, [...params, paging.pageSize, paging.offset]);
+       LIMIT ${paging.pageSize} OFFSET ${paging.offset}`, [...params]);
       meta = { page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total };
     } else {
       meetings = await query(`${baseSql}
@@ -471,24 +473,24 @@ export async function getSupervisorNotifications(req, res) {
          FROM RequirementSubmission rs
          LEFT JOIN Requirement r ON rs.requirementId = r.id
          WHERE rs.userId IN (${placeholders})
-         ORDER BY rs.submittedAt DESC LIMIT ?`,
-        [...superviseeIds, perSourceLimit]
+         ORDER BY rs.submittedAt DESC LIMIT ${perSourceLimit}`,
+        [...superviseeIds]
       ),
       query(
         `SELECT qs.*, q.title as quizTitle
          FROM QuizSubmission qs
          LEFT JOIN Quiz q ON qs.quizId = q.id
          WHERE qs.userId IN (${placeholders})
-         ORDER BY qs.submittedAt DESC LIMIT ?`,
-        [...superviseeIds, perSourceLimit]
+         ORDER BY qs.submittedAt DESC LIMIT ${perSourceLimit}`,
+        [...superviseeIds]
       ),
       query(
         `SELECT ump.*, om.title as moduleTitle
          FROM UserModuleProgress ump
          LEFT JOIN OnboardingModule om ON ump.moduleId = om.id
          WHERE ump.userId IN (${placeholders}) AND ump.status = 'COMPLETED'
-         ORDER BY ump.completedAt DESC LIMIT ?`,
-        [...superviseeIds, perSourceLimit]
+         ORDER BY ump.completedAt DESC LIMIT ${perSourceLimit}`,
+        [...superviseeIds]
       )
     ]);
 

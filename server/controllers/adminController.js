@@ -174,8 +174,8 @@ export async function getUsers(req, res) {
        LEFT JOIN OnboardingRecord r ON u.id=r.userId
        ${where}
        ORDER BY u.createdAt ASC
-       LIMIT ? OFFSET ?`,
-          [...vals, paging.pageSize, paging.offset]
+       LIMIT ${paging.pageSize} OFFSET ${paging.offset}`,
+          [...vals]
         )
       ]);
 
@@ -437,8 +437,7 @@ export async function getDeletedUsers(req, res) {
               deletedByName, deletedAt, restoredAt, restoredByName
          FROM UserDeletionAudit
         ORDER BY deletedAt DESC
-        LIMIT ? OFFSET ?`,
-      [paging.pageSize, paging.offset]
+        LIMIT ${paging.pageSize} OFFSET ${paging.offset}`
     );
 
     res.json({ audits, page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total, retentionDays });
@@ -1213,8 +1212,8 @@ export async function getTrainingRecords(req, res) {
         FROM TrainingRecord tr
         LEFT JOIN \`User\` u ON tr.userId = u.id
         ORDER BY tr.requestedAt DESC
-        LIMIT ? OFFSET ?
-      `, [paging.pageSize, paging.offset]);
+        LIMIT ${paging.pageSize} OFFSET ${paging.offset}
+      `);
       meta = { page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total };
     } else {
       records = await query(`
@@ -1388,8 +1387,8 @@ export async function getFeedbackResponses(req, res) {
         FROM EmployeeFeedbackSurvey f
         LEFT JOIN \`User\` u ON f.userId = u.id
         ORDER BY f.submittedAt DESC
-        LIMIT ? OFFSET ?
-      `, [paging.pageSize, paging.offset]);
+        LIMIT ${paging.pageSize} OFFSET ${paging.offset}
+      `);
       formatted = rows.map(fmt);
       meta = { page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total };
     } else {
@@ -1456,18 +1455,17 @@ export async function getSupervisorTracker(req, res) {
 
     let supervisorRows, totalSupervisors;
     if (paging.hasPageParam) {
-      const [[{ total } = { total: 0 }], rows] = await Promise.all([
+      const [countRow, rows] = await Promise.all([
         queryOne(`SELECT COUNT(*) AS total ${supervisorWhere}`, []),
         query(
           `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.officeLocation, u.createdAt
            ${supervisorWhere}
            ORDER BY u.fullName ASC
-           LIMIT ? OFFSET ?`,
-          [paging.pageSize, paging.offset]
+           LIMIT ${paging.pageSize} OFFSET ${paging.offset}`
         )
       ]);
       supervisorRows = rows;
-      totalSupervisors = total;
+      totalSupervisors = Number(countRow?.total ?? 0);
     } else {
       supervisorRows = await query(
         `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.officeLocation, u.createdAt
@@ -1500,9 +1498,9 @@ export async function getSupervisorTracker(req, res) {
     );
 
     // Global summary inputs (unchanged semantics vs the legacy full call)
-    const [[{ count: totalAllMentees } = { count: 0 }]] = [
-      await queryOne(`SELECT COUNT(*) AS count FROM \`User\` WHERE role='EMPLOYEE' AND supervisorId IS NOT NULL`, [])
-    ];
+    const menteesCountRow = await queryOne(
+      `SELECT COUNT(*) AS count FROM \`User\` WHERE role='EMPLOYEE' AND supervisorId IS NOT NULL`, []);
+    const totalAllMentees = Number(menteesCountRow?.count ?? 0);
     const allMenteeIdRows = await query(
       `SELECT id FROM \`User\` WHERE role='EMPLOYEE' AND supervisorId IS NOT NULL`, []);
     const progressMap = await computeProgressForUsers(allMenteeIdRows.map(e => e.id));
@@ -1634,12 +1632,12 @@ export async function getSupervisorTracker(req, res) {
 
     // Summary metrics — computed globally so paged responses still show the
     // same headline numbers the legacy full response produced.
-    const [[{ count: totalMeetingsConducted } = { count: 0 }],
-           [{ count: totalMeetingsScheduled } = { count: 0 }]] =
-      await Promise.all([
-        queryOne(`SELECT COUNT(*) AS count FROM Meeting WHERE status = 'COMPLETED' OR completedAt IS NOT NULL`, []),
-        queryOne(`SELECT COUNT(*) AS count FROM Meeting WHERE status = 'SCHEDULED' AND completedAt IS NULL`, [])
-      ]);
+    const [condCount, schedCount] = await Promise.all([
+      queryOne(`SELECT COUNT(*) AS count FROM Meeting WHERE status = 'COMPLETED' OR completedAt IS NOT NULL`, []),
+      queryOne(`SELECT COUNT(*) AS count FROM Meeting WHERE status = 'SCHEDULED' AND completedAt IS NULL`, [])
+    ]);
+    const totalMeetingsConducted = Number(condCount?.count ?? 0);
+    const totalMeetingsScheduled = Number(schedCount?.count ?? 0);
     const activeSupervisorsCount = activeSupervisors;
 
     res.json({

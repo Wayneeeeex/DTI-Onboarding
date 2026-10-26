@@ -391,11 +391,12 @@ export async function getMeetings(req, res) {
     let meetings;
     let meta = {};
     if (paging.hasPageParam) {
-      const [{ total } = { total: 0 }] = await queryOne(
+      const countRow = await queryOne(
         `SELECT COUNT(*) AS total FROM Meeting WHERE employeeId=?`, [userId]);
+      const total = Number(countRow?.total ?? 0);
       meetings = await query(
-        `SELECT m.*, u.fullName as organizerName, u.email as organizerEmail FROM Meeting m LEFT JOIN \`User\` u ON m.organizerId=u.id WHERE m.employeeId=?${orderBy} LIMIT ? OFFSET ?`,
-        [userId, paging.pageSize, paging.offset]
+        `SELECT m.*, u.fullName as organizerName, u.email as organizerEmail FROM Meeting m LEFT JOIN \`User\` u ON m.organizerId=u.id WHERE m.employeeId=?${orderBy} LIMIT ${paging.pageSize} OFFSET ${paging.offset}`,
+        [userId]
       );
       meta = { page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total };
     } else {
