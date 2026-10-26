@@ -122,7 +122,7 @@ export async function getSuperviseeChecklist(req, res) {
       query(`SELECT * FROM Milestone WHERE userId = ?`, [id]),
       query(`SELECT * FROM Meeting WHERE employeeId = ?`, [id]),
       query(`SELECT COUNT(*) as cnt FROM JournalEntry WHERE userId = ?`, [id]),
-      query(`SELECT qs.*, q.title as quizTitle FROM QuizSubmission qs LEFT JOIN Quiz q ON qs.quizId = q.id WHERE qs.userId = ?`, [id]),
+      query(`SELECT qs.*, q.title as quizTitle, q.questions FROM QuizSubmission qs LEFT JOIN Quiz q ON qs.quizId = q.id WHERE qs.userId = ?`, [id]),
       query(`SELECT moduleId, completedAt FROM UserModuleProgress WHERE userId = ? AND status = 'COMPLETED'`, [id]),
       query(`SELECT id, title, type FROM OnboardingModule WHERE isArchived = false`, []),
       query(`SELECT MAX(createdAt) as latest FROM JournalEntry WHERE userId = ?`, [id])
@@ -234,10 +234,27 @@ export async function getSuperviseeChecklist(req, res) {
         currentPhase: supervisee.phaseName || 'PREPARATION'
       },
       checklist: formattedPhases,
-      quizSubmissions: quizSubmissions.map(qs => ({
-        ...qs,
-        quiz: qs.quizTitle ? { title: qs.quizTitle } : null
-      }))
+      quizSubmissions: quizSubmissions.map(sub => {
+        // Parse the raw JSON columns so the client review modal gets the
+        // question list (with answer keys) and the employee's answers.
+        let questions = sub.questions || [];
+        if (typeof questions === 'string') {
+          try { questions = JSON.parse(questions); } catch { questions = []; }
+        }
+        let answers = sub.answers || {};
+        if (typeof answers === 'string') {
+          try { answers = JSON.parse(answers); } catch { answers = {}; }
+        }
+        return {
+          id: sub.id,
+          quizId: sub.quizId,
+          score: sub.score,
+          passed: sub.passed,
+          submittedAt: sub.submittedAt,
+          quiz: sub.quizTitle ? { title: sub.quizTitle, questions } : null,
+          answers: answers
+        };
+      })
     });
   } catch (error) {
     console.error('getSuperviseeChecklist error:', error);
