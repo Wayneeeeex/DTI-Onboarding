@@ -234,7 +234,13 @@ export default function TopNav({
               fontSize: 10,
               color: C.slate
             }}>
-                {user.clearanceLabel || "—"}
+                {/* Division when the account has one; admins/supervisors sit
+                    outside divisions, so they show their role instead of the
+                    bare dash. */}
+                {user.division ||
+                  ((user.role === "ADMIN" || user.role === "SUPERVISOR")
+                    ? user.role.charAt(0) + user.role.slice(1).toLowerCase()
+                    : "—")}
               </div>
             </div>
             <ChevronDown size={12} color={C.slate} style={{
