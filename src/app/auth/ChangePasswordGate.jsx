@@ -165,14 +165,16 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
           background: "rgba(6, 13, 23, 0.55)",
           backdropFilter: "blur(8px)",
           display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
           fontFamily: "Figtree, sans-serif",
-          padding: 24
+          padding: 24,
+          // overflow + margin:auto on the child = centered when the card fits,
+          // and a scrollable overlay (never clipped) when the viewport is short.
+          overflowY: "auto"
         }}
       >
         <div
           style={{
+            margin: "auto",
             background: isDark ? "rgba(16, 29, 43, 0.9)" : "rgba(255, 255, 255, 0.95)",
             borderRadius: 28,
             boxShadow: "0 20px 48px rgba(11, 54, 88, 0.12)",
@@ -218,15 +220,16 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
         background: "rgba(6, 13, 23, 0.55)",
         backdropFilter: "blur(8px)",
         display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
         fontFamily: "Figtree, sans-serif",
-        padding: 24
+        padding: 24,
+        // overflow + margin:auto on the card = centered when it fits, scrollable
+        // overlay (never clipped) when the viewport is too short for the card.
+        overflowY: "auto"
       }}
     >
-      <div style={{ width: "100%", maxWidth: 460, animation: "fadeInUp 0.4s ease-out" }}>
+      <div style={{ width: "100%", maxWidth: 460, margin: "auto", animation: "fadeInUp 0.4s ease-out" }}>
         {/* Form Header */}
-        <div style={{ textAlign: "center", marginBottom: 28 }}>
+        <div style={{ textAlign: "center", marginBottom: 18 }}>
           <div
             style={{
               width: 52,
@@ -255,7 +258,6 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
           </h2>
           <p style={{ fontSize: 14, color: C.slate, margin: 0, lineHeight: 1.5 }}>
             Your account currently uses a temporary password issued by the system admin.
-            <br />
             Before continuing, choose a new password that meets the requirements below.
           </p>
         </div>
@@ -268,7 +270,7 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
             boxShadow: isDark
               ? "0 20px 50px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255,255,255,0.08)"
               : "0 20px 48px rgba(11, 54, 88, 0.08), 0 1px 3px rgba(0,0,0,0.05)",
-            padding: "32px 30px 30px",
+            padding: "28px 30px 26px",
             border: isDark ? "1px solid rgba(255,255,255,0.08)" : `1px solid ${C.seaFog}`,
             backdropFilter: "blur(16px)"
           }}
@@ -283,7 +285,7 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
               borderRadius: 12,
               background: isDark ? "rgba(78, 154, 217, 0.12)" : "#eef6fd",
               border: `1px solid ${isDark ? "rgba(109, 180, 240, 0.25)" : "rgba(78, 154, 217, 0.2)"}`,
-              marginBottom: 20
+              marginBottom: 14
             }}
           >
             <Mail size={15} color={C.signal} style={{ flexShrink: 0 }} />
@@ -293,7 +295,7 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
           </div>
 
           <form onSubmit={handleSubmit}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 13 }}>
               <PasswordField
                 id="currentPassword"
                 label="Current (Temporary) Password"
@@ -317,7 +319,7 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
               {/* Live rule checklist */}
               <div
                 style={{
-                  padding: "14px 16px",
+                  padding: "12px 16px",
                   borderRadius: 14,
                   background: isDark ? "rgba(255,255,255,0.03)" : "#f8fafc",
                   border: `1px solid ${C.seaFog}`,
