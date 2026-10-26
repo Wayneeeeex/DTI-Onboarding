@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useMemo, useCallback } from "react";
+﻿import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
@@ -105,8 +105,13 @@ export default function DashboardView({
   const [calendarEvents, setCalendarEvents] = useState([]);
   const [journals, setJournals] = useState([]);
   
-  // Supervisor notification state
+  // Supervisor notification state — server-paged feed (10 per batch).
   const [supervisorNotifs, setSupervisorNotifs] = useState([]);
+  const [notifsMeta, setNotifsMeta] = useState({ page: 1, hasMore: false });
+  const [notifsLoadingMore, setNotifsLoadingMore] = useState(false);
+  // "Load older" page mirror in a ref so the 60s refresh guard can honor it
+  // without being part of the effect deps.
+  const notifsViewerPage = useRef(1);
 
   // Unified Quiz answering modal states
   const [activeQuiz, setActiveQuiz] = useState(null);
@@ -235,23 +240,51 @@ useEffect(() => {
   useEffect(() => {
     if (!isSupervisor && !isAdmin) return;
     let cancelled = false;
+    notifsViewerPage.current = 1;
     async function loadSupervisorNotifs() {
       try {
-        const res = await api.supervisor.getNotifications(token);
-        if (!cancelled) {
+        // The 60s refresh only re-reads page 1; once the user has "Load
+        // older" batches in view (viewer page > 1) we stop auto-refreshing
+        // instead of wiping the accumulated list.
+        const res = await api.supervisor.getNotifications(token, { page: 1, pageSize: 10 });
+        if (!cancelled && notifsViewerPage.current === 1) {
           setSupervisorNotifs(res.notifications || []);
+          setNotifsMeta({ page: res.page || 1, hasMore: !!res.hasMore });
         }
       } catch (err) {
         console.warn("[supervisor] notifications load failed:", err);
       }
     }
     loadSupervisorNotifs();
-    const timer = setInterval(loadSupervisorNotifs, 60000);
+    const timer = setInterval(() => {
+      if (notifsViewerPage.current > 1) return;
+      loadSupervisorNotifs();
+    }, 60000);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
   }, [token, isSupervisor, isAdmin]);
+
+  // "Load older" for the TopNav notifications dropdown.
+  async function handleNotifsLoadMore() {
+    if (!notifsMeta.hasMore || notifsLoadingMore) return;
+    setNotifsLoadingMore(true);
+    try {
+      const nextPage = (notifsMeta.page || 1) + 1;
+      const res = await api.supervisor.getNotifications(token, {
+        page: nextPage,
+        pageSize: 10
+      });
+      setSupervisorNotifs(prev => [...prev, ...(res.notifications || [])]);
+      setNotifsMeta({ page: res.page || nextPage, hasMore: !!res.hasMore });
+      notifsViewerPage.current = res.page || nextPage;
+    } catch (err) {
+      console.warn("[supervisor] notifications loadMore failed:", err);
+    } finally {
+      setNotifsLoadingMore(false);
+    }
+  }
 
   const [nowTick, setNowTick] = useState(() => Date.now());
   useEffect(() => {
@@ -476,6 +509,9 @@ useEffect(() => {
         <TopNav
           user={user}
           notifications={notifications}
+          notificationsMeta={notifsMeta}
+          notificationsLoadingMore={notifsLoadingMore}
+          onNotificationsLoadMore={handleNotifsLoadMore}
           onLogout={onLogout}
           onToggleSidebar={() => setIsSidebarOpen(o => !o)}
           isMobile={isMobile}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bell, X, ChevronDown, LogOut, Sun, Moon, Menu } from "lucide-react";
+import { Bell, X, ChevronDown, Loader2, LogOut, Sun, Moon, Menu } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { useTheme } from "../../lib/ThemeContext";
 import { initialsOf } from "../../lib/utils";
@@ -7,6 +7,9 @@ import { initialsOf } from "../../lib/utils";
 export default function TopNav({
   user,
   notifications = [],
+  notificationsMeta,
+  notificationsLoadingMore = false,
+  onNotificationsLoadMore,
   onLogout,
   onToggleSidebar,
   isMobile
@@ -190,6 +193,35 @@ export default function TopNav({
                     </div>
                   </div>
                 </div>)}
+              {notificationsMeta?.hasMore && (
+                <div style={{
+                  padding: "10px 18px",
+                  borderTop: `1px solid ${C.seaFog}`,
+                  textAlign: "center"
+                }}>
+                  <button
+                    onClick={() => onNotificationsLoadMore?.(notificationsMeta)}
+                    disabled={notificationsLoadingMore}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      cursor: notificationsLoadingMore ? "wait" : "pointer",
+                      color: C.midnight,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      fontFamily: "Figtree, sans-serif",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6
+                    }}
+                  >
+                    {notificationsLoadingMore
+                      ? <Loader2 className="animate-spin" size={13} />
+                      : <ChevronDown size={13} />}
+                    {notificationsLoadingMore ? "Loading..." : "Load older"}
+                  </button>
+                </div>
+              )}
             </div>}
         </div>
 

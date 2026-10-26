@@ -430,7 +430,10 @@ export const api = {
       headers: authHeader(token),
       body: JSON.stringify({ scheduledAt })
     }),
-    getNotifications: token => request("/supervisor/notifications", {
+    // GET /supervisor/notifications?page= -> merged feed slice with
+    // { notifications, page, pageSize, hasMore }. Without ?page the legacy
+    // top-20 feed is returned.
+    getNotifications: (token, params = {}) => request(`/supervisor/notifications${qs(params)}`, {
       method: "GET",
       headers: authHeader(token)
     }),

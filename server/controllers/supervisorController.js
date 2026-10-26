@@ -447,6 +447,12 @@ export async function getSupervisorNotifications(req, res) {
     const userRole = req.user.role;
     const isFullAccess = userRole === 'ADMIN' || userRole === 'DEVELOPER';
 
+    // OPT-IN PAGINATION (?page) — see utils/paging.js. The feed merges three
+    // sources; we fetch only what the requested slice (plus one lookahead
+    // page) can need, then sort/merge/slice.
+    const paging = parsePaging(req);
+    const perSourceLimit = paging.hasPageParam ? (paging.page + 1) * paging.pageSize : 15;
+
     const supervisees = await query(
       `SELECT id, fullName FROM \`User\` WHERE role = 'EMPLOYEE' ${isFullAccess ? '' : 'AND supervisorId = ?'}`,
       isFullAccess ? [] : [supervisorId]
@@ -465,24 +471,24 @@ export async function getSupervisorNotifications(req, res) {
          FROM RequirementSubmission rs
          LEFT JOIN Requirement r ON rs.requirementId = r.id
          WHERE rs.userId IN (${placeholders})
-         ORDER BY rs.submittedAt DESC LIMIT 15`,
-        superviseeIds
+         ORDER BY rs.submittedAt DESC LIMIT ?`,
+        [...superviseeIds, perSourceLimit]
       ),
       query(
         `SELECT qs.*, q.title as quizTitle
          FROM QuizSubmission qs
          LEFT JOIN Quiz q ON qs.quizId = q.id
          WHERE qs.userId IN (${placeholders})
-         ORDER BY qs.submittedAt DESC LIMIT 15`,
-        superviseeIds
+         ORDER BY qs.submittedAt DESC LIMIT ?`,
+        [...superviseeIds, perSourceLimit]
       ),
       query(
         `SELECT ump.*, om.title as moduleTitle
          FROM UserModuleProgress ump
          LEFT JOIN OnboardingModule om ON ump.moduleId = om.id
          WHERE ump.userId IN (${placeholders}) AND ump.status = 'COMPLETED'
-         ORDER BY ump.completedAt DESC LIMIT 15`,
-        superviseeIds
+         ORDER BY ump.completedAt DESC LIMIT ?`,
+        [...superviseeIds, perSourceLimit]
       )
     ]);
 
@@ -522,11 +528,26 @@ export async function getSupervisorNotifications(req, res) {
     });
 
     const sorted = list
-      .sort((a, b) => b.rawTime - a.rawTime)
-      .slice(0, 20)
-      .map(n => ({ text: n.text, time: n.time, urgent: n.urgent }));
+      .sort((a, b) => b.rawTime - a.rawTime);
 
-    res.json({ notifications: sorted });
+    let notifications, meta = {};
+    if (paging.hasPageParam) {
+      const lookCap = (paging.page + 1) * paging.pageSize;
+      // A source that returned exactly its limit was probably truncated, so
+      // older items exist beyond the lookahead window — keep the button visible.
+      const likelyTruncated = [submissions, quizSubmissions, moduleProgress]
+        .some(rows => rows.length >= perSourceLimit);
+      notifications = sorted
+        .slice(paging.offset, paging.offset + paging.pageSize)
+        .map(n => ({ text: n.text, time: n.time, urgent: n.urgent }));
+      const hasMore = sorted.length > paging.offset + paging.pageSize || likelyTruncated;
+      const total = likelyTruncated ? null : sorted.length;
+      meta = { page: paging.page, pageSize: paging.pageSize, total, hasMore };
+    } else {
+      notifications = sorted.slice(0, 20).map(n => ({ text: n.text, time: n.time, urgent: n.urgent }));
+    }
+
+    res.json({ notifications, ...meta });
   } catch (error) {
     console.error('getSupervisorNotifications error:', error);
     res.status(500).json({ error: 'Failed to fetch supervisor notifications' });
