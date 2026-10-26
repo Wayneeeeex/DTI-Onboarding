@@ -80,10 +80,11 @@ export default function DashboardView({
   const isEmployee = activeRole === "EMPLOYEE";
 
   // While mustChangePassword is set (admin-issued temporary password, or an
-  // admin reset), the forced password-change screen replaces the ENTIRE
-  // dashboard: no sidebar, no tabs, no chat widget — nothing else is
-  // reachable until the user sets their own password. It applies to every
-  // role and survives refreshes because /auth/me re-returns the flag.
+  // admin reset), the forced password-change card blocks the ENTIRE dashboard:
+  // a fixed overlay (blurred, dimmed) sits above sidebar, tabs, and chat so
+  // nothing else is reachable until the user sets their own password. It
+  // applies to every role and survives refreshes because /auth/me re-returns
+  // the flag.
   const needsPasswordChange = !!user.mustChangePassword;
 
   const handlePasswordChanged = () => {
@@ -430,14 +431,6 @@ useEffect(() => {
     return list.sort((a, b) => (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0));
   }, [meetings, modules, checklist, currentPhase, calendarEvents, nowTick]);
 
-  // Forced password-change takeover — early return so none of the dashboard
-  // chrome (sidebar, top nav, chat, module sheet) mounts until it's done.
-  if (needsPasswordChange) {
-    return (
-      <ChangePasswordGate user={user} token={token} onSuccess={handlePasswordChanged} />
-    );
-  }
-
   return <div 
     className="dashboard-ambient-bg"
     style={{
@@ -503,6 +496,14 @@ useEffect(() => {
 
       {/* Chat assistant is available to every role */}
       <ChatWidget user={user} token={token} />
+
+      {/* Forced password-change card — sits above all dashboard chrome with a
+          dimmed, blurred backdrop so focus stays on the password change; the
+          dashboard stays visible (but inert) behind it. zIndex 1400 keeps it
+          above ChatWidget (1000) and ModuleDetailSheet (1200). */}
+      {needsPasswordChange && (
+        <ChangePasswordGate user={user} token={token} onSuccess={handlePasswordChanged} />
+      )}
 
       {/* Module detail sheet is an employee-only interaction */}
       {isEmployee && (

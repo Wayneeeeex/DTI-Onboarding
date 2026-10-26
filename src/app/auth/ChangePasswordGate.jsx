@@ -7,9 +7,7 @@ import {
   Loader2,
   Mail,
   CheckCircle2,
-  ShieldCheck,
-  Sun,
-  Moon
+  ShieldCheck
 } from "lucide-react";
 import { C } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
@@ -102,7 +100,7 @@ function PasswordField({
 }
 
 export default function ChangePasswordGate({ user, token, onSuccess }) {
-  const { isDark, toggleTheme } = useTheme();
+  const { isDark } = useTheme();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -161,9 +159,11 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
     return (
       <div
         style={{
-          minHeight: "100vh",
-          width: "100%",
-          background: isDark ? "#051427" : "linear-gradient(135deg, #f4f8fc 0%, #e8f0f8 100%)",
+          position: "fixed",
+          inset: 0,
+          zIndex: 1400,
+          background: "rgba(6, 13, 23, 0.55)",
+          backdropFilter: "blur(8px)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -212,41 +212,18 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
   return (
     <div
       style={{
-        minHeight: "100vh",
-        width: "100%",
-        background: isDark ? "#051427" : "linear-gradient(135deg, #f4f8fc 0%, #e8f0f8 100%)",
+        position: "fixed",
+        inset: 0,
+        zIndex: 1400,
+        background: "rgba(6, 13, 23, 0.55)",
+        backdropFilter: "blur(8px)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         fontFamily: "Figtree, sans-serif",
-        position: "relative",
         padding: 24
       }}
     >
-      {/* Theme toggle, mirroring LoginView */}
-      <button
-        type="button"
-        onClick={toggleTheme}
-        style={{
-          position: "absolute",
-          top: 20,
-          right: 20,
-          width: 40,
-          height: 40,
-          borderRadius: 12,
-          border: `1px solid ${isDark ? "rgba(255,255,255,0.12)" : C.seaFog}`,
-          background: isDark ? "rgba(255,255,255,0.05)" : "#ffffff",
-          color: C.slate,
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center"
-        }}
-        title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-      >
-        {isDark ? <Sun size={18} /> : <Moon size={18} />}
-      </button>
-
       <div style={{ width: "100%", maxWidth: 460, animation: "fadeInUp 0.4s ease-out" }}>
         {/* Form Header */}
         <div style={{ textAlign: "center", marginBottom: 28 }}>
