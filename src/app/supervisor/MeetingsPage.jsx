@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Calendar, Plus, CheckCircle2, AlertCircle, X, ChevronRight, Check, Clock, User, Trash, Trash2, Loader2, AlertTriangle, CalendarRange, SlidersHorizontal } from "lucide-react";
+import { usePagedList } from "../../hooks/usePagedList";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
@@ -20,7 +21,15 @@ const defaultMeetingTypes = [
 ];
 
 export default function MeetingsPage({ token, user }) {
-  const [meetings, setMeetings] = useState([]);
+  // Meetings table is server-paged ("Show more"); every mutation just calls
+  // list.reset() to reload page 1 with fresh data.
+  const list = usePagedList({
+    loaderFn: (page, pageSize) => api.supervisor.getMeetings(token, { page, pageSize }),
+    itemsKey: "meetings",
+    pageSize: 15
+  });
+  const meetings = list.items;
+  const setMeetings = list.setItems;
   const [supervisees, setSupervisees] = useState([]);
   const [meetingTypes, setMeetingTypes] = useState(defaultMeetingTypes);
   const [loading, setLoading] = useState(true);
@@ -49,12 +58,7 @@ export default function MeetingsPage({ token, user }) {
   const [postponing, setPostponing] = useState(false);
 
   async function loadMeetings() {
-    try {
-      const res = await api.supervisor.getMeetings(token);
-      setMeetings(res.meetings || []);
-    } catch (err) {
-      console.warn("[supervisor] failed to load meetings:", err);
-    }
+    return list.reset();
   }
 
   async function loadMeetingTypes() {
@@ -486,6 +490,23 @@ export default function MeetingsPage({ token, user }) {
               })}
             </tbody>
           </table>
+          {list.meta.hasMore && (
+            <button
+              onClick={() => list.loadMore()}
+              disabled={list.loadingMore}
+              style={{
+                width: "100%", padding: "11px 20px", border: "none",
+                borderTop: `1px solid ${C.seaFog}`, background: C.bg,
+                color: C.signalText, fontSize: 12, fontWeight: 700,
+                cursor: list.loadingMore ? "default" : "pointer", fontFamily: "Figtree, sans-serif",
+                display: "flex", alignItems: "center", justifyContent: "center", gap: 8
+              }}
+            >
+              {list.loadingMore
+                ? <><Loader2 size={13} style={{ animation: "spin 0.8s linear infinite" }} /> Loading…</>
+                : <>Show more ({list.meta.total - meetings.length} older remaining)</>}
+            </button>
+          )}
         </div>
       )}
 

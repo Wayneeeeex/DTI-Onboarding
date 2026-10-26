@@ -16,25 +16,30 @@ const MEETING_LABELS = {
 
 export default function EmployeeMeetingsPage({ token, user }) {
   const [meetings, setMeetings] = useState([]);
+  const [meta, setMeta] = useState({ page: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [notesState, setNotesState] = useState({}); // { [meetingId]: string }
   const [savingState, setSavingState] = useState({}); // { [meetingId]: boolean }
   const [saveSuccess, setSaveSuccess] = useState({}); // { [meetingId]: boolean }
 
-  // Pagination state: default 3, selectable 3 or 5 to keep scroll minimal
+  // Pagination state: default 3, selectable 3 or 5 to keep scroll minimal.
+  // Pages now come from the server (?page/?pageSize) instead of slicing the
+  // full history client-side.
   const [pageSize, setPageSize] = useState(3);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [safePage, setSafePage] = useState(1);
 
-  const loadMeetings = async () => {
+  const loadMeetings = async (page = safePage, size = pageSize) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.employee.getMeetings(token);
+      const res = await api.employee.getMeetings(token, { page, pageSize: size });
       const fetchedMeetings = res.meetings || [];
       setMeetings(fetchedMeetings);
+      setMeta({ page: res.page || page, total: res.total ?? 0 });
+      setSafePage(res.page || page);
 
-      // Initialize notes state
+      // Initialize notes state for the visible page
       const initialNotes = {};
       fetchedMeetings.forEach(m => {
         initialNotes[m.id] = m.notes || "";
@@ -50,7 +55,7 @@ export default function EmployeeMeetingsPage({ token, user }) {
 
   useEffect(() => {
     if (token) {
-      loadMeetings();
+      loadMeetings(1, pageSize);
     }
   }, [token]);
 
@@ -104,12 +109,11 @@ export default function EmployeeMeetingsPage({ token, user }) {
     );
   }
 
-  const totalItems = meetings.length;
+  const totalItems = meta.total;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
-  const safePage = Math.min(currentPage, totalPages);
   const startIndex = (safePage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalItems);
-  const currentMeetings = meetings.slice(startIndex, endIndex);
+  const endIndex = startIndex + meetings.length;
+  const currentMeetings = meetings;
 
   return (
     <div style={{ fontFamily: "Figtree, sans-serif" }}>
@@ -130,7 +134,7 @@ export default function EmployeeMeetingsPage({ token, user }) {
               {[3, 5].map(size => (
                 <button
                   key={size}
-                  onClick={() => { setPageSize(size); setCurrentPage(1); }}
+                  onClick={() => { setPageSize(size); loadMeetings(1, size); }}
                   style={{
                     padding: "4px 12px",
                     borderRadius: 8,
@@ -336,7 +340,7 @@ export default function EmployeeMeetingsPage({ token, user }) {
             {totalPages > 1 && (
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <button
-                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                  onClick={() => loadMeetings(safePage - 1)}
                   disabled={safePage === 1}
                   style={{
                     padding: "6px 12px",
@@ -359,7 +363,7 @@ export default function EmployeeMeetingsPage({ token, user }) {
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map(pageNum => (
                   <button
                     key={pageNum}
-                    onClick={() => setCurrentPage(pageNum)}
+                    onClick={() => loadMeetings(pageNum)}
                     style={{
                       width: 32,
                       height: 32,
@@ -381,7 +385,7 @@ export default function EmployeeMeetingsPage({ token, user }) {
                 ))}
 
                 <button
-                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                  onClick={() => loadMeetings(safePage + 1)}
                   disabled={safePage === totalPages}
                   style={{
                     padding: "6px 12px",

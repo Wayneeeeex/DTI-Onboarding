@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { query, queryOne, genId } from '../utils/db.js';
+import { parsePaging } from '../utils/paging.js';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
 import { buildCompletedDateResolver } from '../services/criterionCompletion.js';
@@ -382,12 +383,29 @@ export async function getTrainings(req, res) {
 export async function getMeetings(req, res) {
   try {
     const userId = req.user.userId;
-    const meetings = await query(
-      `SELECT m.*, u.fullName as organizerName, u.email as organizerEmail FROM Meeting m LEFT JOIN \`User\` u ON m.organizerId=u.id WHERE m.employeeId=? ORDER BY m.scheduledAt DESC`,
-      [userId]
-    );
+    const orderBy = ` ORDER BY m.scheduledAt DESC`;
+
+    // OPT-IN PAGINATION (?page) — see utils/paging.js. Calendar and dashboard
+    // consumers fetch the full history (no param); the meetings page pages in.
+    const paging = parsePaging(req);
+    let meetings;
+    let meta = {};
+    if (paging.hasPageParam) {
+      const [{ total } = { total: 0 }] = await queryOne(
+        `SELECT COUNT(*) AS total FROM Meeting WHERE employeeId=?`, [userId]);
+      meetings = await query(
+        `SELECT m.*, u.fullName as organizerName, u.email as organizerEmail FROM Meeting m LEFT JOIN \`User\` u ON m.organizerId=u.id WHERE m.employeeId=?${orderBy} LIMIT ? OFFSET ?`,
+        [userId, paging.pageSize, paging.offset]
+      );
+      meta = { page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total };
+    } else {
+      meetings = await query(
+        `SELECT m.*, u.fullName as organizerName, u.email as organizerEmail FROM Meeting m LEFT JOIN \`User\` u ON m.organizerId=u.id WHERE m.employeeId=?${orderBy}`,
+        [userId]
+      );
+    }
     const formatted = meetings.map(m => ({ ...m, organizer: { fullName: m.organizerName, email: m.organizerEmail } }));
-    res.json({ meetings: formatted });
+    res.json({ meetings: formatted, ...meta });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch meetings' });
   }

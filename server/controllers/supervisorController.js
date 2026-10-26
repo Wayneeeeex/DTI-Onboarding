@@ -1,4 +1,5 @@
 import { query, queryOne, genId } from '../utils/db.js';
+import { parsePaging } from '../utils/paging.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
 import { buildCompletedDateResolver } from '../services/criterionCompletion.js';
 import { resolveStartDate } from '../services/startDate.js';
@@ -237,32 +238,44 @@ export async function getMeetings(req, res) {
     const userId = req.user.userId;
     const role = req.user.role;
 
-    let meetings = [];
+    let whereClause = '';
+    let params = [];
     if (role === 'ADMIN' || role === 'DEVELOPER') {
-      meetings = await query(
-        `SELECT m.*, u.id as emp_id, u.fullName as emp_fullName, u.email as emp_email
-         FROM Meeting m
-         LEFT JOIN \`User\` u ON m.employeeId = u.id
-         ORDER BY m.scheduledAt DESC`,
-        []
-      );
+      whereClause = '';
     } else {
       const supervisees = await query(`SELECT id FROM \`User\` WHERE supervisorId = ?`, [userId]);
       const superviseeIds = supervisees.map(s => s.id);
-      const params = [userId];
+      params = [userId];
       let idClause = '';
       if (superviseeIds.length > 0) {
         idClause = `OR m.employeeId IN (${superviseeIds.map(() => '?').join(',')})`;
         params.push(...superviseeIds);
       }
-      meetings = await query(
-        `SELECT m.*, u.id as emp_id, u.fullName as emp_fullName, u.email as emp_email
-         FROM Meeting m
-         LEFT JOIN \`User\` u ON m.employeeId = u.id
-         WHERE m.organizerId = ? ${idClause}
-         ORDER BY m.scheduledAt DESC`,
-        params
-      );
+      whereClause = `WHERE m.organizerId = ? ${idClause}`;
+    }
+
+    const baseSql = `
+      SELECT m.*, u.id as emp_id, u.fullName as emp_fullName, u.email as emp_email
+       FROM Meeting m
+       LEFT JOIN \`User\` u ON m.employeeId = u.id
+       ${whereClause}`;
+
+    // OPT-IN PAGINATION (?page) — see utils/paging.js. Without the param the
+    // full history is returned (dashboard stats still rely on it); with it,
+    // the newest meetings come first, one page at a time.
+    const paging = parsePaging(req);
+    let meetings;
+    let meta = {};
+    if (paging.hasPageParam) {
+      const [{ total } = { total: 0 }] = await queryOne(
+        `SELECT COUNT(*) AS total FROM Meeting m ${whereClause}`, params);
+      meetings = await query(`${baseSql}
+       ORDER BY m.scheduledAt DESC
+       LIMIT ? OFFSET ?`, [...params, paging.pageSize, paging.offset]);
+      meta = { page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total };
+    } else {
+      meetings = await query(`${baseSql}
+       ORDER BY m.scheduledAt DESC`, params);
     }
 
     const formatted = meetings.map(m => ({
@@ -270,7 +283,7 @@ export async function getMeetings(req, res) {
       employee: m.emp_id ? { id: m.emp_id, fullName: m.emp_fullName, email: m.emp_email } : null
     }));
 
-    res.json({ meetings: formatted });
+    res.json({ meetings: formatted, ...meta });
   } catch (error) {
     console.error('getMeetings error:', error);
     res.status(500).json({ error: 'Failed to fetch meetings' });

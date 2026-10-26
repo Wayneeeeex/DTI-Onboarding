@@ -37,6 +37,16 @@ function authHeader(token) {
     Authorization: `Bearer ${token}`
   } : {};
 }
+
+// Builds a query string from a param object, dropping empty values so call
+// sites can pass options without hand-assembling URLs (used by paged list
+// endpoints — see server/utils/paging.js for the matching convention).
+function qs(params) {
+  return Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && String(v) !== "")
+    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+    .join("&");
+}
 export const api = {
   auth: {
     // POST /api/auth/login  { email, password } -> { token, user }
@@ -154,16 +164,10 @@ export const api = {
     // -> { users: [{ id, fullName, email, employeeId, role, division, supervisor, peerPartner, onboardingRecord }] }
     // Ready to hit: GET /api/admin/users?page=1&q=&role=&tempPassword= -> { users, page, pageSize, total, hasMore }
     // Without ?page the endpoint returns the legacy full list.
-    getUsers: (token, params = {}) => {
-      const qs = Object.entries(params)
-        .filter(([, v]) => v !== undefined && v !== null && String(v) !== "")
-        .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
-        .join("&");
-      return request(`/admin/users${qs ? `?${qs}` : ""}`, {
-        method: "GET",
-        headers: authHeader(token)
-      });
-    },
+    getUsers: (token, params = {}) => request(`/admin/users${qs(params)}`, {
+      method: "GET",
+      headers: authHeader(token)
+    }),
     // Complete lightweight roster for assignment dropdowns (no paging).
     getUserRoster: token => request("/admin/users/roster", {
       method: "GET",
@@ -402,7 +406,9 @@ export const api = {
       method: "GET",
       headers: authHeader(token)
     }),
-    getMeetings: token => request("/supervisor/meetings", {
+    // GET /supervisor/meetings?page= -> { meetings, page, pageSize, total, hasMore }
+    // Without ?page the legacy full history is returned.
+    getMeetings: (token, params = {}) => request(`/supervisor/meetings${qs(params)}`, {
       method: "GET",
       headers: authHeader(token)
     }),
@@ -481,7 +487,9 @@ export const api = {
       method: "GET",
       headers: authHeader(token)
     }),
-    getMeetings: token => request("/me/meetings", {
+    // GET /me/meetings?page= -> { meetings, page, pageSize, total, hasMore }
+    // Without ?page the legacy full history is returned.
+    getMeetings: (token, params = {}) => request(`/me/meetings${qs(params)}`, {
       method: "GET",
       headers: authHeader(token)
     }),
