@@ -14,6 +14,9 @@ router.use(requireRole('ADMIN', 'DEVELOPER'));
 // Users & Roles
 router.post('/users', adminController.createUser);
 router.get('/users', adminController.getUsers);
+// Lightweight complete roster for assignment dropdowns (no paging: a select
+// must contain every eligible person regardless of list position).
+router.get('/users/roster', adminController.getUserRoster);
 router.patch('/users/:id', adminController.updateUser);
 router.delete('/users/:id', adminController.deleteUser);
 router.patch('/users/:id/supervisor', adminController.assignSupervisor);

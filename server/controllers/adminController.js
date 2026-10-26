@@ -8,6 +8,7 @@ import { resolveStartDate } from '../services/startDate.js';
 import { sendWelcomeEmail, sendDocumentDecisionEmail } from '../services/emailService.js';
 import { computeProgressForUsers } from '../services/progressService.js';
 import crypto from 'crypto';
+import { parsePaging } from '../utils/paging.js';
 
 function genId() { return crypto.randomUUID(); }
 
@@ -124,8 +125,79 @@ export async function getMetrics(req, res) {
   }
 }
 
+// Lightweight roster for assignment dropdowns: only the fields the selects
+// render, so "show me everyone eligible" stays cheap as the user table grows.
+export async function getUserRoster(req, res) {
+  try {
+    // Peer-partner candidates are everyone (minus self, done client-side);
+    // supervisor candidates are supervisors + admins. One query, filtered
+    // client-side by role — keeps this helper single-purpose.
+    const rows = await query(
+      `SELECT id, fullName, role, division FROM \`User\` ORDER BY fullName ASC`, []);
+    res.json({ users: rows });
+  } catch (error) {
+    console.error('getUserRoster error:', error);
+    res.status(500).json({ error: 'Failed to fetch user roster' });
+  }
+}
+
 export async function getUsers(req, res) {
   try {
+    // OPT-IN PAGINATION (?page) — see utils/paging.js. Without the param the
+    // full list is returned, exactly as before, so pages migrate gradually.
+    const paging = parsePaging(req);
+    if (paging.hasPageParam) {
+      // Filters move server-side for paged calls; the legacy call returns
+      // everything and still filters client-side.
+      const { role, tempPassword, q } = req.query;
+      const conds = [];
+      const vals = [];
+      if (role && role !== 'ALL') { conds.push('u.role = ?'); vals.push(role); }
+      if (tempPassword === 'true' || tempPassword === '1') { conds.push('u.mustChangePassword = TRUE'); }
+      if (q && String(q).trim() !== '') {
+        conds.push('(u.fullName LIKE ? OR u.email LIKE ? OR u.employeeId LIKE ?)');
+        const like = `%${String(q).trim()}%`;
+        vals.push(like, like, like);
+      }
+      const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+
+      const [countRows, rows] = await Promise.all([
+        queryOne(`SELECT COUNT(*) AS total FROM \`User\` u ${where}`, vals),
+        query(
+`SELECT u.id, u.fullName, u.email, u.employeeId, u.role, u.division, u.startDate, u.mustChangePassword,
+        sup.id as supervisorId, sup.fullName as supervisorName,
+        pp.id as peerPartnerId, pp.fullName as peerPartnerName,
+        r.id as recordId, r.phaseId, r.startDate AS recordStartDate, r.completedAt
+       FROM \`User\` u
+       LEFT JOIN \`User\` sup ON u.supervisorId=sup.id
+       LEFT JOIN \`User\` pp ON u.peerPartnerId=pp.id
+       LEFT JOIN OnboardingRecord r ON u.id=r.userId
+       ${where}
+       ORDER BY u.createdAt ASC
+       LIMIT ? OFFSET ?`,
+          [...vals, paging.pageSize, paging.offset]
+        )
+      ]);
+
+      const formatted = rows.map(u => ({
+        id: u.id, fullName: u.fullName, email: u.email, employeeId: u.employeeId, role: u.role, division: u.division,
+        startDate: resolveStartDate(u, { startDate: u.recordStartDate }),
+        mustChangePassword: !!u.mustChangePassword,
+        supervisor: u.supervisorId ? { id: u.supervisorId, fullName: u.supervisorName } : null,
+        peerPartner: u.peerPartnerId ? { id: u.peerPartnerId, fullName: u.peerPartnerName } : null,
+        onboardingRecord: u.recordId ? { id: u.recordId, phaseId: u.phaseId, startDate: u.recordStartDate, completedAt: u.completedAt } : null
+      }));
+
+      const total = Number(countRows?.total ?? 0);
+      return res.json({
+        users: formatted,
+        page: paging.page,
+        pageSize: paging.pageSize,
+        total,
+        hasMore: paging.page * paging.pageSize < total
+      });
+    }
+
     const users = await query(
 `SELECT u.id, u.fullName, u.email, u.employeeId, u.role, u.division, u.startDate, u.mustChangePassword,
         sup.id as supervisorId, sup.fullName as supervisorName,
@@ -353,10 +425,7 @@ export async function getDeletedUsers(req, res) {
     // the UI can caption the card with the real window in effect.
     const retentionDays = AUDIT_RETENTION_DAYS;
 
-    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
-    // Cap pageSize so a bad client query can't pull the whole audit table.
-    const pageSize = Math.min(Math.max(parseInt(req.query.pageSize, 10) || 25, 1), 100);
-
+    const paging = parsePaging(req);
     const [{ total } = { total: 0 }] = await query(
       `SELECT COUNT(*) AS total FROM UserDeletionAudit`, []
     );
@@ -369,10 +438,10 @@ export async function getDeletedUsers(req, res) {
          FROM UserDeletionAudit
         ORDER BY deletedAt DESC
         LIMIT ? OFFSET ?`,
-      [pageSize, (page - 1) * pageSize]
+      [paging.pageSize, paging.offset]
     );
 
-    res.json({ audits, page, pageSize, total, hasMore: page * pageSize < total, retentionDays });
+    res.json({ audits, page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total, retentionDays });
   } catch (error) {
     console.error('getDeletedUsers error:', error);
     res.status(500).json({ error: 'Failed to fetch deletion audit' });

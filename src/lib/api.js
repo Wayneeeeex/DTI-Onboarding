@@ -152,7 +152,20 @@ export const api = {
     }),
     // Ready to hit: GET /api/admin/users
     // -> { users: [{ id, fullName, email, employeeId, role, division, supervisor, peerPartner, onboardingRecord }] }
-    getUsers: token => request("/admin/users", {
+    // Ready to hit: GET /api/admin/users?page=1&q=&role=&tempPassword= -> { users, page, pageSize, total, hasMore }
+    // Without ?page the endpoint returns the legacy full list.
+    getUsers: (token, params = {}) => {
+      const qs = Object.entries(params)
+        .filter(([, v]) => v !== undefined && v !== null && String(v) !== "")
+        .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+        .join("&");
+      return request(`/admin/users${qs ? `?${qs}` : ""}`, {
+        method: "GET",
+        headers: authHeader(token)
+      });
+    },
+    // Complete lightweight roster for assignment dropdowns (no paging).
+    getUserRoster: token => request("/admin/users/roster", {
       method: "GET",
       headers: authHeader(token)
     }),

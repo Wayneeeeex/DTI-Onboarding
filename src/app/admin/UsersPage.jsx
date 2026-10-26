@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { UserPlus, Loader2, Link2, Edit3, Trash2, X, AlertTriangle, Search, KeyRound } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
@@ -42,14 +42,20 @@ export default function UsersPage({ token }) {
   const [assignType, setAssignType] = useState("supervisor");
   const [assigning, setAssigning] = useState(false);
 
-  // List search / role filter / incremental paging
+  // List search / role filter — pushed to the server with ?page queries
+  // (server-side filter + COUNT + LIMIT/OFFSET). 25 per page, opt-in style.
+  const PAGE_SIZE = 25;
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
   // Off == default view; on == only accounts still on their admin-issued
   // temp password (the destination of the admin dashboard KPI click).
   const [tempPasswordOnly, setTempPasswordOnly] = useState(false);
-  const PAGE_STEP = 15;
-  const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
+  const [usersMeta, setUsersMeta] = useState({ page: 1, hasMore: false, total: 0 });
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  // Complete lightweight roster (name/role/division only) for the assign
+  // dropdowns — needs every eligible person regardless of list pagination.
+  const [roster, setRoster] = useState([]);
 
   // Edit User modal state
   const [editingUser, setEditingUser] = useState(null);
@@ -94,48 +100,70 @@ export default function UsersPage({ token }) {
     }
   }
 
-  async function loadUsers() {
-    setLoading(true);
+  function buildUsersQuery(page) {
+    const params = { page, pageSize: PAGE_SIZE };
+    if (roleFilter !== "ALL") params.role = roleFilter;
+    if (tempPasswordOnly) params.tempPassword = "true";
+    const q = search.trim();
+    if (q) params.q = q;
+    return params;
+  }
+
+  async function loadUsersPage(nextPage = 1, append = false) {
+    if (append) setLoadingMore(true); else setLoading(true);
     setError(null);
     try {
-      const { users: fetched } = await api.admin.getUsers(token);
-      setUsers(fetched || []);
+      const res = await api.admin.getUsers(token, buildUsersQuery(nextPage));
+      setUsers(prev => (append ? [...prev, ...(res.users || [])] : (res.users || [])));
+      setUsersMeta({
+        page: res.page || nextPage,
+        hasMore: !!res.hasMore,
+        total: res.total ?? 0
+      });
     } catch (err) {
       console.warn("[admin] users endpoint failed:", err);
       setError(err instanceof ApiError ? err.message : "We couldn't load the user list. Please try again shortly.");
+      if (!append) setUsers([]);
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
+  }
+
+  async function loadRoster() {
+    try {
+      const res = await api.admin.getUserRoster(token);
+      setRoster(res.users || []);
+    } catch {
+      setRoster([]);
+    }
+  }
+
+  async function loadUsers() {
+    await loadUsersPage(1, false);
+    loadRoster();
     loadDeletedAudits(1, false);
   }
+
+  // Search debounces so typing doesn't fire a request per keystroke; role and
+  // temp-password chips refetch immediately.
+  useEffect(() => {
+    const t = setTimeout(() => { loadUsersPage(1, false); }, 350);
+    return () => clearTimeout(t);
+  }, [search, roleFilter, tempPasswordOnly]);
+
+  useEffect(() => { loadUsers(); }, [token]);
+
+  const supervisorOptions = roster.filter(u => u.role === "SUPERVISOR" || u.role === "ADMIN");
+
+  // The server does the filtering now; `users` holds exactly the current
+  // page. Counts/banner text read usersMeta.
 
   function openDeleteUser(u) {
     setDeletingUser(u);
     setDeleteConfirmText("");
     setDeleteError(null);
   }
-
-  useEffect(() => { loadUsers(); }, [token]);
-
-  const supervisorOptions = users.filter(u => u.role === "SUPERVISOR" || u.role === "ADMIN");
-
-  const filteredUsers = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return users.filter(u => {
-      if (roleFilter !== "ALL" && u.role !== roleFilter) return false;
-      if (tempPasswordOnly && !u.mustChangePassword) return false;
-      if (!q) return true;
-      return [u.fullName, u.email, u.employeeId, u.division]
-        .some(v => String(v || "").toLowerCase().includes(q));
-    });
-  }, [users, search, roleFilter, tempPasswordOnly]);
-
-  useEffect(() => {
-    setVisibleCount(PAGE_STEP);
-  }, [search, roleFilter, tempPasswordOnly]);
-
-  const pagedUsers = filteredUsers.slice(0, visibleCount);
-  const hiddenCount = filteredUsers.length - pagedUsers.length;
 
   async function handleCreate(e) {
     e.preventDefault();
@@ -393,7 +421,7 @@ export default function UsersPage({ token }) {
     }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight }}>
-          All Users ({filteredUsers.length})
+          All Users ({loading ? "…" : usersMeta.total})
         </div>
         <div style={{ position: "relative", width: 220 }}>
           <Search size={14} color={C.slate} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
@@ -452,13 +480,13 @@ export default function UsersPage({ token }) {
     </div>
     {loading ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>Loading users…</div>
       : error ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.red }}>{error}</div>
-        : filteredUsers.length === 0 ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>
-          {users.length === 0 ? "No users yet. Create the first one using the form." : "No users match your search or filter."}
+        : users.length === 0 ? <div style={{ padding: 32, textAlign: "center", fontSize: 12, color: C.slate }}>
+          {usersMeta.total === 0 && !search.trim() ? "No users yet. Create the first one using the form." : "No users match your search or filter."}
         </div>
           : <div>
-            {pagedUsers.map((u, i) => <div key={u.id} style={{
+            {users.map((u, i) => <div key={u.id} style={{
               padding: "14px 20px",
-              borderBottom: i < pagedUsers.length - 1 ? `1px solid ${C.seaFog}` : "none"
+              borderBottom: i < users.length - 1 ? `1px solid ${C.seaFog}` : "none"
             }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <div style={{
@@ -549,7 +577,7 @@ export default function UsersPage({ token }) {
                   fontSize: 11, fontFamily: "Figtree, sans-serif", color: C.midnight, background: C.canvas
                 }}>
                   <option value="">Select user…</option>
-                  {(assignType === "supervisor" ? supervisorOptions : users.filter(x => x.id !== u.id)).map(opt => (
+                  {(assignType === "supervisor" ? supervisorOptions : roster.filter(x => x.id !== u.id)).map(opt => (
                     <option key={opt.id} value={opt.id}>{opt.fullName}</option>
                   ))}
                 </select>
@@ -569,16 +597,20 @@ export default function UsersPage({ token }) {
               </div>}
             </div>)}
           </div>}
-      {hiddenCount > 0 && (
+      {usersMeta.hasMore && (
         <button
-          onClick={() => setVisibleCount(c => c + PAGE_STEP)}
+          onClick={() => loadUsersPage(usersMeta.page + 1, true)}
+          disabled={loadingMore}
           style={{
             width: "100%", padding: "11px 20px", border: "none", borderTop: `1px solid ${C.seaFog}`,
             background: C.bg, color: C.signalText, fontSize: 12, fontWeight: 700,
-            cursor: "pointer", fontFamily: "Figtree, sans-serif"
+            cursor: loadingMore ? "default" : "pointer", fontFamily: "Figtree, sans-serif",
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 8
           }}
         >
-          Show {Math.min(PAGE_STEP, hiddenCount)} more of {hiddenCount} remaining
+          {loadingMore
+            ? <><Loader2 size={13} style={{ animation: "spin 0.8s linear infinite" }} /> Loading…</>
+            : <>Show more ({usersMeta.total - users.length} remaining)</>}
         </button>
       )}
   </div>
