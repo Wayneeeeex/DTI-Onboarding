@@ -19,14 +19,39 @@ import {
   Building
 } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
-import { api, ApiError } from "../../lib/api";
+import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
+import { usePagedList } from "../../hooks/usePagedList";
 
 export default function SupervisorTrackerPage({ token, onNavigate }) {
   const { isDark } = useTheme();
-  const [loading, setLoading] = useState(true);
+  // Server-paged (opt-in ?page=): 10 supervisor cards per batch with a
+  // "Show more" row. The summary metrics are computed globally by the server
+  // and stay constant across pages.
+  const trackerList = usePagedList({
+    loaderFn: (page, pageSize) => api.admin.getSupervisorTracker(token, { page, pageSize }),
+    itemsKey: "supervisors",
+    pageSize: 10
+  });
+  const loading = trackerList.loading && trackerList.items.length === 0;
   const [error, setError] = useState(null);
-  const [data, setData] = useState({ summary: {}, supervisors: [] });
+  const [summary, setSummary] = useState({});
+
+  async function loadTrackerData(reset) {
+    setError(null);
+    const res = await (reset ? trackerList.reset() : trackerList.loadMore());
+    if (!res) {
+      setError("Failed to load supervisor tracker statistics.");
+      return;
+    }
+    setSummary(res.summary || {});
+    return res;
+  }
+
+  useEffect(() => {
+    loadTrackerData(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState("");
@@ -38,36 +63,18 @@ export default function SupervisorTrackerPage({ token, onNavigate }) {
   const [selectedSupervisor, setSelectedSupervisor] = useState(null);
   const [modalTab, setModalTab] = useState("mentees"); // mentees | meetings
 
-  async function loadTrackerData() {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.admin.getSupervisorTracker(token);
-      setData(res || { summary: {}, supervisors: [] });
-    } catch (err) {
-      console.error("[supervisor-tracker] load failed:", err);
-      setError(err instanceof ApiError ? err.message : "Failed to load supervisor tracker statistics.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadTrackerData();
-  }, [token]);
-
   // Extract all distinct divisions
   const divisions = useMemo(() => {
     const set = new Set();
-    (data.supervisors || []).forEach(s => {
+    (trackerList.items || []).forEach(s => {
       if (s.division) set.add(s.division);
     });
     return Array.from(set).sort();
-  }, [data.supervisors]);
+  }, [trackerList.items]);
 
   // Filtered and sorted supervisors
   const filteredSupervisors = useMemo(() => {
-    let list = [...(data.supervisors || [])];
+    let list = [...(trackerList.items || [])];
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -100,9 +107,7 @@ export default function SupervisorTrackerPage({ token, onNavigate }) {
     });
 
     return list;
-  }, [data.supervisors, searchQuery, divisionFilter, menteeFilter, sortBy]);
-
-  const summary = data.summary || {};
+  }, [trackerList.items, searchQuery, divisionFilter, menteeFilter, sortBy]);
 
   return (
     <div style={{ fontFamily: "Figtree, sans-serif" }}>
@@ -403,6 +408,28 @@ export default function SupervisorTrackerPage({ token, onNavigate }) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {!loading && trackerList.meta.hasMore && (
+        <div style={{ display: "flex", justifyContent: "center", padding: "8px 0 4px" }}>
+          <button
+            onClick={() => loadTrackerData(false)}
+            disabled={trackerList.loadingMore}
+            style={{
+              padding: "9px 20px", borderRadius: 999, border: `1px solid ${C.seaFog}`,
+              background: C.canvas, color: C.midnight, fontSize: 12.5, fontWeight: 700,
+              fontFamily: "Figtree, sans-serif", cursor: trackerList.loadingMore ? "wait" : "pointer",
+              display: "inline-flex", alignItems: "center", gap: 6
+            }}
+          >
+            {trackerList.loadingMore
+              ? <Loader2 className="animate-spin" size={14} />
+              : <Users size={14} />}
+            Show more supervisors{trackerList.meta.total > trackerList.items.length
+              ? ` (${Math.min(10, trackerList.meta.total - trackerList.items.length)} of ${trackerList.meta.total - trackerList.items.length} remaining)`
+              : ""}
+          </button>
         </div>
       )}
 

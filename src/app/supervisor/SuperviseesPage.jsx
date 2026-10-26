@@ -3,6 +3,7 @@ import { Users, FileText, CheckCircle2, AlertCircle, X, ChevronRight, Check, Pla
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
+import { usePagedList } from "../../hooks/usePagedList";
 import { formatShortDate, monthYearOf, MONTH_NAMES } from "../../lib/utils";
 
 // Human labels for the phase criterion types. The raw targetRef is a UUID for
@@ -50,9 +51,33 @@ function critTargetLabel(crit) {
 }
 
 export default function SuperviseesPage({ token, role }) {
-  const [supervisees, setSupervisees] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  // Server-paged (opt-in ?page=): 25 supervisees per batch with a
+  // "Show more" row. Client-side division/date filters still apply over the
+  // accumulated pages, same as before.
+  const superviseeList = usePagedList({
+    loaderFn: (page, pageSize) => api.supervisor.getSupervisees(token, { page, pageSize }),
+    itemsKey: "supervisees",
+    pageSize: 25
+  });
+  const supervisees = superviseeList.items;
+  const superviseeMeta = superviseeList.meta;
+  const loading = superviseeList.loading && superviseeList.items.length === 0;
+  const loadingMore = superviseeList.loadingMore;
+  const [loadError, setLoadError] = useState(null);
+
+  async function loadSupervisees(reset) {
+    setLoadError(null);
+    const res = await (reset ? superviseeList.reset() : superviseeList.loadMore());
+    if (!res) {
+      setLoadError("Could not load your supervisees. Please make sure they are assigned correctly.");
+    }
+    return res;
+  }
+
+  useEffect(() => {
+    loadSupervisees(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
   const { isDark } = useTheme();
 
   // Document approval is an Admin-only action. Supervisors get read-only
@@ -90,12 +115,13 @@ export default function SuperviseesPage({ token, role }) {
         type: targetRef,
         completed: !isMet
       });
-      const [chkRes, supRes] = await Promise.all([
+      const [chkRes] = await Promise.all([
         api.supervisor.getSuperviseeChecklist(token, selectedId),
-        api.supervisor.getSupervisees(token)
+        // Refresh the supervisee cards (progress % changed) while keeping the
+        // current list position.
+        loadSupervisees(true)
       ]);
       setChecklistData(chkRes);
-      setSupervisees(supRes.supervisees || []);
     } catch (err) {
       console.error("[supervisees] setMilestone error:", err);
       alert(err.message || "Failed to update milestone.");
@@ -144,12 +170,11 @@ export default function SuperviseesPage({ token, role }) {
       });
       setReviewingReq(null);
 
-      const [chkRes, supRes] = await Promise.all([
+      const [chkRes] = await Promise.all([
         api.supervisor.getSuperviseeChecklist(token, selectedId),
-        api.supervisor.getSupervisees(token)
+        loadSupervisees(true)
       ]);
       setChecklistData(chkRes);
-      setSupervisees(supRes.supervisees || []);
     } catch (err) {
       console.error("[supervisor] reviewSubmission error:", err);
       alert(err.message || "Failed to submit document review.");
@@ -158,30 +183,6 @@ export default function SuperviseesPage({ token, role }) {
     }
   };
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadSupervisees() {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await api.supervisor.getSupervisees(token);
-        if (!cancelled) {
-          setSupervisees(res.supervisees || []);
-        }
-      } catch (err) {
-        console.warn("[supervisor] failed to load supervisees:", err);
-        if (!cancelled) {
-          setError("Could not load your supervisees. Please make sure they are assigned correctly.");
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    loadSupervisees();
-    return () => { cancelled = true; };
-  }, [token]);
-
-  // Load checklist detail when a card is clicked
   useEffect(() => {
     if (!selectedId) {
       setChecklistData(null);
@@ -253,12 +254,12 @@ export default function SuperviseesPage({ token, role }) {
         </p>
       </div>
 
-      {error && (
+      {loadError && (
         <div style={{
           background: C.redTint, border: "1px solid rgba(212,24,61,0.18)", color: C.red,
           padding: "12px 16px", borderRadius: 12, fontSize: 12, marginBottom: 20
         }}>
-          {error}
+          {loadError}
         </div>
       )}
 
@@ -303,7 +304,7 @@ export default function SuperviseesPage({ token, role }) {
           )}
 
           <span style={{ marginLeft: "auto", fontSize: 12, color: C.slate, fontWeight: 600 }}>
-            Showing {filtered.length} of {supervisees.length}{" "}
+            Showing {filtered.length} of {superviseeMeta.total > supervisees.length ? superviseeMeta.total : supervisees.length}{" "}
             {filtered.length === 1 ? "employee" : "employees"}
           </span>
         </div>
@@ -393,6 +394,26 @@ export default function SuperviseesPage({ token, role }) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {!filtersActive && !loading && superviseeMeta.hasMore && (
+        <div style={{ display: "flex", justifyContent: "center", padding: "8px 0 4px" }}>
+          <button
+            onClick={() => loadSupervisees(false)}
+            disabled={loadingMore}
+            style={{
+              padding: "9px 20px", borderRadius: 999, border: `1px solid ${C.seaFog}`,
+              background: C.canvas, color: C.midnight, fontSize: 12.5, fontWeight: 700,
+              fontFamily: "Figtree, sans-serif", cursor: loadingMore ? "wait" : "pointer",
+              display: "inline-flex", alignItems: "center", gap: 6
+            }}
+          >
+            {loadingMore ? <Loader2 className="animate-spin" size={14} /> : <ChevronRight size={14} />}
+            Show more {Math.max(0, superviseeMeta.total - supervisees.length) > 0
+              ? `(${Math.min(25, Math.max(0, superviseeMeta.total - supervisees.length))} remaining)`
+              : ""}
+          </button>
         </div>
       )}
 

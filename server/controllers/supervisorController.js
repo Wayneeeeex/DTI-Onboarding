@@ -12,17 +12,38 @@ export async function getSupervisees(req, res) {
     const userRole = req.user.role;
     const isFullAccess = userRole === 'ADMIN' || userRole === 'DEVELOPER';
 
-    const supervisees = await query(
-      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.startDate, ep.position,
+    const baseSql = `
+      SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.startDate, ep.position,
               r.id as recordId, r.startDate AS recordStartDate, r.completedAt,
               p.id as phaseId, p.name as phaseName, p.\`order\` as phaseOrder
        FROM \`User\` u
        LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
        LEFT JOIN OnboardingRecord r ON u.id = r.userId
        LEFT JOIN Phase p ON r.phaseId = p.id
-       WHERE u.role = 'EMPLOYEE' ${isFullAccess ? '' : 'AND u.supervisorId = ?'}`,
-      isFullAccess ? [] : [supervisorId]
-    );
+       WHERE u.role = 'EMPLOYEE' ${isFullAccess ? '' : 'AND u.supervisorId = ?'}`;
+
+    // OPT-IN PAGINATION (?page) — see utils/paging.js. Roster consumers
+    // (dropdowns, dashboards) keep using the full list.
+    const paging = parsePaging(req);
+    let supervisees;
+    let meta = {};
+    if (paging.hasPageParam) {
+      const countVals = isFullAccess ? [] : [supervisorId];
+      const countRow = await queryOne(
+        `SELECT COUNT(*) AS total FROM \`User\` u WHERE u.role = 'EMPLOYEE' ${isFullAccess ? '' : 'AND u.supervisorId = ?'}`,
+        countVals);
+      const total = Number(countRow?.total ?? 0);
+      supervisees = await query(
+        `${baseSql} ORDER BY u.fullName ASC LIMIT ? OFFSET ?`,
+        [...countVals, paging.pageSize, paging.offset]
+      );
+      meta = { page: paging.page, pageSize: paging.pageSize, total, hasMore: paging.page * paging.pageSize < total };
+    } else {
+      supervisees = await query(
+        baseSql,
+        isFullAccess ? [] : [supervisorId]
+      );
+    }
 
     // NOTE: the previous version auto-assigned the first unassigned employee
     // to a supervisor who had none, and used
@@ -32,7 +53,7 @@ export async function getSupervisees(req, res) {
     // admin action (Users & Assignments -> Line Manager), so a supervisor with
     // nobody assigned simply sees an empty list.
     if (supervisees.length === 0) {
-      return res.json({ supervisees: [] });
+      return res.json({ supervisees: [], ...meta });
     }
 
     // Progress comes from the shared service so the supervisor always sees exactly
@@ -58,7 +79,7 @@ export async function getSupervisees(req, res) {
       };
     });
 
-    res.json({ supervisees: data });
+    res.json({ supervisees: data, ...meta });
   } catch (error) {
     console.error('getSupervisees error:', error);
     res.status(500).json({ error: 'Failed to fetch supervisees' });

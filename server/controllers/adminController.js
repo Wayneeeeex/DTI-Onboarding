@@ -1410,16 +1410,48 @@ export async function exportFeedbackResponsesCsv(req, res) {
 
 export async function getSupervisorTracker(req, res) {
   try {
-    // 1. Fetch all supervisors
-    const supervisors = await query(
-      `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.officeLocation, u.createdAt
+    // OPT-IN PAGINATION (?page): page the SUPERVISORS (the outer cards, the
+    // only dimension prone to slow growth) and scope employees/meetings/
+    // submissions to that page's cards. Summary metrics stay global via
+    // cheap COUNT queries + one global progress pass, matching legacy values.
+    const paging = parsePaging(req);
+    const supervisorWhere = `
        FROM \`User\` u
-       WHERE u.role = 'SUPERVISOR' OR u.id IN (SELECT DISTINCT supervisorId FROM \`User\` WHERE supervisorId IS NOT NULL)
-       ORDER BY u.fullName ASC`,
-      []
-    );
+       WHERE u.role = 'SUPERVISOR' OR u.id IN (SELECT DISTINCT supervisorId FROM \`User\` WHERE supervisorId IS NOT NULL)`;
 
-    // 2. Fetch all employees assigned to supervisors
+    let supervisorRows, totalSupervisors;
+    if (paging.hasPageParam) {
+      const [[{ total } = { total: 0 }], rows] = await Promise.all([
+        queryOne(`SELECT COUNT(*) AS total ${supervisorWhere}`, []),
+        query(
+          `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.officeLocation, u.createdAt
+           ${supervisorWhere}
+           ORDER BY u.fullName ASC
+           LIMIT ? OFFSET ?`,
+          [paging.pageSize, paging.offset]
+        )
+      ]);
+      supervisorRows = rows;
+      totalSupervisors = total;
+    } else {
+      supervisorRows = await query(
+        `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.officeLocation, u.createdAt
+         ${supervisorWhere}
+         ORDER BY u.fullName ASC`,
+        []
+      );
+      totalSupervisors = supervisorRows.length;
+    }
+    const supervisors = supervisorRows;
+    const scopeIds = supervisors.map(s => s.id);
+
+    // 2. Employees assigned to (paged, or all) supervisors
+    const scoped = paging.hasPageParam;
+    const scopeClause = scoped
+      ? (scopeIds.length
+        ? `AND u.supervisorId IN (${scopeIds.map(() => '?').join(',')})`
+        : 'AND 1=0')
+      : '';
     const employees = await query(
       `SELECT u.id, u.fullName, u.email, u.employeeId, u.division, u.supervisorId, ep.position, ep.dateHired,
               r.id as recordId, r.startDate, r.completedAt,
@@ -1428,22 +1460,50 @@ export async function getSupervisorTracker(req, res) {
        LEFT JOIN EmployeeProfile ep ON u.id = ep.userId
        LEFT JOIN OnboardingRecord r ON u.id = r.userId
        LEFT JOIN Phase p ON r.phaseId = p.id
-       WHERE u.role = 'EMPLOYEE' AND u.supervisorId IS NOT NULL`,
-      []
+       WHERE u.role = 'EMPLOYEE' AND u.supervisorId IS NOT NULL ${scopeClause}`,
+      scoped ? scopeIds : []
     );
+
+    // Global summary inputs (unchanged semantics vs the legacy full call)
+    const [[{ count: totalAllMentees } = { count: 0 }]] = [
+      await queryOne(`SELECT COUNT(*) AS count FROM \`User\` WHERE role='EMPLOYEE' AND supervisorId IS NOT NULL`, [])
+    ];
+    const allMenteeIdRows = await query(
+      `SELECT id FROM \`User\` WHERE role='EMPLOYEE' AND supervisorId IS NOT NULL`, []);
+    const progressMap = await computeProgressForUsers(allMenteeIdRows.map(e => e.id));
+    const activeSupervisorsRows = await query(
+      `SELECT supervisorId FROM \`User\` WHERE role='EMPLOYEE' AND supervisorId IS NOT NULL GROUP BY supervisorId`, []);
+    const activeSupervisors = activeSupervisorsRows.length;
+    const allMenteesProgSum = allMenteeIdRows.reduce((acc, e) => acc + (progressMap.get(e.id)?.progressPercent || 0), 0);
+    const overallMenteesAvgProgress = totalAllMentees > 0 ? Math.round(allMenteesProgSum / totalAllMentees) : 0;
 
     const empIds = employees.map(e => e.id);
-    const progressMap = await computeProgressForUsers(empIds);
 
-    // 3. Fetch all meetings
-    const meetings = await query(
-      `SELECT m.id, m.employeeId, m.organizerId, m.meetingType, m.scheduledAt, m.completedAt, m.status, m.notes,
-              u.fullName as employeeName, u.email as employeeEmail
-       FROM Meeting m
-       LEFT JOIN \`User\` u ON m.employeeId = u.id
-       ORDER BY m.scheduledAt DESC`,
-      []
-    );
+    // 3. Meetings relevant to the page's cards only (their direct meetings or
+    // their mentees') — stats per card are unaffected; global totals below use
+    // dedicated COUNTs so paging cannot skew them.
+    let meetings = [];
+    if (empIds.length > 0 || scopeIds.length > 0) {
+      const conds = [];
+      const meetParams = [];
+      if (scopeIds.length > 0) {
+        conds.push(`m.organizerId IN (${scopeIds.map(() => '?').join(',')})`);
+        meetParams.push(...scopeIds);
+      }
+      if (empIds.length > 0) {
+        conds.push(`m.employeeId IN (${empIds.map(() => '?').join(',')})`);
+        meetParams.push(...empIds);
+      }
+      meetings = await query(
+        `SELECT m.id, m.employeeId, m.organizerId, m.meetingType, m.scheduledAt, m.completedAt, m.status, m.notes,
+                u.fullName as employeeName, u.email as employeeEmail
+         FROM Meeting m
+         LEFT JOIN \`User\` u ON m.employeeId = u.id
+         ${conds.length ? `WHERE (${conds.join(' OR ')})` : ''}
+         ORDER BY m.scheduledAt DESC`,
+        meetParams
+      );
+    }
 
     // 4. Fetch submissions
     const submissions = empIds.length > 0 ? await query(
@@ -1537,25 +1597,27 @@ export async function getSupervisorTracker(req, res) {
       };
     });
 
-    // Summary metrics
-    const totalSupervisors = supervisors.length;
-    const activeSupervisors = supervisorStats.filter(s => s.menteesCount > 0).length;
-    const totalMenteesAssigned = employees.length;
-    const allMenteesProgSum = employees.reduce((acc, e) => acc + (progressMap.get(e.id)?.progressPercent || 0), 0);
-    const overallMenteesAvgProgress = totalMenteesAssigned > 0 ? Math.round(allMenteesProgSum / totalMenteesAssigned) : 0;
-    const totalMeetingsConducted = meetings.filter(m => m.status === 'COMPLETED' || m.completedAt !== null).length;
-    const totalMeetingsScheduled = meetings.filter(m => m.status === 'SCHEDULED' && !m.completedAt).length;
+    // Summary metrics — computed globally so paged responses still show the
+    // same headline numbers the legacy full response produced.
+    const [[{ count: totalMeetingsConducted } = { count: 0 }],
+           [{ count: totalMeetingsScheduled } = { count: 0 }]] =
+      await Promise.all([
+        queryOne(`SELECT COUNT(*) AS count FROM Meeting WHERE status = 'COMPLETED' OR completedAt IS NOT NULL`, []),
+        queryOne(`SELECT COUNT(*) AS count FROM Meeting WHERE status = 'SCHEDULED' AND completedAt IS NULL`, [])
+      ]);
+    const activeSupervisorsCount = activeSupervisors;
 
     res.json({
       summary: {
         totalSupervisors,
-        activeSupervisors,
-        totalMenteesAssigned,
+        activeSupervisors: activeSupervisorsCount,
+        totalMenteesAssigned: totalAllMentees,
         overallMenteesAvgProgress,
         totalMeetingsConducted,
         totalMeetingsScheduled
       },
-      supervisors: supervisorStats
+      supervisors: supervisorStats,
+      ...(paging.hasPageParam ? { page: paging.page, pageSize: paging.pageSize, hasMore: paging.page * paging.pageSize < totalSupervisors } : {})
     });
   } catch (error) {
     console.error('getSupervisorTracker error:', error);

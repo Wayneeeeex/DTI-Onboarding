@@ -375,7 +375,7 @@ export const api = {
     getFeedbackResponses: token => request("/admin/feedback-responses", {
       method: "GET", headers: authHeader(token)
     }),
-    getSupervisorTracker: token => request("/admin/supervisor-tracker", {
+    getSupervisorTracker: (token, params = {}) => request(`/admin/supervisor-tracker${qs(params)}`, {
       method: "GET", headers: authHeader(token)
     })
   },
@@ -398,7 +398,7 @@ export const api = {
     deleteLearningVideo: (token, id) => request(`/supervisor/learning-videos/${id}`, {
       method: "DELETE", headers: authHeader(token)
     }),
-    getSupervisees: token => request("/supervisor/supervisees", {
+    getSupervisees: (token, params = {}) => request(`/supervisor/supervisees${qs(params)}`, {
       method: "GET",
       headers: authHeader(token)
     }),
