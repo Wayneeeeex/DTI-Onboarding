@@ -319,7 +319,6 @@ export default function UsersPage({ token }) {
           <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight, marginBottom: 16 }}>
             Create New User
           </div>
-          <p style={{ fontSize: 12, color: C.slate, lineHeight: 1.5 }}>Choose the account role first. Employees need a division; supervisor and peer-partner assignments are set after creating the account.</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             {/* Role Selection Moved to Top */}
             <div>
