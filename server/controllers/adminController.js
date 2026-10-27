@@ -1175,6 +1175,18 @@ export async function updateHomepageConfig(req, res) {
   }
 }
 
+export async function getModuleQuiz(req, res) {
+  try {
+    const { id } = req.params;
+    const quiz = await queryOne(`SELECT * FROM Quiz WHERE id=?`, [id]);
+    if (quiz && typeof quiz.questions === 'string') quiz.questions = JSON.parse(quiz.questions);
+    res.json({ quiz: quiz || { id, questions: [] } });
+  } catch (error) {
+    console.error('getModuleQuiz error:', error);
+    res.status(500).json({ error: 'Failed to fetch quiz details' });
+  }
+}
+
 export async function upsertQuiz(req, res) {
   try {
     const { id } = req.params;

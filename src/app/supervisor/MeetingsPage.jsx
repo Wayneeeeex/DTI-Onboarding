@@ -154,7 +154,7 @@ export default function MeetingsPage({ token, user }) {
     const baseDate = new Date(rawDate);
     if (isNaN(baseDate.getTime())) return null;
 
-    const norm = String(type || '').toUpperCase().replace(/[\s_\-]+/g, '');
+    const norm = String(type || '').toUpperCase().replace(/[\s_-]+/g, '');
     let monthsToAdd = 0;
     let milestoneLabel = "Employment Date";
 

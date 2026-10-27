@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { connectDB, disconnectDB } from './utils/db.js';
+import { protectRequirementDownloads } from './services/localFileLinks.js';
 
 
 dotenv.config({ path: '.env', override: true });
@@ -44,6 +45,7 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(cookieParser());
 
 // Serve static uploaded files fallback
+app.use('/uploads', protectRequirementDownloads);
 app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
 app.use('/uploads', express.static(path.join(__dirname, './uploads')));
 

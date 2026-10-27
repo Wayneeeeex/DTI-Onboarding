@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { api, TOKEN_STORAGE_KEY } from "./lib/api";
+import { useState, useEffect, useRef } from "react";
+import { api, getSessionToken, setSessionToken } from "./lib/api";
 import { ThemeProvider } from "./lib/ThemeContext";
 import FullScreenLoader from "./components/ui/FullScreenLoader";
 import LoginView from "./app/auth/LoginView";
@@ -10,6 +10,7 @@ export default function App() {
   const [token, setToken] = useState(null);
   const [user, setUser] = useState(null);
   const [restoringSession, setRestoringSession] = useState(true);
+  const loggingOut = useRef(false);
   const [showPrivacyNotice, setShowPrivacyNotice] = useState(() => {
     try {
       return !window.localStorage.getItem(DPA_STORAGE_KEY);
@@ -29,11 +30,12 @@ export default function App() {
 
   // On mount, try to rehydrate a session from a previously stored JWT.
   useEffect(() => {
-    const stored = typeof window !== "undefined" ? window.localStorage.getItem(TOKEN_STORAGE_KEY) : null;
+    const stored = getSessionToken();
     if (!stored) {
       setRestoringSession(false);
       return;
     }
+    setSessionToken(stored);
     let cancelled = false;
     (async () => {
       try {
@@ -42,14 +44,14 @@ export default function App() {
           user: fetchedUser
         } = await api.auth.me(stored);
         if (!cancelled) {
-          setToken(stored);
+          setToken(getSessionToken());
           setUser(fetchedUser);
         }
       } catch (err) {
-        console.warn("[auth] stored session invalid, clearing:", err);
-        window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+        console.warn("[auth] Could not restore the stored session:", err);
+        if (!cancelled && err.status === 401) setSessionToken(null);
       } finally {
-        if (!cancelled) setRestoringSession(false);
+        if (!cancelled && !loggingOut.current) setRestoringSession(false);
       }
     })();
     return () => {
@@ -57,22 +59,26 @@ export default function App() {
     };
   }, []);
   function handleAuthSuccess(nextToken, nextUser) {
+    setSessionToken(nextToken);
     setToken(nextToken);
     setUser(nextUser);
-    try {
-      window.localStorage.setItem(TOKEN_STORAGE_KEY, nextToken);
-    } catch {
-      // localStorage unavailable — session simply won't persist on refresh
-    }
   }
-  function handleLogout() {
-    setToken(null);
-    setUser(null);
+  async function handleLogout() {
+    if (loggingOut.current) return;
+    loggingOut.current = true;
+    setRestoringSession(true);
     try {
-      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-      sessionStorage.removeItem("dti_onboarding_active_page");
-    } catch {
-      // ignore
+      await api.auth.logout();
+    } catch (error) {
+      console.warn("[auth] Server logout could not be completed:", error);
+    } finally {
+      setToken(null);
+      setUser(null);
+      try {
+        sessionStorage.removeItem("dti_onboarding_active_page");
+      } catch { /* storage may be unavailable */ }
+      loggingOut.current = false;
+      setRestoringSession(false);
     }
   }
 
@@ -81,8 +87,15 @@ export default function App() {
       console.warn("[auth] Session expired or unauthorized, resetting auth state...");
       handleLogout();
     }
+    function handleTokenRefreshed(event) {
+      setToken(event.detail);
+    }
     window.addEventListener("dti:unauthorized", handleUnauthorized);
-    return () => window.removeEventListener("dti:unauthorized", handleUnauthorized);
+    window.addEventListener("dti:token-refreshed", handleTokenRefreshed);
+    return () => {
+      window.removeEventListener("dti:unauthorized", handleUnauthorized);
+      window.removeEventListener("dti:token-refreshed", handleTokenRefreshed);
+    };
   }, []);
 
   if (restoringSession) return <ThemeProvider><FullScreenLoader /></ThemeProvider>;

@@ -252,7 +252,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
     try {
       const { signedUrl } = await api.files.getSignedUrl(token, filePath);
       if (signedUrl) {
-        window.open(signedUrl, "_blank");
+        window.open(signedUrl, "_blank", "noopener,noreferrer");
       }
     } catch (err) {
       alert("Failed to retrieve file. Please try again.");

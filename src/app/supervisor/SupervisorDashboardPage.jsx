@@ -12,7 +12,7 @@ function getEmbedInfo(url) {
   if (!url) return null;
   const cleanUrl = url.trim();
 
-  const ytMatch = cleanUrl.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
+  const ytMatch = cleanUrl.match(/(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/i);
   if (ytMatch && ytMatch[1]) {
     const origin = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
     return {
@@ -21,7 +21,7 @@ function getEmbedInfo(url) {
     };
   }
 
-  const gdriveMatch = cleanUrl.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([^"&?\/\s]+)/i);
+  const gdriveMatch = cleanUrl.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([^"&?/\s]+)/i);
   if (gdriveMatch && gdriveMatch[1]) {
     return {
       type: 'iframe',

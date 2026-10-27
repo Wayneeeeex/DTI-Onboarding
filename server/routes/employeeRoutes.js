@@ -1,6 +1,7 @@
 import express from 'express';
 import { authenticate } from '../middlewares/authMiddleware.js';
 import { requireRole } from '../middlewares/requireRole.js';
+import { requireDevelopmentQa } from '../middlewares/requireDevelopmentQa.js';
 
 const router = express.Router();
 router.use(authenticate);
@@ -22,11 +23,11 @@ router.get('/quiz/:id', employeeController.getQuiz);
 router.post('/quiz/:id/submit', employeeController.submitQuiz);
 router.post('/trainings', employeeController.requestTraining);
 router.get('/trainings', employeeController.getTrainings);
-router.post('/qa/reset', employeeController.qaReset);
-router.post('/qa/complete-phase', employeeController.qaCompletePhase);
+router.post('/qa/reset', requireDevelopmentQa, employeeController.qaReset);
+router.post('/qa/complete-phase', requireDevelopmentQa, employeeController.qaCompletePhase);
 router.get('/homepage-config', employeeController.getHomepageConfig);
-router.post('/qa/complete-module', employeeController.qaCompleteModule);
-router.post('/qa/reject-requirement', employeeController.qaRejectRequirement);
+router.post('/qa/complete-module', requireDevelopmentQa, employeeController.qaCompleteModule);
+router.post('/qa/reject-requirement', requireDevelopmentQa, employeeController.qaRejectRequirement);
 router.patch('/meetings/:id/notes', employeeController.updateMeetingNotes);
 router.patch('/profile', employeeController.updateProfile);
 router.get('/calendar-events', employeeController.getCalendarEvents);

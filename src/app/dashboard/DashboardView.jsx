@@ -159,23 +159,11 @@ export default function DashboardView({
       const res = await api.employee.submitQuiz(token, activeQuiz.id, { answers: selectedAnswers });
       const sub = res.submission;
 
-      let correct = 0;
-      quizQuestions.forEach((q, idx) => {
-        const ans = selectedAnswers[idx];
-        if (q.options && q.options.length > 0) {
-          if (Number(ans) === q.answerIndex) correct++;
-        } else {
-          if (ans && q.correctAnswerText && String(ans).trim().toLowerCase() === String(q.correctAnswerText).trim().toLowerCase()) {
-            correct++;
-          }
-        }
-      });
-
       setQuizResult({
         score: sub.score,
         passed: sub.passed,
-        correct,
-        total: quizQuestions.length
+        correct: res.correct,
+        total: res.total
       });
 
       loadData();

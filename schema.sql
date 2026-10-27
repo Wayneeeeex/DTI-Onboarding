@@ -395,12 +395,12 @@ CREATE TABLE `UserDeletionAudit` (
     deletedByUserId VARCHAR(191) NULL,
     deletedByName VARCHAR(191) NULL,
     userRow JSON NOT NULL,
-    elatedRows JSON NULL,
-    elatedCounts JSON NULL,
+    relatedRows JSON NULL,
+    relatedCounts JSON NULL,
     deletedAt DATETIME(3) NOT NULL,
-    estoredAt DATETIME(3) NULL,
-    estoredByName VARCHAR(191) NULL,
+    restoredAt DATETIME(3) NULL,
+    restoredByName VARCHAR(191) NULL,
     PRIMARY KEY (id),
     INDEX UserDeletionAudit_deletedAt_idx(deletedAt),
-    INDEX UserDeletionAudit_restoredAt_idx(estoredAt)
+    INDEX UserDeletionAudit_restoredAt_idx(restoredAt)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

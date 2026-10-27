@@ -79,6 +79,7 @@ router.delete('/modules/:id', adminController.archiveModule);
 router.delete('/modules/:id/permanent', adminController.deleteModulePermanent);
 router.post('/modules/upload-url', adminController.generateModuleUploadUrl);
 router.put('/modules/:id/quiz', adminController.upsertQuiz);
+router.get('/modules/:id/quiz', adminController.getModuleQuiz);
 
 // Dashboard
 router.get('/dashboard/metrics', adminController.getMetrics);

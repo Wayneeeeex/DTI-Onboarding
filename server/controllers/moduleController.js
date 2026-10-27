@@ -2,6 +2,7 @@ import { query, queryOne, genId } from '../utils/db.js';
 import { z } from 'zod';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase } from '../services/phaseAdvancement.js';
+import { ownsUpload } from '../services/fileAccess.js';
 
 export async function getMyModules(req, res) {
   try {
@@ -84,6 +85,9 @@ export async function updateProgress(req, res) {
     );
     if (!mod) {
       return res.status(404).json({ error: 'Module not found' });
+    }
+    if (mod.type === 'QUIZ' && status === 'COMPLETED') {
+      return res.status(403).json({ error: 'Pass the quiz to complete this module' });
     }
     const now = new Date();
     if (mod.openAt && now < new Date(mod.openAt)) {
@@ -172,7 +176,8 @@ export async function generateUploadUrl(req, res) {
     }
 
     const { fileName } = parsed.data;
-    const filePath = `onboarding/${userId}/${id}/${Date.now()}_${fileName}`;
+    const safeFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const filePath = `onboarding/${userId}/${id}/${Date.now()}_${safeFileName}`;
 
     const { data, error } = await supabaseAdmin
       .storage
@@ -203,6 +208,17 @@ export async function submitModule(req, res) {
     }
 
     const { filePath } = parsed.data;
+    if (!ownsUpload(filePath, userId, id)) {
+      return res.status(403).json({ error: 'The file must belong to your module upload' });
+    }
+    const mod = await queryOne(`SELECT * FROM OnboardingModule WHERE id=? AND isArchived=false`, [id]);
+    if (!mod) return res.status(404).json({ error: 'Module not found' });
+    if (mod.type !== 'FILE_UPLOAD') {
+      return res.status(403).json({ error: 'This module does not accept file submissions' });
+    }
+    if (mod.openAt && new Date() < new Date(mod.openAt)) {
+      return res.status(403).json({ error: 'This module is not open yet' });
+    }
 
     const existing = await queryOne(
       `SELECT id FROM UserModuleProgress WHERE userId = ? AND moduleId = ?`,

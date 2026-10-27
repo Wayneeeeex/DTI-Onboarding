@@ -6,19 +6,15 @@ import { ensureUserSettings, shapeSettings } from '../services/userSettings.js';
 import { resolveStartDate } from '../services/startDate.js';
 import { computeProgressForUser } from '../services/progress.js';
 import { sendTwoFactorOtpEmail } from '../services/emailService.js';
+import { sessionCookieOptions } from '../services/sessionCookies.js';
 
 const isProd = process.env.NODE_ENV === 'production';
 
 async function issueSession(user, res) {
   const accessToken = generateAccessToken(user, res);
   const tokenId = newTokenId();
-  const refreshToken = generateRefreshToken(user.id, tokenId, res);
   await storeRefreshToken(user.id, tokenId);
-
-  res.cookie('refreshToken', refreshToken, {
-    httpOnly: true, secure: isProd, sameSite: isProd ? 'strict' : 'lax',
-    maxAge: 7 * 24 * 60 * 60 * 1000
-  });
+  generateRefreshToken(user.id, tokenId, res);
 
   const userData = {
     employeeId: user.employeeId, id: user.id, fullName: user.fullName,
@@ -218,22 +214,23 @@ export async function refresh(req, res) {
     const isValid = await isRefreshTokenValid(decoded.userId, decoded.tokenId);
     if (!isValid) return res.status(401).json({ error: 'Invalid refresh token' });
 
+    const user = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [decoded.userId]);
+    if (!user || (user.role === 'DEVELOPER' && process.env.NODE_ENV === 'production')) {
+      return res.status(401).json({ error: 'User no longer has access' });
+    }
     await revokeRefreshToken(decoded.userId, decoded.tokenId);
     const newToken = newTokenId();
-    const newRefreshToken = generateRefreshToken(decoded.userId, newToken, res);
     await storeRefreshToken(decoded.userId, newToken);
-
-    const user = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [decoded.userId]);
-    if (!user) return res.status(401).json({ error: 'User no longer exists' });
+    generateRefreshToken(decoded.userId, newToken, res);
 
     const newAccessToken = generateAccessToken(user, res);
-    res.cookie('refreshToken', newRefreshToken, {
-      httpOnly: true, secure: isProd, sameSite: isProd ? 'strict' : 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000
-    });
     res.json({ accessToken: newAccessToken });
   } catch (error) {
-    res.status(401).json({ error: 'Invalid or expired refresh token' });
+    if (['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name)) {
+      return res.status(401).json({ error: 'Invalid or expired refresh token' });
+    }
+    console.error('Session refresh error:', error);
+    res.status(503).json({ error: 'Session refresh is temporarily unavailable. Please try again.' });
   }
 }
 
@@ -246,8 +243,8 @@ export async function logout(req, res) {
       await revokeRefreshToken(decoded.userId, decoded.tokenId);
     }
   } catch {}
-  res.clearCookie('refreshToken');
-  res.clearCookie('accessToken');
+  res.clearCookie('refreshToken', sessionCookieOptions(req));
+  res.clearCookie('accessToken', sessionCookieOptions(req));
   res.json({ message: 'Logged out successfully' });
 }
 

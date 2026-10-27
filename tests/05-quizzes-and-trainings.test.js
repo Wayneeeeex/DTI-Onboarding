@@ -44,30 +44,21 @@ trainingsAndQaSuite.test('Peer Partner: Fetch assigned peer partner (null or use
   assertEqual(res.status, 200, 'Fetch peer partner should return 200');
 });
 
-trainingsAndQaSuite.test('QA Helper: Complete phase helper moves employee forward', async () => {
+trainingsAndQaSuite.test('QA Security: Employees cannot complete phases through QA helpers', async () => {
   const res = await apiRequest('/api/me/qa/complete-phase', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
     body: { phaseName: 'INTRODUCTION' }
   });
 
-  assertEqual(res.status, 200, 'QA complete-phase should return 200');
+  assertEqual(res.status, 403, 'Employees must not be allowed to fabricate completed phases');
 });
 
-trainingsAndQaSuite.test('QA Helper: Reset onboarding progress returns user to Phase 1', async () => {
+trainingsAndQaSuite.test('QA Security: Employees cannot reset onboarding through QA helpers', async () => {
   const res = await apiRequest('/api/me/qa/reset', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` }
   });
 
-  assertEqual(res.status, 200, 'QA reset should return 200');
-  assertEqual(res.body.success, true);
-
-  // Verify user is back in Phase 1
-  const checklistRes = await apiRequest('/api/me/checklist', {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  const currentPhase = checklistRes.body.checklist.find(p => p.isCurrent);
-  assert(currentPhase, 'Should have a current phase');
-  assertEqual(currentPhase.order, 1, 'Current phase after reset should be order 1');
+  assertEqual(res.status, 403, 'Employees must not be allowed to reset onboarding through QA tools');
 });

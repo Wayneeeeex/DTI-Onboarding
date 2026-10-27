@@ -6,6 +6,8 @@ import { parsePaging } from '../utils/paging.js';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
 import { buildCompletedDateResolver } from '../services/criterionCompletion.js';
+import { ownsUpload } from '../services/fileAccess.js';
+import { quizForEmployee, gradeQuiz } from '../services/quizGrading.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -221,6 +223,9 @@ export async function submitRequirement(req, res) {
     const userId = req.user.userId;
     const { filePath } = req.body;
     if (!filePath) return res.status(400).json({ error: 'filePath is required' });
+    if (!ownsUpload(filePath, userId, id)) {
+      return res.status(403).json({ error: 'The file must belong to your requirement upload' });
+    }
     const existing = await queryOne(`SELECT id FROM RequirementSubmission WHERE requirementId=? AND userId=?`, [id, userId]);
     if (existing) {
       await query(`UPDATE RequirementSubmission SET status='PENDING', filePath=?, feedback=NULL, submittedAt=NOW() WHERE id=?`, [filePath, existing.id]);
@@ -285,10 +290,13 @@ const DEFAULT_QUIZ = {
 export async function getQuiz(req, res) {
   try {
     const { id } = req.params;
+    const mod = await queryOne(`SELECT * FROM OnboardingModule WHERE id=? AND type='QUIZ' AND isArchived=false`, [id]);
+    if (!mod) return res.status(404).json({ error: 'Quiz module not found' });
+    if (mod.openAt && new Date() < new Date(mod.openAt)) {
+      return res.status(403).json({ error: 'This quiz is not open yet' });
+    }
     const quiz = await queryOne(`SELECT * FROM Quiz WHERE id=?`, [id]);
-    if (!quiz) return res.json({ quiz: { id, ...DEFAULT_QUIZ } });
-    quiz.questions = typeof quiz.questions === 'string' ? JSON.parse(quiz.questions) : quiz.questions;
-    res.json({ quiz });
+    res.json({ quiz: quizForEmployee(quiz || { id, ...DEFAULT_QUIZ }) });
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch quiz details' });
   }
@@ -299,33 +307,30 @@ export async function submitQuiz(req, res) {
     const { id } = req.params;
     const userId = req.user.userId;
     const { answers } = req.body;
-    if (!answers) return res.status(400).json({ error: 'answers field is required' });
+    const mod = await queryOne(`SELECT * FROM OnboardingModule WHERE id=? AND type='QUIZ' AND isArchived=false`, [id]);
+    if (!mod) return res.status(404).json({ error: 'Quiz module not found' });
+    if (mod.openAt && new Date() < new Date(mod.openAt)) {
+      return res.status(403).json({ error: 'This quiz is not open yet' });
+    }
 
-    let quiz = await queryOne(`SELECT * FROM Quiz WHERE id=?`, [id]);
-    let questions = quiz ? (typeof quiz.questions === 'string' ? JSON.parse(quiz.questions) : quiz.questions) : DEFAULT_QUIZ.questions;
+    const quiz = await queryOne(`SELECT * FROM Quiz WHERE id=?`, [id]);
+    const questions = quiz ? (typeof quiz.questions === 'string' ? JSON.parse(quiz.questions) : quiz.questions) : DEFAULT_QUIZ.questions;
+    let result;
+    try {
+      result = gradeQuiz(questions, answers);
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
+    }
+    const { correct, total, score, passed } = result;
 
     if (!quiz) {
       await query(`INSERT INTO Quiz (id, title, questions) VALUES (?,?,?)`, [id, DEFAULT_QUIZ.title, JSON.stringify(questions)]);
     }
 
-    let correct = 0;
-    questions.forEach((q, idx) => {
-      const ans = answers[idx];
-      if (q.options && q.options.length > 0) {
-        if (Number(ans) === Number(q.answerIndex)) correct++;
-      } else {
-        if (ans && q.correctAnswerText && String(ans).trim().toLowerCase() === String(q.correctAnswerText).trim().toLowerCase()) {
-          correct++;
-        }
-      }
-    });
-    const score = questions.length > 0 ? Math.round((correct / questions.length) * 100) : 100;
-    const passed = score >= 70;
-
     const quizSubId = genId();
     await query(`INSERT INTO QuizSubmission (id, quizId, userId, score, passed, answers, submittedAt) VALUES (?,?,?,?,?,?,NOW())`,
       [quizSubId, id, userId, score, passed, JSON.stringify(answers)]);
-    const submission = await queryOne(`SELECT * FROM QuizSubmission WHERE quizId=? AND userId=? ORDER BY submittedAt DESC LIMIT 1`, [id, userId]);
+    const submission = await queryOne(`SELECT * FROM QuizSubmission WHERE id=?`, [quizSubId]);
 
     if (passed) {
       const existing = await queryOne(`SELECT id FROM UserModuleProgress WHERE userId=? AND moduleId=?`, [userId, id]);
@@ -347,7 +352,7 @@ export async function submitQuiz(req, res) {
       }
     }
     await checkAndAdvancePhase(userId);
-    res.status(201).json({ submission });
+    res.status(201).json({ submission, correct, total });
   } catch (error) {
     console.error('submitQuiz error:', error.message);
     res.status(500).json({ error: 'Failed to submit quiz score', detail: error.message });

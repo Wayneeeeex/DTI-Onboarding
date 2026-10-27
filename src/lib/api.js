@@ -9,24 +9,101 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
+let currentToken;
+let sessionRevision = 0;
+let pendingRefresh = null;
+
+export function getSessionToken() {
+  if (currentToken !== undefined) return currentToken;
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function persistToken(token) {
+  currentToken = token;
+  try {
+    if (token) window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Sessions still work when browser storage is unavailable.
+  }
+}
+
+export function setSessionToken(token) {
+  sessionRevision += 1;
+  persistToken(token);
+}
+
+async function readResponse(res) {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+function refreshAccessToken(revision) {
+  if (pendingRefresh?.revision === revision) return pendingRefresh.promise;
+  const refresh = { revision };
+  refresh.promise = (async () => {
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: "POST", credentials: "include"
+    });
+    const payload = await readResponse(res);
+    if (!res.ok) throw new ApiError(payload?.error || "Unable to refresh session", res.status);
+    if (revision !== sessionRevision) throw new ApiError("Session has changed", 401);
+    if (!payload?.accessToken) throw new ApiError("Invalid refresh response", 502);
+    persistToken(payload.accessToken);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("dti:token-refreshed", { detail: payload.accessToken }));
+    }
+    return payload.accessToken;
+  })().finally(() => {
+    if (pendingRefresh === refresh) pendingRefresh = null;
+  });
+  pendingRefresh = refresh;
+  return refresh.promise;
+}
+
+function signalUnauthorized(revision) {
+  if (revision === sessionRevision && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("dti:unauthorized"));
+  }
+}
+
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const revision = sessionRevision;
+  const authenticated = !!options.headers?.Authorization;
+  let token = getSessionToken() || options.headers?.Authorization?.slice(7);
+  if (authenticated && currentToken === null) throw new ApiError("Session has ended", 401);
+  const send = () => fetch(`${API_BASE_URL}${path}`, {
     ...options,
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      ...(options.headers || {})
+      ...(options.headers || {}),
+      ...(authenticated ? { Authorization: `Bearer ${token}` } : {})
     }
   });
-  let payload = null;
-  try {
-    payload = await res.json();
-  } catch {
-    // non-JSON / empty response body
-  }
-  if (!res.ok) {
-    if (res.status === 401 && typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("dti:unauthorized"));
+  let res = await send();
+  if (res.status === 401 && authenticated && revision === sessionRevision) {
+    try {
+      // A concurrent request may already have replaced the expired token.
+      const latest = getSessionToken();
+      token = latest && latest !== token ? latest : await refreshAccessToken(revision);
+    } catch (error) {
+      if (error.status === 401) signalUnauthorized(revision);
+      throw error;
     }
+    if (revision !== sessionRevision) throw new ApiError("Session has changed", 401);
+    res = await send();
+  }
+  const payload = await readResponse(res);
+  if (!res.ok) {
+    if (res.status === 401 && authenticated) signalUnauthorized(revision);
     const message = payload?.message || payload?.error || `Request failed with status ${res.status}`;
     throw new ApiError(message, res.status);
   }
@@ -50,6 +127,13 @@ function qs(params) {
 }
 export const api = {
   auth: {
+    logout: async () => {
+      const inFlightRefresh = pendingRefresh?.promise;
+      setSessionToken(null);
+      // Wait for an older refresh response before clearing its cookies.
+      if (inFlightRefresh) await inFlightRefresh.catch(() => {});
+      return request("/auth/logout", { method: "POST" });
+    },
     // POST /api/auth/login  { email, password } -> { token, user }
     login: (email, password) => request("/auth/login", {
       method: "POST",
@@ -93,19 +177,6 @@ export const api = {
         currentPassword,
         newPassword
       })
-    })
-  },
-  settings: {
-    // GET /api/users/me/settings -> { settings }
-    get: token => request("/users/me/settings", {
-      method: "GET",
-      headers: authHeader(token)
-    }),
-    // PATCH /api/users/me/settings { email, twofa, ... } -> { settings }
-    update: (token, payload) => request("/users/me/settings", {
-      method: "PATCH",
-      headers: authHeader(token),
-      body: JSON.stringify(payload)
     })
   },
   onboarding: {
@@ -343,6 +414,9 @@ export const api = {
     }),
     updateHomepageConfig: (token, payload) => request("/admin/homepage-config", {
       method: "PATCH", headers: authHeader(token), body: JSON.stringify(payload)
+    }),
+    getQuiz: (token, moduleId) => request(`/admin/modules/${moduleId}/quiz`, {
+      method: "GET", headers: authHeader(token)
     }),
     saveQuiz: (token, moduleId, title, questions) => request(`/admin/modules/${moduleId}/quiz`, {
       method: "PUT",

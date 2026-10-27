@@ -281,15 +281,10 @@ export default function AdminModulesPage({ token }) {
     setQuizQuestions([]);
     setQuizModalOpen(true);
     try {
-      // Uses the employee-facing GET, which returns the 3-question DEFAULT_QUIZ
-      // placeholder when no Quiz row exists yet. Don't preload that placeholder
-      // into the builder — an admin would otherwise save DTI boilerplate as this
-      // module's questions. Start blank unless a real Quiz row came back.
-      const res = await api.employee.getQuiz(token, mod.id);
+      // The admin endpoint includes grading keys and starts new quizzes blank.
+      const res = await api.admin.getQuiz(token, mod.id);
       const questions = res?.quiz?.questions || [];
-      const isPlaceholder = questions.length === 3 &&
-        questions[0]?.question?.includes("primary focus");
-      setQuizQuestions(isPlaceholder ? [] : questions.map(normalizeQuestion));
+      setQuizQuestions(questions.map(normalizeQuestion));
     } catch (err) {
       console.error("[admin] failed to load quiz questions:", err);
       setQuizLoadError(err instanceof ApiError ? err.message : "Could not load existing questions. You can still build the quiz from scratch.");

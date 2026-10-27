@@ -139,13 +139,13 @@ export default function SuperviseesPage({ token, role }) {
     try {
       const res = await api.files.getSignedUrl(token, filePath);
       if (res?.signedUrl) {
-        window.open(res.signedUrl, "_blank");
+        window.open(res.signedUrl, "_blank", "noopener,noreferrer");
       } else {
-        window.open(filePath, "_blank");
+        alert("Unable to create a download link. Please try again.");
       }
     } catch (err) {
       console.warn("[supervisor] failed to get signed URL:", err);
-      window.open(filePath, "_blank");
+      alert(err?.message || "Unable to open this document. Please try again.");
     }
   };
 
