@@ -29,6 +29,7 @@ pnpm-debug.log*
 .env.development.local
 .env.test.local
 .env.production.local
+docker-compose.nas.yml
 
 # typescript
 *.tsbuildinfo

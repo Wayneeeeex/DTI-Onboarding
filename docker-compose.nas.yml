@@ -4,12 +4,10 @@ services:
     container_name: dti-mysql
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-DTI11SecurePass2026!}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in your environment or .env file}
       MYSQL_DATABASE: dti_onboarding
       MYSQL_USER: dti_admin
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-DTI11SecurePass2026!}
-    ports:
-      - "3306:3306"
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in your environment or .env file}
     volumes:
       - dti-mysql-data:/var/lib/mysql
       - ./schema.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -30,10 +28,10 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3000
-      - DATABASE_URL=mysql://dti_admin:${MYSQL_PASSWORD:-DTI11SecurePass2026!}@mysql:3306/dti_onboarding
-      - JWT_SECRET=${JWT_SECRET:-59e482fbc23c9f157917974a6fd4a97390c61662dddeaf8b5ef9e602d3f87ba09e2114a40651b4c3e7e71f96aa45ed02ea46f23cb656aa90761ebdbd77d1c965}
-      - JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET:-59e482fbc23c9f157917974a6fd4a97390c61662dddeaf8b5ef9e602d3f87ba09e2114a40651b4c3e7e71f96aa45ed02ea46f23cb656aa90761ebdbd77d1c965}
-      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-27471f4be4ddc97dab42d1c1c543e535b65f82c436c588e60310ebac9724b60d4350f7a1670dabff288875173a6511c0add3da53a7d201bdb14463e4c63bd519}
+      - DATABASE_URL=mysql://dti_admin:${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in your environment or .env file}@mysql:3306/dti_onboarding
+      - JWT_SECRET=${JWT_SECRET:?Set JWT_SECRET in your environment or .env file}
+      - JWT_ACCESS_SECRET=${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in your environment or .env file}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in your environment or .env file}
       - SUPABASE_URL=${SUPABASE_URL}
       - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
     volumes:
