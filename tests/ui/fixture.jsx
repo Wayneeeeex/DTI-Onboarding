@@ -11,6 +11,7 @@ import LoginView from '../../src/app/auth/LoginView';
 import ChangePasswordGate from '../../src/app/auth/ChangePasswordGate';
 import PrivacyNoticeModal from '../../src/components/PrivacyNoticeModal';
 import PhasesPage from '../../src/app/admin/PhasesPage';
+import EmployeeFixture from './employee-fixture';
 import '../../src/index.css';
 
 setSessionToken('desktop-ui-test-token');
@@ -25,6 +26,8 @@ function Harness() {
   const [confirmed, setConfirmed] = useState(0);
   const [showSettings, setShowSettings] = useState(true);
   const { notify, confirmAction, resetFeedback } = useFeedback();
+
+  if (scenario?.startsWith('journey-')) return <EmployeeFixture scenario={scenario} />;
 
   if (scenario === 'settings') return <>
     <button type="button" onClick={() => setShowSettings(false)}>Leave settings</button>

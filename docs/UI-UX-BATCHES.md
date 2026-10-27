@@ -3,7 +3,7 @@
 Mobile layout work is excluded. Each implementation batch stops for user approval
 before the next one begins.
 
-## Batch 1: shared desktop foundations (implemented; awaiting review)
+## Batch 1: shared desktop foundations (approved and pushed)
 
 - Nonblocking action messages across employee, supervisor, and admin screens.
 - Shared confirmation dialogs with explicit Cancel and action buttons.
@@ -15,15 +15,21 @@ before the next one begins.
   last confirmed values on failure; retry of the intended change.
 - Desktop browser tests with intercepted API requests; no real account changes.
 
-## Batch 2: employee journey (awaiting approval)
+## Batch 2: employee journey (implemented; awaiting review)
 
 - One clear next action on the dashboard, with revisions and upcoming work easy
   to find.
-- Accurate dashboard wording and sign-in controls whose behavior matches labels.
+- Time-appropriate dashboard greetings and accurate progress wording.
 - Plain checklist statuses and a clearer distinction between employee actions and
   steps awaiting review.
 - Upload instructions and feedback before and during submission.
 - User-specific lesson progress and a reliable continue-learning action.
+
+The "Remember this device" checkbox is unchanged at the user's request. Saved
+lesson positions are specific to the employee and this computer. Anonymous legacy
+positions are not inherited because their account ownership cannot be determined.
+Lesson completion is confirmed by the server through Finish or quiz grading;
+opening the last lesson does not itself complete a module.
 
 ## Batch 3: supervisor and admin workflows (awaiting approval)
 

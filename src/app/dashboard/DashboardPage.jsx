@@ -25,6 +25,7 @@ import { moduleIconMap, moduleAccent, formatShortDate } from "../../lib/utils";
 import StatusBadge from "../../components/ui/StatusBadge";
 import ModuleCard from "../../components/ModuleCard";
 import { useTheme } from "../../lib/ThemeContext";
+import { greetingForTime, selectNextStep, upcomingMeetings as getUpcomingMeetings } from "../../lib/employeeJourney";
 
 function getEmbedInfo(url) {
   if (!url) return null;
@@ -85,29 +86,38 @@ export default function DashboardPage({
   token,
   modules,
   meetings = [],
+  checklist = [],
   loadingModules,
   modulesError,
   onOpenModule,
   onViewAllModules,
-  onNavigate
+  onNavigate,
+  onNextStep
 }) {
   const { notify } = useFeedback();
   const { isDark } = useTheme();
   const hasModules = modules.length > 0;
+  const now = new Date();
+  const currentPhase = checklist.find(phase => phase.isCurrent);
+  const requirements = checklist.filter(phase => phase.order <= (currentPhase?.order ?? 0)).flatMap(phase => phase.requirements || []);
+  const revisions = requirements.filter(requirement => requirement.status === "REJECTED_NEEDS_REVISION");
+  const revisedModuleIds = new Set(revisions.map(requirement => requirement.moduleId).filter(Boolean));
+  const nextStep = selectNextStep({ modules, meetings, checklist, now });
   // Missed/postponed sessions are actionable too, so they belong alongside
   // rejected-requirement modules in Urgent Actions rather than sitting in the
   // meetings table unnoticed.
   const missedMeetings = meetings.filter(m =>
-    !m.completedAt && ["MISSED", "POSTPONED"].includes((m.status || "").toUpperCase())
+    !m.completedAt && ((m.status || "").toUpperCase() === "MISSED" ||
+      ((m.status || "").toUpperCase() === "POSTPONED" && new Date(String(m.scheduledAt || "").replace(" ", "T")) < now))
   );
   const urgentModules = modules.filter(m => m.status === "action-required");
-  const urgentCount = urgentModules.length + missedMeetings.length;
+  const urgentCount = revisions.length + urgentModules.filter(module => !revisedModuleIds.has(module.id)).length + missedMeetings.length;
   const completedCount = modules.filter(m => m.status === "completed").length;
-  const firstUrgent = urgentModules[0] || (missedMeetings[0] ? { title: missedMeetings[0].meetingType, desc: `This session was marked ${(missedMeetings[0].status || "").toLowerCase()}. Ask your supervisor to reschedule it.` } : null);
+  const firstUrgent = (revisions[0] ? { title: revisions[0].title, desc: revisions[0].feedback || "Review the requested changes in your checklist." } : null) || urgentModules[0] || (missedMeetings[0] ? { title: missedMeetings[0].meetingType, desc: `This session was marked ${(missedMeetings[0].status || "").toLowerCase()}. Ask your supervisor to reschedule it.` } : null);
   const hasProgress = typeof user.progressPercent === "number";
 
-  const upcomingMeetings = meetings.filter(m => m.completedAt === null);
-  const sortedUpcoming = [...upcomingMeetings].sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt));
+  const upcomingMeetings = getUpcomingMeetings(meetings, now);
+  const sortedUpcoming = upcomingMeetings;
   const nextMeeting = sortedUpcoming[0];
 
   const [activeVideoTab, setActiveVideoTab] = useState("welcome");
@@ -115,6 +125,18 @@ export default function DashboardPage({
   const [config, setConfig] = useState(null);
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [filterUrgent, setFilterUrgent] = useState(false);
+
+  const openUrgentActions = () => {
+    if (revisions.length > 0) {
+      if (onNextStep) onNextStep({ target: "checklist", requirementId: revisions[0].id });
+      else onNavigate?.("checklist");
+    } else if (urgentModules.length > 0) {
+      setFilterUrgent(true);
+      document.getElementById("modules-section")?.scrollIntoView({ behavior: "smooth" });
+    } else {
+      onNavigate?.(missedMeetings.length > 0 ? "meetings" : "checklist");
+    }
+  };
 
   useEffect(() => {
     const handleResize = () => {
@@ -183,7 +205,7 @@ export default function DashboardPage({
           margin: 0,
           lineHeight: 1.1
         }}>
-          Good morning, {(user.fullName || "there").split(" ")[0]}.
+          {greetingForTime(now)}, {(user.fullName || "there").split(" ")[0]}.
         </h1>
         <p style={{
           fontSize: 14,
@@ -191,13 +213,12 @@ export default function DashboardPage({
           marginTop: 6,
           fontWeight: 400
         }}>
-          {loadingModules ? "Loading your onboarding status…" : hasModules ? <>
+          {loadingModules ? "Loading your onboarding status…" : urgentCount > 0 ? <>
             You have{" "}
             <strong 
-              onClick={() => {
-                setFilterUrgent(true);
-                document.getElementById("modules-section")?.scrollIntoView({ behavior: "smooth" });
-              }}
+              role="button" tabIndex={0}
+              onClick={openUrgentActions}
+              onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openUrgentActions(); } }}
               style={{
                 color: C.red,
                 fontWeight: 700,
@@ -209,7 +230,7 @@ export default function DashboardPage({
               {urgentCount} urgent action{urgentCount === 1 ? "" : "s"}
             </strong>{" "}
             requiring your attention.
-          </> : "No onboarding modules have been assigned to you yet."}
+          </> : hasModules || checklist.length > 0 ? "Check your next step below to continue onboarding." : "Your onboarding team will assign your tasks here."}
         </p>
       </div>
       <div style={{
@@ -229,6 +250,24 @@ export default function DashboardPage({
         Start Date: {user.startDate ? formatShortDate(user.startDate) : "Not yet set"}
       </div>
     </div>
+    <section aria-label="Your next step" style={{
+      background: C.canvas, border: `1px solid ${C.seaFog}`, borderRadius: 18,
+      padding: "22px 24px", marginBottom: 28, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24
+    }}>
+      <div style={{ minWidth: 0 }}>
+        <h2 style={{ fontSize: 13, fontWeight: 700, color: C.slate, margin: "0 0 8px" }}>Your next step</h2>
+        <h3 style={{ fontSize: 19, color: C.midnight, margin: "0 0 6px", overflowWrap: "anywhere" }}>
+          {loadingModules ? "Loading your next step…" : modulesError ? "Your onboarding details are unavailable" : nextStep.title}
+        </h3>
+        <p style={{ fontSize: 13, color: C.slate, lineHeight: 1.6, margin: 0 }}>
+          {loadingModules ? "Checking your assigned tasks and submissions." : modulesError ? "Please reload your dashboard to try again." : nextStep.description}
+        </p>
+      </div>
+      {!loadingModules && !modulesError && <button type="button" className="ui-button-primary"
+        style={{ flexShrink: 0 }} onClick={() => onNextStep ? onNextStep(nextStep) : onNavigate?.(nextStep.target)}>
+        {nextStep.label}
+      </button>}
+    </section>
     {/* stat strip */}
     <div style={{
       display: "grid",
@@ -237,7 +276,7 @@ export default function DashboardPage({
       marginBottom: 28
     }}>
       {[{
-        label: "Tasks Complete",
+        label: "Modules Complete",
         value: hasModules ? `${completedCount}` : "—",
         sub: hasModules ? `of ${modules.length} modules` : "no modules yet",
         color: C.teal,
@@ -250,20 +289,17 @@ export default function DashboardPage({
         title: "Click to view modules"
       }, {
         label: "Urgent Actions",
-        value: hasModules ? `${urgentCount}` : "—",
-        sub: hasModules ? (urgentCount > 0 ? "click to view needed actions" : "all clear") : "no modules yet",
+        value: `${urgentCount}`,
+        sub: urgentCount > 0 ? "view items needing attention" : "no urgent actions",
         color: C.red,
-        bar: hasModules ? urgentCount / modules.length * 100 : 0,
+        bar: Math.min(100, urgentCount / Math.max(1, modules.length + requirements.length + missedMeetings.length) * 100),
         icon: AlertCircle,
-        onClick: () => {
-          setFilterUrgent(true);
-          document.getElementById("modules-section")?.scrollIntoView({ behavior: "smooth" });
-        },
+        onClick: openUrgentActions,
         title: "Click to filter urgent actions"
       }, {
         label: "Completion Rate",
         value: hasProgress ? `${user.progressPercent}%` : "—",
-        sub: hasProgress ? "above cohort avg." : "not available yet",
+        sub: hasProgress ? "overall onboarding progress" : "not available yet",
         color: C.signal,
         bar: hasProgress ? user.progressPercent : 0,
         icon: TrendingUp,
@@ -272,7 +308,7 @@ export default function DashboardPage({
       }, {
         label: "Steps Complete",
         value: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? `${user.stepsComplete} / ${user.stepsTotal}` : "—",
-        sub: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? `${Math.max(0, user.stepsTotal - user.stepsComplete)} steps remaining left (${user.stepsComplete} completed)` : "not available yet",
+        sub: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? `${Math.max(0, user.stepsTotal - user.stepsComplete)} steps remaining` : "not available yet",
         color: C.teal,
         bar: typeof user.stepsComplete === "number" && typeof user.stepsTotal === "number" ? user.stepsComplete / Math.max(user.stepsTotal, 1) * 100 : 0,
         icon: Layers,
@@ -938,7 +974,7 @@ export default function DashboardPage({
             marginBottom: 12
           }}>
             <AlertCircle size={9} />
-            {firstUrgent ? `Action Required — ${firstUrgent.title}` : hasModules ? "You're all caught up" : "Nothing to show yet"}
+            {firstUrgent ? `Action Required — ${firstUrgent.title}` : hasModules ? "Your onboarding" : "Nothing to show yet"}
           </div>
           <h2 style={{
             fontSize: 22,
@@ -948,7 +984,7 @@ export default function DashboardPage({
             margin: "0 0 8px",
             lineHeight: 1.2
           }}>
-            {firstUrgent ? firstUrgent.title : hasModules ? "Every milestone is on track" : "Your onboarding modules will appear here"}
+            {firstUrgent ? firstUrgent.title : hasModules ? "Review your onboarding checklist" : "Your onboarding modules will appear here"}
           </h2>
           <p style={{
             fontSize: 13,
@@ -957,7 +993,7 @@ export default function DashboardPage({
             lineHeight: 1.6,
             fontWeight: 400
           }}>
-            {firstUrgent ? firstUrgent.desc : hasModules ? "Keep checking back for new modules as your onboarding progresses." : "Once your team assigns onboarding tasks, they'll be listed above."}
+            {firstUrgent ? (firstUrgent.desc || firstUrgent.description || "Review your checklist for the requested changes.") : hasModules ? "Keep checking back for new modules as your onboarding progresses." : "Once your team assigns onboarding tasks, they'll be listed above."}
           </p>
           {/* Always rendered: the whole sentence used to be hidden behind a null check,
             leaving a blank gap for accounts with no recorded start date. */}
@@ -986,7 +1022,7 @@ export default function DashboardPage({
           gap: 10,
           flexShrink: 0
         }}>
-          <button style={{
+          <button type="button" onClick={openUrgentActions} style={{
             padding: "14px 28px",
             borderRadius: 24,
             border: `1px solid ${C.seaFog}`,

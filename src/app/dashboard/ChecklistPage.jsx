@@ -1,5 +1,5 @@
 import { useFeedback } from "../../lib/feedback";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { 
   CheckCircle2, 
   Clock, 
@@ -21,6 +21,8 @@ import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 import { formatShortDate } from "../../lib/utils";
+import { requirementStatusLabel } from "../../lib/employeeJourney";
+import FeedbackBanner from "../../components/ui/FeedbackBanner";
 
 const MEETING_LABELS = {
   ORIENTATION: "Orientation for New Employees",
@@ -33,7 +35,8 @@ const MEETING_LABELS = {
   OATH_TAKING: "Oath Taking ceremony"
 };
 
-export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, onOpenModule, refreshSignal }) {
+export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, onOpenModule, refreshSignal,
+  initialFocusRequirementId, onRequirementFocusHandled }) {
   const { notify } = useFeedback();
   const { isDark } = useTheme();
   const [loading, setLoading] = useState(true);
@@ -42,6 +45,10 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
   const [trainings, setTrainings] = useState([]);
   const [meetings, setMeetings] = useState([]);
   const [peerPartner, setPeerPartner] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [uploadStates, setUploadStates] = useState({});
+  const uploadBusy = useRef(false);
+  const loadVersion = useRef(0);
 
   // Accordion state
   const [expandedPhases, setExpandedPhases] = useState({});
@@ -86,6 +93,8 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
   };
 
   async function loadAllData() {
+    const version = ++loadVersion.current;
+    setLoadError(null);
     try {
       const [resChecklist, resJournals, resTrainings, resMeetings, resPeer] = await Promise.all([
         api.employee.getChecklist(token),
@@ -95,6 +104,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
         api.employee.getPeerPartner(token)
       ]);
 
+      if (version !== loadVersion.current) return false;
       setChecklist(resChecklist.checklist || []);
       setJournals(resJournals.journals || []);
       setTrainings(resTrainings.trainings || []);
@@ -115,22 +125,45 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
       if (onUpdateUser) {
         try {
           const { user: updatedUser } = await api.auth.me(token);
-          onUpdateUser(updatedUser);
+          if (version === loadVersion.current) onUpdateUser(updatedUser);
         } catch (e) {
           console.warn("Failed to sync global user profile:", e);
         }
       }
+      return true;
     } catch (err) {
       console.warn("Failed to load onboarding checklist data:", err);
+      if (version === loadVersion.current) setLoadError("We couldn't refresh your checklist. Please try again to see the latest status.");
+      return false;
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   }
 
   useEffect(() => {
     setLoading(true);
     loadAllData();
+    return () => { loadVersion.current++; };
   }, [token]);
+
+  useEffect(() => {
+    if (loading || !initialFocusRequirementId) return;
+    const phase = checklist.find(item => (item.requirements || []).some(requirement => requirement.id === initialFocusRequirementId));
+    if (!phase) return;
+    if (!expandedPhases[phase.id]) {
+      setExpandedPhases(previous => ({ ...previous, [phase.id]: true }));
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const row = document.getElementById(`requirement-${initialFocusRequirementId}`);
+      if (row) {
+        row.scrollIntoView({ block: "center" });
+        row.focus({ preventScroll: true });
+        onRequirementFocusHandled?.();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [loading, initialFocusRequirementId, checklist, expandedPhases, onRequirementFocusHandled]);
 
   // Reload when the parent signals fresh data (e.g. quiz submitted via the
   // global modal in DashboardView, which refreshes its own copy only).
@@ -146,18 +179,22 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
   };
 
   const handleFileUpload = async (reqId, e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || uploadBusy.current) return;
 
     if (file.size > 30 * 1024 * 1024) {
-      notify("File size exceeds maximum allowed size of 30MB.", "error");
+      setUploadStates(previous => ({ ...previous, [reqId]: { fileName: file.name, status: "error", message: "This file exceeds the 30 MB limit. Please choose a smaller file." } }));
       return;
     }
 
+    uploadBusy.current = true;
     setUploadingReqId(reqId);
+    setUploadStates(previous => ({ ...previous, [reqId]: { fileName: file.name, status: "uploading" } }));
     try {
       let uploadSuccess = false;
       let filePathResult = null;
+      let submission;
 
       // Strategy 1: Attempt Supabase Storage Signed Upload
       try {
@@ -184,7 +221,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
         const base64 = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
-          reader.onerror = reject;
+          reader.onerror = () => reject(new Error("The selected file could not be read. Please select it again."));
           reader.readAsDataURL(file);
         });
 
@@ -195,19 +232,28 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
         });
 
         filePathResult = uploadRes.path;
+        submission = uploadRes.submission;
         uploadSuccess = true;
       } else {
         // Confirm submission on server if signed upload succeeded
-        await api.employee.submitRequirement(token, reqId, filePathResult);
+        const submitted = await api.employee.submitRequirement(token, reqId, filePathResult);
+        submission = submitted.submission;
       }
+
+      if (!filePathResult || !submission?.id) throw new Error("The server did not confirm this submission. Please select the file again to retry.");
+      setChecklist(previous => previous.map(phase => ({ ...phase, requirements: phase.requirements.map(requirement =>
+        requirement.id === reqId ? { ...requirement, status: submission.status, filePath: filePathResult,
+          feedback: submission.feedback, submittedAt: submission.submittedAt, reviewedAt: submission.reviewedAt } : requirement) })));
+      setUploadStates(previous => ({ ...previous, [reqId]: { fileName: file.name, status: "submitted" } }));
 
       // Reload details to update criteria and status
       await loadAllData();
-      notify("File uploaded and submitted successfully!", "success");
+      notify("File submitted successfully.", "success");
     } catch (err) {
       console.error("[upload error]:", err);
-      notify(err.message || "Failed to submit document. Please try again.", "error");
+      setUploadStates(previous => ({ ...previous, [reqId]: { fileName: file.name, status: "error", message: err.message || "The file could not be submitted. Please select it again to retry." } }));
     } finally {
+      uploadBusy.current = false;
       setUploadingReqId(null);
     }
   };
@@ -274,6 +320,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
 
   return (
     <div style={{ fontFamily: "Figtree, sans-serif" }}>
+      {loadError && <FeedbackBanner onRetry={() => { setLoading(true); loadAllData(); }} retryLabel="Refresh checklist">{loadError}</FeedbackBanner>}
       {/* Upper Status Banner */}
       {currentPhase && (
         <div style={{
@@ -385,7 +432,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
 
                 <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
                   <span style={{ fontSize: 12, fontWeight: 700, color: C.slate }}>
-                    {phase.completedCrits}/{phase.totalCrits} Criteria Met
+                    {phase.completedCrits}/{phase.totalCrits} steps complete
                   </span>
                   {!isLocked && (
                     isExpanded ? <ChevronDown size={18} color={C.slate} /> : <ChevronRight size={18} color={C.slate} />
@@ -403,15 +450,17 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                   {/* Phase Document Submissions */}
                   {phase.requirements.length > 0 && (
                     <div style={{ marginTop: 20 }}>
-                      <h5 style={{ fontSize: 13, fontWeight: 800, color: C.midnight, marginBottom: 12 }}>Required Documents & Signatures</h5>
+                      <h5 style={{ fontSize: 13, fontWeight: 800, color: C.midnight, marginBottom: 12 }}>Your required tasks</h5>
                       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                         {phase.requirements.map(req => {
                           const hasUploaded = req.status !== "NOT_STARTED";
                           const isApproved = req.status === "APPROVED";
                           const isRejected = req.status === "REJECTED_NEEDS_REVISION";
+                          const upload = uploadStates[req.id];
+                          const isFileTask = req.type !== "MODULE_COMPLETION";
 
                           return (
-                            <div key={req.id} style={{
+                            <div key={req.id} id={`requirement-${req.id}`} tabIndex={-1} style={{
                               display: "flex",
                               justifyContent: "space-between",
                               alignItems: "center",
@@ -426,9 +475,15 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                 <FileText size={18} style={{ color: isApproved ? C.teal : C.slate }} />
                                 <div>
                                   <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight }}>{req.title}</div>
+                                  {isFileTask && !isApproved && <div id={`upload-help-${req.id}`} style={{ fontSize: 12, color: C.slate, marginTop: 4 }}>Maximum file size: 30 MB.</div>}
+                                  {req.status === "PENDING" && <div style={{ fontSize: 12, color: C.slate, marginTop: 4 }}>Your onboarding team will review this submission.</div>}
+                                  {upload && <div role={upload.status === "error" ? "alert" : "status"} style={{ fontSize: 12, marginTop: 6, color: upload.status === "error" ? C.red : C.slate, overflowWrap: "anywhere" }}>
+                                    {upload.status === "uploading" ? `Uploading: ${upload.fileName}…` :
+                                      upload.status === "submitted" ? `Submitted: ${upload.fileName}. ${requirementStatusLabel(req.status, req.type)}.` : `${upload.fileName}: ${upload.message}`}
+                                  </div>}
                                   {req.feedback && (
                                     <div style={{ fontSize: 11, color: C.red, marginTop: 2 }}>
-                                      Feedback: {req.feedback}
+                                      Reviewer feedback: {req.feedback}
                                     </div>
                                   )}
                                 </div>
@@ -452,7 +507,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                   color: isApproved ? C.teal : (isRejected ? C.red : (hasUploaded ? C.signal : C.slate)),
                                   padding: "3px 8px", borderRadius: 8, fontSize: 10, fontWeight: 800, textTransform: "uppercase"
                                 }}>
-                                  {req.status === "NOT_STARTED" ? "Not Submitted" : req.status.replace("_", " ")}
+                                  {requirementStatusLabel(req.status, req.type)}
                                 </span>
 
                                 {/* File Input / Take Quiz / Open Module Button if incomplete */}
@@ -483,7 +538,9 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                       </button>
                                     )
                                   ) : (
-                                    <label style={{
+                                    <div>
+                                    <button type="button" aria-describedby={`upload-help-${req.id}`} disabled={!!uploadingReqId}
+                                      onClick={() => document.getElementById(`upload-file-${req.id}`)?.click()} style={{
                                       background: isRejected ? C.red : (hasUploaded ? (isDark ? "#334155" : "#e2e8f0") : C.signal),
                                       border: `1px solid ${isRejected ? C.red : (hasUploaded ? C.seaFog : C.signal)}`,
                                       color: isRejected ? C.white : (hasUploaded ? C.midnight : C.white),
@@ -500,16 +557,17 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                       ) : (
                                         <>
                                           <Upload size={12} />
-                                          {isRejected ? "Re-upload File" : (hasUploaded ? "Replace File" : "Upload File")}
+                                          {isRejected ? "Upload revised file" : (hasUploaded ? "Replace submission" : "Upload document")}
                                         </>
                                       )}
-                                      <input 
+                                    </button>
+                                      <input id={`upload-file-${req.id}`} aria-label={`Upload document for ${req.title}`}
                                         type="file" 
-                                        disabled={uploadingReqId === req.id}
+                                        disabled={!!uploadingReqId}
                                         onChange={(e) => handleFileUpload(req.id, e)} 
                                         style={{ display: "none" }} 
                                       />
-                                    </label>
+                                    </div>
                                   )
                                 )}
                               </div>
@@ -523,7 +581,8 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                   {/* Phase Milestones & Quizzes */}
                   {phase.criteria.length > 0 && (
                     <div style={{ marginTop: 24 }}>
-                      <h5 style={{ fontSize: 13, fontWeight: 800, color: C.midnight, marginBottom: 12 }}>Required Milestones & Evaluation Criteria</h5>
+                      <h5 style={{ fontSize: 13, fontWeight: 800, color: C.midnight, marginBottom: 6 }}>Other onboarding steps</h5>
+                      <p style={{ fontSize: 12, color: C.slate, margin: "0 0 12px" }}>Complete your tasks above. Your onboarding team confirms document reviews, meetings, and milestones.</p>
                       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                         {phase.criteria.map(crit => {
                           return (
@@ -546,14 +605,17 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                 )}
                                 <div>
                                   <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight }}>
-                                    {crit.type === "REQUIREMENT_APPROVED" && (crit.requirementTitle ? `Approve: ${crit.requirementTitle}` : "Complete document requirement approval")}
-                                    {crit.type === "MILESTONE_COMPLETED" && `Complete Milestone: ${crit.targetRef}`}
-                                    {crit.type === "MEETING_COMPLETED" && `Conduct supervisor coaching sync: ${MEETING_LABELS[crit.targetRef] || (crit.targetRef || "").replace(/_/g, " ")}`}
+                                    {crit.type === "REQUIREMENT_APPROVED" && (crit.requirementTitle ? `Review of ${crit.requirementTitle}` : "Document review")}
+                                    {crit.type === "MILESTONE_COMPLETED" && `Milestone: ${(crit.targetRef || "").replace(/_/g, " ")}`}
+                                    {crit.type === "MEETING_COMPLETED" && `Attend: ${MEETING_LABELS[crit.targetRef] || (crit.targetRef || "").replace(/_/g, " ")}`}
                                     {crit.type === "JOURNAL_MIN_COUNT" && `Submit at least ${crit.minCount} journal entries`}
                                     {crit.type === "MODULE_COMPLETED" && `${crit.moduleType === "QUIZ" ? "Take & pass" : crit.moduleType === "VIDEO" ? "Watch & complete" : crit.moduleType === "DOCUMENT" ? "Read & complete" : "Complete"}: ${crit.moduleTitle || crit.targetRef}`}
                                   </div>
                                   <div style={{ fontSize: 10, color: crit.orphan ? C.red : C.slate, marginTop: 2, fontWeight: crit.orphan ? 700 : 400 }}>
-                                    {crit.orphan ? `⚠ Misconfigured — points at "${crit.targetRef}", which matches no requirement. Please contact your admin.` : crit.details}
+                                    {crit.orphan ? "This task is unavailable. Please contact your onboarding team." :
+                                      crit.type === "REQUIREMENT_APPROVED" ? "Your onboarding team reviews the document after you submit it." :
+                                      crit.type === "MEETING_COMPLETED" ? "Your supervisor records attendance after the meeting." :
+                                      crit.type === "MILESTONE_COMPLETED" ? "Your onboarding team confirms this milestone." : crit.details}
                                   </div>
                                 </div>
                               </div>
@@ -632,10 +694,13 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
                                           {crit.moduleType === "VIDEO" ? "Watch now" : "Open now"}
                                         </button>
                                       ) : !crit.isMet && (
-                                        <span style={{ fontSize: 11, color: C.slate, fontWeight: 700, fontStyle: "italic" }}>Awaiting completion</span>
+                                        <span style={{ fontSize: 11, color: C.slate, fontWeight: 700, fontStyle: "italic" }}>Not completed</span>
                                       )
                                     ) : !crit.isMet && (
-                                      <span style={{ fontSize: 11, color: C.slate, fontWeight: 700, fontStyle: "italic" }}>Awaiting completion</span>
+                                      <span style={{ fontSize: 11, color: C.slate, fontWeight: 700, fontStyle: "italic" }}>{
+                                        crit.type === "REQUIREMENT_APPROVED" ? requirementStatusLabel(phase.requirements.find(requirement => requirement.id === crit.targetRef)?.status || "NOT_STARTED") :
+                                          crit.type === "MEETING_COMPLETED" ? "Attendance pending" : crit.type === "MILESTONE_COMPLETED" ? "Team confirmation pending" : "Not completed"
+                                      }</span>
                                     )}
                                   </>
                                 )}

@@ -286,6 +286,15 @@ useEffect(() => {
   // The bottom sheet â€” opened from a module card on the employee Dashboard only.
   const [selectedModule, setSelectedModule] = useState(null);
   const [focusModuleId, setFocusModuleId] = useState(null);
+  const [focusRequirementId, setFocusRequirementId] = useState(null);
+
+  function handleNextStep(step) {
+    if (step.moduleId) setFocusModuleId(step.moduleId);
+    if (step.requirementId) setFocusRequirementId(step.requirementId);
+    setActivePage(step.target);
+  }
+
+  const handleRequirementFocusHandled = useCallback(() => setFocusRequirementId(null), []);
 
   function handleViewFullDetails(mod) {
     setSelectedModule(null);
@@ -322,9 +331,9 @@ useEffect(() => {
     // is expected to surface as data/flags within these pages, not a
     // separate route, once the backend exposes that field).
     content = {
-      dashboard: <DashboardPage user={user} token={token} modules={modules} meetings={meetings} loadingModules={loadingModules || loadingMeetings} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} onNavigate={setActivePage} />,
-      modules: <ModulesPage token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
-      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} refreshSignal={checklistRefresh} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
+      dashboard: <DashboardPage user={user} token={token} modules={modules} meetings={meetings} checklist={checklist} loadingModules={loadingModules || loadingMeetings} modulesError={modulesError} onOpenModule={setSelectedModule} onViewAllModules={() => setActivePage("modules")} onNavigate={setActivePage} onNextStep={handleNextStep} />,
+      modules: <ModulesPage token={token} userId={user.id} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
+      checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} refreshSignal={checklistRefresh} initialFocusRequirementId={focusRequirementId} onRequirementFocusHandled={handleRequirementFocusHandled} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       calendar: <CalendarPage token={token} modules={modules} meetings={meetings} events={calendarEvents} journals={journals} onEventsChanged={loadData} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,
@@ -340,7 +349,7 @@ useEffect(() => {
       "admin-modules": <AdminModulesPage token={token} />,
       phases: <PhasesPage token={token} />,
       homepageConfig: <HomepageConfigPage token={token} onNavigate={setActivePage} />,
-      modules: <ModulesPage token={token} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
+      modules: <ModulesPage token={token} userId={user.id} modules={modules} loadingModules={loadingModules} modulesError={modulesError} initialSelectedId={focusModuleId} onFocusHandled={() => setFocusModuleId(null)} onStartQuiz={startQuiz} onRefreshModules={loadData} />,
       checklist: <ChecklistPage token={token} user={user} onUpdateUser={onUpdateUser} onStartQuiz={startQuiz} refreshSignal={checklistRefresh} onOpenModule={(moduleId) => { setFocusModuleId(moduleId); setActivePage("modules"); }} />,
       meetings: <EmployeeMeetingsPage token={token} user={user} />,
       profile: <ProfilePage user={user} onSaveProfile={handleSaveProfile} />,

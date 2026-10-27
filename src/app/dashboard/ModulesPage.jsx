@@ -1,5 +1,5 @@
 import { useFeedback } from "../../lib/feedback";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { ArrowLeft, FileText, ChevronRight, Download, Loader2, Lock } from "lucide-react";
 import { useTheme } from "../../lib/ThemeContext";
 import { C, shadow } from "../../lib/theme";
@@ -8,9 +8,12 @@ import StatusBadge from "../../components/ui/StatusBadge";
 import ModuleCard from "../../components/ModuleCard";
 import VideoWatchGate, { getModuleVideoUrl } from "../../components/VideoWatchGate";
 import { api } from "../../lib/api";
+import { readLearningProgress, writeLearningProgress } from "../../lib/learningProgress";
+import FeedbackBanner from "../../components/ui/FeedbackBanner";
 
 export default function ModulesPage({
   token,
+  userId,
   modules,
   loadingModules,
   modulesError,
@@ -26,9 +29,17 @@ export default function ModulesPage({
   const [maxReachedStep, setMaxReachedStep] = useState(0);
   const [completing, setCompleting] = useState(false);
   const [watchedVideoId, setWatchedVideoId] = useState(null);
-  const selected = modules.find(m => m.id === selectedId) || null;
+  const [resumeStep, setResumeStep] = useState(0);
+  const [localSaveProblem, setLocalSaveProblem] = useState(false);
+  const [syncError, setSyncError] = useState(null);
+  const [startedIds, setStartedIds] = useState(() => new Set());
+  const statusRequest = useRef(null);
+  const viewVersion = useRef(0);
+  const rawSelected = modules.find(m => m.id === selectedId) || null;
+  const selected = rawSelected && startedIds.has(rawSelected.id) && rawSelected.status === "not-started"
+    ? { ...rawSelected, status: "in-progress" } : rawSelected;
   // Video-ended gate: VIDEO modules with a playable file stay locked until watched.
-  const videoGateBlocking = !!selected && !!getModuleVideoUrl(selected) && watchedVideoId !== selected.id;
+  const videoGateBlocking = !!selected && selected.status !== "completed" && !!getModuleVideoUrl(selected) && watchedVideoId !== selected.id;
 
   function getLessonsList(mod) {
     if (!mod) return [];
@@ -39,31 +50,39 @@ export default function ModulesPage({
     return Array.isArray(raw) ? raw : [];
   }
 
-  const selectedLessons = getLessonsList(selected);
+  const selectedLessons = useMemo(() => getLessonsList(rawSelected),
+    [rawSelected?.id, rawSelected?.content, rawSelected?.lessons, rawSelected?.tasks]);
   const totalSteps = selectedLessons.length;
+  const lessonRevision = JSON.stringify(selectedLessons);
 
-  // Restore maxReachedStep from localStorage / status whenever selectedId changes
+  // Anonymous legacy positions are deliberately not reused across accounts.
   useEffect(() => {
+    viewVersion.current++;
+    statusRequest.current = null;
+    setSyncError(null);
+    setLocalSaveProblem(false);
     if (!selected) {
       setActiveStep(0);
       setMaxReachedStep(0);
-      return;
+      setResumeStep(0);
+    } else {
+      const saved = readLearningProgress(userId, selected.id, selectedLessons);
+      const completed = selected.status === "completed" || selected.status === "COMPLETED";
+      setMaxReachedStep(completed ? totalSteps : saved.furthest);
+      setResumeStep(saved.step);
+      setActiveStep(completed ? 0 : saved.step);
     }
-    const contentObj = typeof selected.content === "string" 
-      ? (() => { try { return JSON.parse(selected.content); } catch { return {}; } })()
-      : (selected.content || {});
-    const rawLessons = selected.lessons || contentObj.lessons || selected.tasks || contentObj.tasks || [];
-    const total = Array.isArray(rawLessons) ? rawLessons.length : 0;
-    const isCompleted = selected.status === "completed" || selected.status === "COMPLETED";
+    return () => { viewVersion.current++; };
+  }, [selectedId, userId, lessonRevision]);
 
-    const storageKey = `dti_step_progress_${selected.id}`;
-    const stored = localStorage.getItem(storageKey);
-    const savedMax = stored ? parseInt(stored, 10) : 0;
+  useEffect(() => { setStartedIds(new Set()); }, [userId]);
 
-    const initialMax = isCompleted ? Math.max(total, 1) : Math.max(savedMax, 0);
-    setMaxReachedStep(initialMax);
-    setActiveStep(0);
-  }, [selectedId, selected?.status]);
+  useEffect(() => {
+    if (selected?.status === "completed") {
+      setMaxReachedStep(totalSteps);
+      setSyncError(null);
+    }
+  }, [selected?.status, totalSteps]);
 
   useEffect(() => {
     if (!initialSelectedId) return;
@@ -74,34 +93,35 @@ export default function ModulesPage({
     }
   }, [initialSelectedId, modules]);
 
-  const handleStepChange = (newStep) => {
+  const syncStartedStatus = () => {
+    if (!selected || selected.status === "completed" || selected.status === "in-progress" || startedIds.has(selected.id) || !token) return Promise.resolve();
+    if (statusRequest.current) return statusRequest.current;
+    const version = viewVersion.current;
+    const moduleId = selected.id;
+    setSyncError(null);
+    const request = api.onboarding.updateProgress(token, moduleId, { status: "IN_PROGRESS" })
+      .then(() => {
+        if (version === viewVersion.current) setStartedIds(previous => new Set([...previous, moduleId]));
+      }).catch(error => {
+        if (version === viewVersion.current) setSyncError(error.message || "Unable to update your module status.");
+      }).finally(() => {
+        if (statusRequest.current === request) statusRequest.current = null;
+      });
+    statusRequest.current = request;
+    return request;
+  };
+
+  const handleStepChange = newStep => {
+    if (!selected || selected.status === "locked" || completing || newStep < 0 || newStep > totalSteps) return;
+    if (selected.status !== "completed" && newStep > maxReachedStep + 1) return;
     setActiveStep(newStep);
-
-    if (selected && newStep > maxReachedStep) {
-      setMaxReachedStep(newStep);
-
-      const storageKey = `dti_step_progress_${selected.id}`;
-      localStorage.setItem(storageKey, String(newStep));
-
-      const contentObj = typeof selected.content === "string" 
-        ? (() => { try { return JSON.parse(selected.content); } catch { return {}; } })()
-        : (selected.content || {});
-      const rawLessons = selected.lessons || contentObj.lessons || selected.tasks || contentObj.tasks || [];
-      const total = Array.isArray(rawLessons) ? rawLessons.length : 0;
-      const isCompleted = total > 0 && newStep >= total;
-
-      // Video-ended gate applies to lesson stepping too: reaching the last
-      // lesson of an unwatched VIDEO module only records IN_PROGRESS.
-      const gated = !!getModuleVideoUrl(selected) && watchedVideoId !== selected.id;
-
-      // Non-blocking silent background API sync (0ms UI latency, no dashboard re-render)
-      if (token) {
-        api.onboarding.updateProgress(token, selected.id, {
-          status: (isCompleted && !gated) ? "COMPLETED" : "IN_PROGRESS"
-        }).catch(err => {
-          console.warn("Background step progress sync warning:", err);
-        });
-      }
+    if (newStep > 0) {
+      const furthest = Math.max(maxReachedStep, newStep);
+      setMaxReachedStep(furthest);
+      setResumeStep(newStep);
+      setLocalSaveProblem(!writeLearningProgress(userId, selected.id, selectedLessons, { step: newStep, furthest }));
+      // Viewing a lesson records activity; only Finish or a passing quiz completes it.
+      if (selected.status !== "completed") syncStartedStatus();
     }
   };
 
@@ -112,6 +132,7 @@ export default function ModulesPage({
     if (activeStep < totalSteps) {
       return (
         <button
+          disabled={completing}
           onClick={() => handleStepChange(activeStep + 1)}
           style={{
             padding: "12px 26px", borderRadius: 20, border: "none",
@@ -123,6 +144,9 @@ export default function ModulesPage({
           Next Lesson ({activeStep + 1}/{totalSteps}) →
         </button>
       );
+    }
+    if (selected.type === "QUIZ" && selected.status !== "completed") {
+      return <button type="button" className="ui-button-primary" onClick={() => onStartQuiz?.(selected.id)}>Take quiz</button>;
     }
     return (
       <button
@@ -235,7 +259,7 @@ export default function ModulesPage({
     if (totalSteps > 0) {
       return (
         <button
-          onClick={() => handleStepChange(1)}
+          onClick={() => handleStepChange(resumeStep || 1)}
           style={{
             padding: "14px 32px", borderRadius: 24, border: "none",
             background: C.signal, color: C.canvas, fontFamily: "Figtree, sans-serif",
@@ -243,7 +267,7 @@ export default function ModulesPage({
             display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "fit-content"
           }}
         >
-          Start Module & Go to Lesson 1 <ChevronRight size={16} />
+          {selected.status === "completed" ? "Review module" : resumeStep > 0 ? "Continue learning" : "Start learning"} <ChevronRight size={16} />
         </button>
       );
     }
@@ -278,14 +302,11 @@ export default function ModulesPage({
     }
     setCompleting(true);
     try {
-      const storageKey = `dti_step_progress_${selected.id}`;
-      const total = selectedLessons.length > 0 ? selectedLessons.length : 1;
-      localStorage.setItem(storageKey, String(total));
-      setMaxReachedStep(total);
-
-      if (token) {
-        await api.onboarding.updateProgress(token, selected.id, { status: "COMPLETED" });
-      }
+      await statusRequest.current;
+      if (!token) throw new Error("Please sign in before completing this module.");
+      await api.onboarding.updateProgress(token, selected.id, { status: "COMPLETED" });
+      setMaxReachedStep(totalSteps);
+      writeLearningProgress(userId, selected.id, selectedLessons, { step: totalSteps, furthest: totalSteps });
       await onRefreshModules?.();
       setSelectedId(null);
       notify(`🎉 "${selected.title}" marked as completed!`, "success");
@@ -315,7 +336,7 @@ export default function ModulesPage({
     const currentLesson = currentLessonIndex >= 0 && currentLessonIndex < totalSteps ? lessonsList[currentLessonIndex] : null;
 
     return <div style={{ fontFamily: "Figtree, sans-serif" }}>
-        <button onClick={() => { setSelectedId(null); setActiveStep(0); }} style={{
+        <button disabled={completing} onClick={() => { setSelectedId(null); setActiveStep(0); }} style={{
           background: "none", border: "none", cursor: "pointer", color: C.signal,
           fontFamily: "Figtree, sans-serif", fontSize: 13, fontWeight: 600,
           display: "flex", alignItems: "center", gap: 6, marginBottom: 20
@@ -344,12 +365,23 @@ export default function ModulesPage({
           </div>
         </div>
 
+        {syncError && <FeedbackBanner onRetry={syncStartedStatus} retryLabel="Retry status update">
+          {syncError} You can continue reading; your saved place is kept separately on this computer.
+        </FeedbackBanner>}
+        {totalSteps > 0 && <p role="status" style={{ fontSize: 12, color: C.slate, margin: "0 0 16px" }}>
+          {localSaveProblem ? "Your place could not be saved on this computer. You can continue while this page is open." :
+            resumeStep > 0 ? `Last viewed: Lesson ${resumeStep} of ${totalSteps}. Your place is saved on this computer.` :
+              "Your place will be saved on this computer as you view lessons."}
+        </p>}
+        {videoGateBlocking && activeStep > 0 && <p style={{ fontSize: 12, color: C.slate }}>Watch the module video in Overview before finishing.</p>}
+
         {/* Step Navigation Pills Stepper */}
         {totalSteps > 0 && (
           <div style={{
             display: "flex", alignItems: "center", gap: 8, overflowX: "auto", paddingBottom: 8, marginBottom: 24, maxWidth: 720
           }}>
             <button
+              disabled={completing}
               onClick={() => handleStepChange(0)}
               style={{
                 padding: "7px 14px", borderRadius: 20,
@@ -668,6 +700,7 @@ export default function ModulesPage({
 {/* Bottom Stepper Controls */}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
               <button
+                disabled={completing}
                 onClick={() => handleStepChange(Math.max(0, activeStep - 1))}
                 style={{
                   padding: "12px 22px", borderRadius: 20, border: `1px solid ${C.seaFog}`,
