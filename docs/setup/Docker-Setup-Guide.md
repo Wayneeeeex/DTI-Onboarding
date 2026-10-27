@@ -26,7 +26,8 @@ docker compose version
    # Copy the example env file to create your own local .env
    cp .env.example .env
    ```
-   Open `.env` and fill in any required variables (such as `DATABASE_URL` if you are connecting to a remote Supabase instance, or `JWT_SECRET`).
+    Open `.env` and fill in the MySQL `DATABASE_URL` and required JWT secrets.
+    Supabase storage and SMTP settings are separate optional services.
 
 ## 3. Running the Docker Environment
 
@@ -42,14 +43,15 @@ docker compose -f docker-compose.dev.yml up -d
 
 ### What is running?
 
-When you run the command above, Docker starts two containers:
-1. **Redis (`redis-dev`):** An in-memory database used for rate-limiting our API. It is mapped to port `6379`.
-2. **Backend API (`dti-backend`):** A Node.js container running our Express server (`npm run dev:server`). It maps port `3000` from the container to `3000` on your local machine.
+The development Compose file defines three containers:
+1. **MySQL (`mysql-dev`):** The application database, mapped to port `3306`, with persistent volume data.
+2. **Redis (`redis-dev`):** A retained development service on port `6379`; current refresh tokens use MySQL and auth rate limits use in-memory storage, not Redis.
+3. **Backend API (`dti-backend`):** A Node.js container running our Express server (`npm run dev:server`). It maps port `3000` from the container to `3000` on your local machine.
    - *Note on volumes:* The container mounts your local directory `.:/app`. This means any changes you make to the backend code in your editor will instantly reflect inside the container, and `nodemon` will automatically restart the server for you!
 
 ## 4. Running the Frontend (React / Vite)
 
-Since our Docker Compose file currently handles the Backend API and Redis, you will need to run the Vite frontend development server locally on your host machine.
+The development Compose file handles the database and backend services; run the Vite frontend development server locally on your host machine.
 
 Open a new terminal window, ensure you have Node.js installed, and run:
 
@@ -82,7 +84,7 @@ Here are some common commands you might need during development:
   docker compose -f docker-compose.dev.yml down
   ```
 
-- **Completely wipe the containers and the Redis volume data:**
+- **Destructive: remove the containers and ALL Compose-managed volume data, including MySQL. Use only for disposable development data, never to update the OCR feature:**
   ```bash
   docker compose -f docker-compose.dev.yml down -v
   ```
@@ -92,11 +94,38 @@ Here are some common commands you might need during development:
   docker compose -f docker-compose.dev.yml up -d --build
   ```
 
-## 6. Database Migrations (Prisma)
+## 6. Database migrations (MySQL)
 
-If you pull new code that includes Prisma schema changes, you need to run the migrations. Since Prisma interacts directly with your PostgreSQL database (e.g., Supabase), you can run this command directly from your local terminal:
+The application uses raw SQL through `mysql2`, not Prisma migrations or PostgreSQL.
+`schema.sql` is the source of truth; existing databases need the relevant manual
+files under `migrations/`. Do not rerun the whole schema against an existing database.
 
-```bash
-npx prisma migrate dev
+PDF imports require `012-add-auth-session-limits.sql` followed by
+`013-add-user-import-drafts.sql`. Apply each only to the intended application
+database before enabling imports. For a local MySQL client, for example:
+
+```sh
+mysql -h 127.0.0.1 -u root -p dti11_dev < migrations/013-add-user-import-drafts.sql
 ```
-*(Make sure your `.env` is correctly pointing to your development database).*
+
+If the database is not `dti11_dev`, use the database from the backend's actual
+`DATABASE_URL`. The new table stores preview ownership/confirmation metadata,
+not PDF contents or extracted text.
+
+## 7. Optional local PDF/OCR worker
+
+The PDF import feature uses a separate opt-in worker, not HeRO AI. Its Docker
+image contains Poppler and Tesseract, with no database credentials or published
+host port. It is not started by the existing development commands.
+
+Build without changing running services:
+
+```sh
+docker compose -f docker-compose.dev.yml -f docker-compose.ocr.yml config --quiet
+docker compose -f docker-compose.dev.yml -f docker-compose.ocr.yml build pdf-ocr
+```
+
+Activation and backend integration require approval. The portal's PDF import
+window reports scanning unavailable until the migration, worker, and backend
+connection are ready. See [Single-employee PDF account creation](../features/PDF-User-Import.md#part-2-local-pdfocr-worker)
+for the internal protocol, limits, cleanup, configuration, and NAS differences.

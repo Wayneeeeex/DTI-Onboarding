@@ -126,10 +126,21 @@ async function sendMail({ to, subject, html, text }) {
 /**
  * 2.1 Account Creation Welcome Email
  */
+function escapeEmailHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
+}
+
 export async function sendWelcomeEmail({ to, employeeName, username, password, systemUrl = SYSTEM_URL }) {
   const subject = 'Onboarding Account Details';
+  // Reviewed PDF text is still untrusted content, not email markup.
+  const nameHtml = escapeEmailHtml(employeeName || 'Employee');
+  const usernameHtml = escapeEmailHtml(username || to);
+  const passwordHtml = escapeEmailHtml(password);
+  const systemUrlHtml = escapeEmailHtml(systemUrl);
   const content = `
-    <h2 style="font-size: 18px; color: #0b3658; margin-top: 0;">Dear ${employeeName || 'Employee'},</h2>
+    <h2 style="font-size: 18px; color: #0b3658; margin-top: 0;">Dear ${nameHtml},</h2>
     <p style="font-size: 14px; line-height: 1.6; color: #334155;">
       Welcome to DTI 11! Your onboarding account has been created. Please see your account details below:
     </p>
@@ -137,9 +148,9 @@ export async function sendWelcomeEmail({ to, employeeName, username, password, s
     <div class="card">
       <div class="card-title">Account Credentials</div>
       <div style="font-size: 14px; line-height: 1.8; color: #1e293b;">
-        <div><strong>Username:</strong> <code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px;">${username || to}</code></div>
-        <div><strong>Temporary Password:</strong> <code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px;">${password}</code></div>
-        <div><strong>Access Link:</strong> <a href="${systemUrl}" style="color: #4e9ad9; word-break: break-all;">${systemUrl}</a></div>
+        <div><strong>Username:</strong> <code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px;">${usernameHtml}</code></div>
+        <div><strong>Temporary Password:</strong> <code style="background: #e2e8f0; padding: 2px 6px; border-radius: 4px;">${passwordHtml}</code></div>
+        <div><strong>Access Link:</strong> <a href="${systemUrlHtml}" style="color: #4e9ad9; word-break: break-all;">${systemUrlHtml}</a></div>
       </div>
     </div>
 
@@ -148,7 +159,7 @@ export async function sendWelcomeEmail({ to, employeeName, username, password, s
     </div>
 
     <div style="text-align: center; margin: 24px 0;">
-      <a href="${systemUrl}" class="btn">Log In to Onboarding Portal</a>
+      <a href="${systemUrlHtml}" class="btn">Log In to Onboarding Portal</a>
     </div>
 
     <p style="font-size: 13px; line-height: 1.6; color: #475569; margin-top: 24px;">

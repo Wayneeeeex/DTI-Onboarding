@@ -21,3 +21,4 @@ Welcome to the developer wiki for the **DTI 11 Onboarding Web Application**. Thi
 | [API Reference](./docs/API-Reference.md) | All API endpoints, request/response shapes |
 | [Branching & Git Workflow](./docs/Branching-and-Git-Workflow.md) | Branch naming, commit conventions, PR process |
 | [Coding Standards & Conventions](./docs/Coding-Standards-and-Conventions.md) | Naming rules, patterns, and best practices |
+| [Single-employee PDF account creation](./docs/features/PDF-User-Import.md) | Local OCR, editable single-employee review, confirmation safeguards, and deployment prerequisites |

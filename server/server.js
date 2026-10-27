@@ -27,6 +27,7 @@ import userRoutes from './routes/userRoutes.js';
 import fileRoutes from './routes/fileRoutes.js';
 import heroaiRoutes from './routes/heroaiRoutes.js';
 import { initCronJobs } from './services/cronService.js';
+import { startUserImportCleanup } from './services/userImportDrafts.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,8 +41,16 @@ app.use(helmet({
 }));
 app.use(compression());
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', credentials: true }));
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+const jsonBody = express.json({ limit: '50mb' });
+const urlencodedBody = express.urlencoded({ limit: '50mb', extended: true });
+// PDF import bodies are parsed only AFTER admin/session authorization, with
+// their own raw-PDF and small confirmation limits. Other routes keep their limits.
+const isUserImport = req => {
+  const pathname = req.path.toLowerCase();
+  return pathname === '/api/admin/user-imports' || pathname.startsWith('/api/admin/user-imports/');
+};
+app.use((req, res, next) => isUserImport(req) ? next() : jsonBody(req, res, next));
+app.use((req, res, next) => isUserImport(req) ? next() : urlencodedBody(req, res, next));
 app.use(cookieParser());
 
 // Serve static uploaded files fallback
@@ -51,6 +60,7 @@ app.use('/uploads', express.static(path.join(__dirname, './uploads')));
 
 // Initialize Cron Jobs
 initCronJobs();
+startUserImportCleanup();
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);

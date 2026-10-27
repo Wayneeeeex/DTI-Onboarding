@@ -2,18 +2,16 @@ import { query, queryOne } from '../utils/db.js';
 import bcrypt from 'bcryptjs';
 import { supabaseAdmin } from '../utils/supabaseAdmin.js';
 import { checkAndAdvancePhase, matchesMeetingType, MEETING_LABELS } from '../services/phaseAdvancement.js';
-import { ensureUserSettings } from '../services/userSettings.js';
 import { buildCompletedDateResolver } from '../services/criterionCompletion.js';
 import { resolveStartDate } from '../services/startDate.js';
-import { sendWelcomeEmail, sendDocumentDecisionEmail } from '../services/emailService.js';
+import { sendDocumentDecisionEmail } from '../services/emailService.js';
 import { computeProgressForUsers } from '../services/progressService.js';
 import crypto from 'crypto';
 import { parsePaging } from '../utils/paging.js';
+import { createUserAccount } from '../services/userCreationService.js';
+import { UserCreationError } from '../services/userCreationValidation.js';
 
 function genId() { return crypto.randomUUID(); }
-
-const DTI_EMAIL_FORMAT = /^[A-Za-z0-9._%+-]+@dti\.gov\.ph$/;
-const DTI_EMPLOYEE_ID_FORMAT = /^DTI-\d{4}-\d{4}$/;
 
 // =============================================================================
 // Users & Roles
@@ -39,56 +37,10 @@ function parseStartDate(value) {
 
 export async function createUser(req, res) {
   try {
-    const { fullName, email, employeeId, password, role, supervisorId, division, startDate } = req.body;
-    if (!DTI_EMAIL_FORMAT.test(String(email || '').trim())) {
-      return res.status(400).json({ error: 'Email must be a valid DTI address in the format user@dti.gov.ph.' });
-    }
-    if (!DTI_EMPLOYEE_ID_FORMAT.test(String(employeeId || '').trim())) {
-      return res.status(400).json({ error: 'Employee ID must follow the format (e.g. DTI-2024-0471).' });
-    }
-    const userExist = await queryOne(`SELECT id FROM \`User\` WHERE employeeId=?`, [employeeId]);
-    if (userExist) return res.status(400).json({ error: 'Employee ID already in use.' });
-    const emailExist = await queryOne(`SELECT id FROM \`User\` WHERE email=?`, [String(email || '').trim()]);
-    if (emailExist) return res.status(400).json({ error: 'Email already registered.' });
-    // Division is an HR fact shown on the employee's profile, and employees
-    // cannot edit it themselves -- so it has to be captured at creation.
-    if ((role || 'EMPLOYEE') === 'EMPLOYEE' && !division?.trim()) {
-      return res.status(400).json({ error: 'Division is required when creating an employee.' });
-    }
-    // Temp password mirrors the UI fallback: the Employee ID, forcing a
-    // proper change on first login.
-    const tempPassword = password || employeeId;
-    const passwordHash = await bcrypt.hash(tempPassword, 10);
-    const id = genId();
-    const parsedStart = parseStartDate(startDate);
-    await query(
-      `INSERT INTO \`User\` (id, fullName, email, employeeId, passwordHash, role, mustChangePassword, supervisorId, division, startDate, updatedAt) VALUES (?,?,?,?,?,?,true,?,?,?,NOW())`,
-      [id, fullName, email, employeeId, passwordHash, role || 'EMPLOYEE', supervisorId || null, division || null, parsedStart]
-    );
-    const user = await queryOne(`SELECT id, fullName, email, role FROM \`User\` WHERE id=?`, [id]);
-    if ((role || 'EMPLOYEE') === 'EMPLOYEE') {
-      const firstPhase = await queryOne(`SELECT * FROM Phase WHERE isArchived = false ORDER BY \`order\` ASC LIMIT 1`, []);
-      const recId = genId();
-      // Anchor the onboarding journey on the official start date when HR
-      // supplied one; milestone reminders count from this value.
-      const journeyStart = parsedStart || new Date();
-      await query(`INSERT INTO OnboardingRecord (id, userId, phaseId, startDate, isArchived) VALUES (?,?,?,?,false)`, [recId, id, firstPhase?.id || null, journeyStart]);
-    }
-
-    // Give every new account a settings row up front so the Settings panel is
-    // always backed by a real record.
-    await ensureUserSettings(id);
-
-    // Trigger Account Creation Welcome Email
-    sendWelcomeEmail({
-      to: email,
-      employeeName: fullName,
-      username: email,
-      password: tempPassword
-    }).catch(err => console.error('[admin] Welcome email dispatch error:', err.message));
-
-    res.status(201).json({ user });
+    const result = await createUserAccount(req.body);
+    res.status(201).json(result);
   } catch (error) {
+    if (error instanceof UserCreationError) return res.status(error.status).json({ error: error.message });
     console.error('createUser error:', error);
     res.status(500).json({ error: 'Failed to create user' });
   }

@@ -262,6 +262,18 @@ export const api = {
       headers: authHeader(token),
       body: JSON.stringify(payload)
     }),
+    getPdfImportConfig: (token, signal) => request('/admin/user-imports/config', {
+      headers: authHeader(token), signal
+    }),
+    previewPdfUser: (token, file, mode = 'auto', signal) => request(`/admin/user-imports/preview?ocr=${mode}`, {
+      method: 'POST', headers: { ...authHeader(token), 'Content-Type': 'application/pdf' }, body: file, signal
+    }),
+    confirmPdfUser: (token, draftId, payload, signal) => request(`/admin/user-imports/${encodeURIComponent(draftId)}/confirm`, {
+      method: 'POST', headers: authHeader(token), body: JSON.stringify(payload), signal
+    }),
+    discardPdfUser: (token, draftId) => request(`/admin/user-imports/${encodeURIComponent(draftId)}`, {
+      method: 'DELETE', headers: authHeader(token), signal: AbortSignal.timeout(5000)
+    }),
     // Ready to hit: GET /api/admin/users
     // -> { users: [{ id, fullName, email, employeeId, role, division, supervisor, peerPartner, onboardingRecord }] }
     // Ready to hit: GET /api/admin/users?page=1&q=&role=&tempPassword= -> { users, page, pageSize, total, hasMore }

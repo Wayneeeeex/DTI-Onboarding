@@ -6,6 +6,8 @@ import { C, shadow } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import Input from "../../components/ui/Input";
 import { initialsOf } from "../../lib/utils";
+import UserPdfImportDialog from './UserPdfImportDialog';
+import { USER_DIVISIONS } from '../../../shared/userImportPolicy';
 
 // `<input type="date">` only accepts 'YYYY-MM-DD'. The API hands back
 // 'YYYY-MM-DD HH:MM:SS' strings, so trim to the date part.
@@ -38,6 +40,7 @@ export default function UsersPage({ token }) {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState(null);
   const [formSuccess, setFormSuccess] = useState(null);
+  const [showPdfImport, setShowPdfImport] = useState(false);
 
   // Inline assignment state
   const [assigningId, setAssigningId] = useState(null);
@@ -310,6 +313,11 @@ export default function UsersPage({ token }) {
         Create and manage user accounts, update details, assign supervisors/peer partners, or delete accounts.
       </p>
 
+      {showPdfImport && <UserPdfImportDialog token={token} onClose={() => setShowPdfImport(false)} onCreated={user => {
+        setFormSuccess(`${user.fullName} was created successfully from the reviewed PDF.`);
+        loadUsers();
+      }} />}
+
       <div style={{ display: "grid", gridTemplateColumns: "360px 1fr", gap: 20, alignItems: "start" }}>
         {/* create user form */}
         <form onSubmit={handleCreate} style={{
@@ -319,6 +327,8 @@ export default function UsersPage({ token }) {
           <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight, marginBottom: 16 }}>
             Create New User
           </div>
+          <button type="button" className="ui-button-secondary" disabled={submitting} onClick={() => setShowPdfImport(true)}
+            style={{ width: '100%', marginBottom: 16 }}>Import one employee from PDF</button>
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             {/* Role Selection Moved to Top */}
             <div>
@@ -370,11 +380,7 @@ export default function UsersPage({ token }) {
                 }}
               >
                 <option value="" disabled>Select Division</option>
-                <option value="Trade Promotions">Trade Promotions</option>
-                <option value="Consumer Protection">Consumer Protection</option>
-                <option value="Industry Development">Industry Development</option>
-                <option value="Finance & Management">Finance & Management</option>
-                <option value="Human Resources">Human Resources</option>
+                {USER_DIVISIONS.map(value => <option key={value} value={value}>{value}</option>)}
               </select>
             </div>
 
@@ -760,11 +766,7 @@ export default function UsersPage({ token }) {
                   }}
                 >
                   <option value="" disabled>Select Division</option>
-                  <option value="Trade Promotions">Trade Promotions</option>
-                  <option value="Consumer Protection">Consumer Protection</option>
-                  <option value="Industry Development">Industry Development</option>
-                  <option value="Finance & Management">Finance & Management</option>
-                  <option value="Human Resources">Human Resources</option>
+                  {USER_DIVISIONS.map(value => <option key={value} value={value}>{value}</option>)}
                 </select>
               </div>
               <Input id="editStartDate" label="Official Start Date" type="date" value={editStartDate} onChange={setEditStartDate} focused={focused} setFocused={setFocused} loading={editSubmitting} />

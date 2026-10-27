@@ -157,6 +157,13 @@ git diff --name-only HEAD@{1} HEAD | grep -E "package(-lock)?\.json" \
 # 30 minutes of inactivity and a fixed 5-hour limit. Only interaction-triggered
 # /api/auth/activity requests reset idle time; refreshes and background API calls
 # do not. The UI warns 2 minutes before expiry and rechecks on wake/focus.
+# Optional single-employee PDF imports: apply migrations/013-add-user-import-drafts.sql
+# after 012, before enabling the PDF worker connection:
+# mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < migrations/013-add-user-import-drafts.sql
+# Verify: SHOW CREATE TABLE UserImportDraft; (InnoDB + owner/session foreign keys).
+# See docs/features/PDF-User-Import.md for private worker networking and the
+# backend-vs-app Compose service naming difference. PDF import activation is a
+# separate, approved deployment step; manual account creation needs no worker.
 
 # Session/file security deployment settings:
 # - For HTTPS terminated by a reverse proxy, set COOKIE_SECURE=true in the

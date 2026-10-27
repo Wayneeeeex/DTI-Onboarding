@@ -2,6 +2,7 @@ import express from 'express';
 import { authenticate } from '../middlewares/authMiddleware.js';
 import { requireRole } from '../middlewares/requireRole.js';
 import * as adminController from '../controllers/adminController.js';
+import userImportRoutes from './userImportRoutes.js';
 
 const router = express.Router();
 
@@ -12,6 +13,7 @@ router.use(authenticate);
 router.use(requireRole('ADMIN', 'DEVELOPER'));
 
 // Users & Roles
+router.use('/user-imports', userImportRoutes);
 router.post('/users', adminController.createUser);
 router.get('/users', adminController.getUsers);
 // Lightweight complete roster for assignment dropdowns (no paging: a select
