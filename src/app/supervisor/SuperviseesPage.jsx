@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { Users, FileText, CheckCircle2, AlertCircle, X, ChevronRight, Check, PlayCircle, Loader2, Eye, Filter } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
@@ -51,6 +52,7 @@ function critTargetLabel(crit) {
 }
 
 export default function SuperviseesPage({ token, role }) {
+  const { notify } = useFeedback();
   // Server-paged (opt-in ?page=): 25 supervisees per batch with a
   // "Show more" row. Client-side division/date filters still apply over the
   // accumulated pages, same as before.
@@ -124,7 +126,7 @@ export default function SuperviseesPage({ token, role }) {
       setChecklistData(chkRes);
     } catch (err) {
       console.error("[supervisees] setMilestone error:", err);
-      alert(err.message || "Failed to update milestone.");
+      notify(err.message || "Failed to update milestone.", "error");
     } finally {
       setMilestoneBusy(null);
     }
@@ -141,11 +143,11 @@ export default function SuperviseesPage({ token, role }) {
       if (res?.signedUrl) {
         window.open(res.signedUrl, "_blank", "noopener,noreferrer");
       } else {
-        alert("Unable to create a download link. Please try again.");
+        notify("Unable to create a download link. Please try again.", "error");
       }
     } catch (err) {
       console.warn("[supervisor] failed to get signed URL:", err);
-      alert(err?.message || "Unable to open this document. Please try again.");
+      notify(err?.message || "Unable to open this document. Please try again.", "error");
     }
   };
 
@@ -157,7 +159,7 @@ export default function SuperviseesPage({ token, role }) {
 
   const handleSaveReview = async () => {
     if (!reviewingReq || !reviewingReq.submissionId) {
-      alert("No submission record found for this requirement.");
+      notify("No submission record found for this requirement.", "error");
       return;
     }
     setSubmittingReview(true);
@@ -177,7 +179,7 @@ export default function SuperviseesPage({ token, role }) {
       setChecklistData(chkRes);
     } catch (err) {
       console.error("[supervisor] reviewSubmission error:", err);
-      alert(err.message || "Failed to submit document review.");
+      notify(err.message || "Failed to submit document review.", "error");
     } finally {
       setSubmittingReview(false);
     }
@@ -198,7 +200,7 @@ export default function SuperviseesPage({ token, role }) {
         }
       } catch (err) {
         console.warn("[supervisor] failed to load checklist:", err);
-        alert("Failed to load supervisee checklist details.");
+        notify("Failed to load supervisee checklist details.", "error");
         setSelectedId(null);
       } finally {
         if (!cancelled) setLoadingChecklist(false);

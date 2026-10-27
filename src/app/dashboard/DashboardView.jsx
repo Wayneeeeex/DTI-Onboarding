@@ -1,4 +1,5 @@
-﻿import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useFeedback } from "../../lib/feedback";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
 import { api } from "../../lib/api";
@@ -27,6 +28,7 @@ import SupervisorTrackerPage from "../admin/SupervisorTrackerPage";
 // Supervisor pages
 import SupervisorDashboardPage from "../supervisor/SupervisorDashboardPage";
 import SuperviseesPage from "../supervisor/SuperviseesPage";
+import Dialog from "../../components/ui/Dialog";
 import MeetingsPage from "../supervisor/MeetingsPage";
 
 // NOTE: role values match the Prisma enum used across the backend
@@ -41,6 +43,7 @@ export default function DashboardView({
   onLogout,
   onUpdateUser
 }) {
+  const { notify } = useFeedback();
   const [activePage, setActivePage] = useState(() => {
     return sessionStorage.getItem("dti_onboarding_active_page") || "dashboard";
   });
@@ -131,7 +134,7 @@ export default function DashboardView({
       setSelectedAnswers({});
       setQuizResult(null);
     } catch (err) {
-      alert("Failed to fetch quiz details.");
+      notify("Failed to fetch quiz details.", "error");
     }
   };
 
@@ -144,13 +147,13 @@ export default function DashboardView({
     const res = await api.employee.updateProfile(token, formData);
     onUpdateUser?.({ ...user, ...res.user });
   } catch (err) {
-    alert("Failed to save profile changes.");
+    notify("Failed to save profile changes.", "error");
   }
 };
 
   const submitQuizAnswers = async () => {
     if (Object.keys(selectedAnswers).length < quizQuestions.length) {
-      alert("Please answer all questions before submitting.");
+      notify("Please answer all questions before submitting.", "error");
       return;
     }
 
@@ -183,7 +186,7 @@ export default function DashboardView({
         setChecklistRefresh(v => v + 1);
       }
     } catch (err) {
-      alert("Failed to submit quiz answers.");
+      notify("Failed to submit quiz answers.", "error");
     } finally {
       setSubmittingQuiz(false);
     }
@@ -546,18 +549,14 @@ useEffect(() => {
 
       {/* Unified Quiz Modal */}
       {activeQuiz && (
-        <div style={{
-          position: "fixed", top: 0, left: 0, width: "100%", height: "100%",
-          background: "rgba(0,0,0,0.4)", backdropFilter: "blur(4px)", zIndex: 1300,
-          display: "flex", alignItems: "center", justifyContent: "center"
-        }}>
-          <div style={{
+          <Dialog label={activeQuiz.title} onClose={() => setActiveQuiz(null)} busy={submittingQuiz}
+            backdropStyle={{ background: "rgba(0,0,0,0.4)", backdropFilter: "blur(4px)" }} style={{
             background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
             boxShadow: shadow.md, width: "100%", maxWidth: 860, padding: 28,
             maxHeight: "90vh", display: "flex", flexDirection: "column",
             fontFamily: "Figtree, sans-serif"
           }}>
-            <h3 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, marginTop: 0, marginBottom: 12 }}>
+            <h3 tabIndex={-1} data-dialog-title style={{ fontSize: 18, fontWeight: 800, color: C.midnight, marginTop: 0, marginBottom: 12 }}>
               {activeQuiz.title}
             </h3>
 
@@ -566,12 +565,13 @@ useEffect(() => {
                 <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 24, flex: 1, minHeight: 0, overflowY: "auto", paddingRight: 4 }}>
                   {quizQuestions.map((q, qIdx) => (
                     <div key={qIdx} style={{ padding: 12, border: `1px solid ${C.seaFog}`, borderRadius: 10, background: C.bg }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: C.midnight, marginBottom: 8 }}>
+                      <div id={`quiz-question-${qIdx}`} style={{ fontSize: 13, fontWeight: 700, color: C.midnight, marginBottom: 8 }}>
                         {qIdx + 1}. {q.question}
                       </div>
                       {q.type === "short-text" ? (
                         <input
                           type="text"
+                          aria-labelledby={`quiz-question-${qIdx}`}
                           value={selectedAnswers[qIdx] || ""}
                           onChange={(e) => handleSelectAnswer(qIdx, e.target.value)}
                           placeholder="Type your answer here..."
@@ -582,12 +582,14 @@ useEffect(() => {
                           }}
                         />
                       ) : (q.options && q.options.length > 0) ? (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        <div role="group" aria-labelledby={`quiz-question-${qIdx}`} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                           {q.options.map((opt, oIdx) => {
                             const isSelected = selectedAnswers[qIdx] === oIdx;
                             return (
                               <button
                                 key={oIdx}
+                                type="button"
+                                aria-pressed={isSelected}
                                 onClick={() => handleSelectAnswer(qIdx, oIdx)}
                                 style={{
                                   textAlign: "left", padding: "8px 12px", fontSize: 12, borderRadius: 8,
@@ -604,6 +606,7 @@ useEffect(() => {
                       ) : (
                         <input
                           type="text"
+                          aria-labelledby={`quiz-question-${qIdx}`}
                           value={selectedAnswers[qIdx] || ""}
                           onChange={(e) => handleSelectAnswer(qIdx, e.target.value)}
                           placeholder="Type your answer here..."
@@ -621,6 +624,7 @@ useEffect(() => {
                 <div style={{ display: "flex", gap: 12 }}>
                   <button 
                     onClick={() => setActiveQuiz(null)}
+                    disabled={submittingQuiz}
                     style={{
                       flex: 1, padding: 10, borderRadius: 8, border: `1px solid ${C.seaFog}`,
                       background: "none", color: C.slate, fontWeight: 700, fontSize: 13, cursor: "pointer"
@@ -693,8 +697,7 @@ useEffect(() => {
                 </button>
               </div>
             )}
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>;
 }

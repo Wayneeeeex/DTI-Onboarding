@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { 
   CheckCircle2, 
@@ -33,6 +34,7 @@ const MEETING_LABELS = {
 };
 
 export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, onOpenModule, refreshSignal }) {
+  const { notify } = useFeedback();
   const { isDark } = useTheme();
   const [loading, setLoading] = useState(true);
   const [checklist, setChecklist] = useState([]);
@@ -77,7 +79,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
       await loadAllData();
     } catch (err) {
       console.error("[checklist] toggleMilestone error:", err);
-      alert(err.message || "Failed to update milestone.");
+      notify(err.message || "Failed to update milestone.", "error");
     } finally {
       setMilestoneBusy(null);
     }
@@ -148,7 +150,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
     if (!file) return;
 
     if (file.size > 30 * 1024 * 1024) {
-      alert("File size exceeds maximum allowed size of 30MB.");
+      notify("File size exceeds maximum allowed size of 30MB.", "error");
       return;
     }
 
@@ -201,10 +203,10 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
 
       // Reload details to update criteria and status
       await loadAllData();
-      alert("File uploaded and submitted successfully!");
+      notify("File uploaded and submitted successfully!", "success");
     } catch (err) {
       console.error("[upload error]:", err);
-      alert(err.message || "Failed to submit document. Please try again.");
+      notify(err.message || "Failed to submit document. Please try again.", "error");
     } finally {
       setUploadingReqId(null);
     }
@@ -219,9 +221,9 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
       await api.employee.submitJournal(token, { content: journalContent });
       setJournalContent("");
       await loadAllData();
-      alert("Journal entry submitted successfully!");
+      notify("Journal entry submitted successfully!", "success");
     } catch (err) {
-      alert("Failed to submit journal entry.");
+      notify("Failed to submit journal entry.", "error");
     } finally {
       setSubmittingJournal(false);
     }
@@ -236,9 +238,9 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
       await api.employee.requestTraining(token, trainingTitle);
       setTrainingTitle("");
       await loadAllData();
-      alert("🎉 Professional training course requested successfully!");
+      notify("🎉 Professional training course requested successfully!", "success");
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : (err?.message || "Failed to request training."));
+      notify(err instanceof ApiError ? err.message : (err?.message || "Failed to request training."), "error");
     } finally {
       setSubmittingTraining(false);
     }
@@ -255,7 +257,7 @@ export default function ChecklistPage({ token, user, onUpdateUser, onStartQuiz, 
         window.open(signedUrl, "_blank", "noopener,noreferrer");
       }
     } catch (err) {
-      alert("Failed to retrieve file. Please try again.");
+      notify("Failed to retrieve file. Please try again.", "error");
     }
   };
 

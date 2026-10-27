@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { Video, Calendar, Clock, Save, User, CheckCircle2, AlertCircle, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { C, shadow, brand } from "../../lib/theme";
@@ -15,6 +16,7 @@ const MEETING_LABELS = {
 };
 
 export default function EmployeeMeetingsPage({ token, user }) {
+  const { notify } = useFeedback();
   const [meetings, setMeetings] = useState([]);
   const [meta, setMeta] = useState({ page: 1, total: 0 });
   const [loading, setLoading] = useState(true);
@@ -71,7 +73,7 @@ export default function EmployeeMeetingsPage({ token, user }) {
         setSaveSuccess(prev => ({ ...prev, [meetingId]: false }));
       }, 3000);
     } catch (err) {
-      alert("Failed to save notes. Please try again.");
+      notify("Failed to save notes. Please try again.", "error");
     } finally {
       setSavingState(prev => ({ ...prev, [meetingId]: false }));
     }

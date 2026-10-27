@@ -8,6 +8,8 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
 
 # production builds (React/Vite build output) — committed for NAS deployment
 # /dist

@@ -11,7 +11,7 @@ module.exports = {
     'no-empty': ['error', { allowEmptyCatch: true }]
   },
   overrides: [{
-    files: ['src/**/*.{js,jsx}'],
+    files: ['src/**/*.{js,jsx}', 'tests/ui/**/*.jsx'],
     env: { browser: true, node: false },
     parserOptions: { ecmaFeatures: { jsx: true } },
     plugins: ['react', 'react-hooks'],
@@ -21,5 +21,8 @@ module.exports = {
       'react/jsx-no-undef': 'error',
       'react-hooks/rules-of-hooks': 'error'
     }
+  }, {
+    files: ['tests/ui/**/*.spec.js'],
+    env: { browser: true }
   }]
 };

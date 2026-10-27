@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { Calendar, Plus, CheckCircle2, AlertCircle, X, ChevronRight, Check, Clock, User, Trash, Trash2, Loader2, AlertTriangle, CalendarRange, SlidersHorizontal } from "lucide-react";
 import { usePagedList } from "../../hooks/usePagedList";
@@ -21,6 +22,7 @@ const defaultMeetingTypes = [
 ];
 
 export default function MeetingsPage({ token, user }) {
+  const { notify, confirmAction } = useFeedback();
   // Meetings table is server-paged ("Show more"); every mutation just calls
   // list.reset() to reload page 1 with fresh data.
   const list = usePagedList({
@@ -79,7 +81,7 @@ export default function MeetingsPage({ token, user }) {
 
   async function handleCreateMeetingType(labelToCreate, andSelect = false) {
     if (!labelToCreate || !labelToCreate.trim()) {
-      alert("Please enter a meeting type title.");
+      notify("Please enter a meeting type title.", "error");
       return null;
     }
     const clean = labelToCreate.trim();
@@ -93,20 +95,20 @@ export default function MeetingsPage({ token, user }) {
       return created;
     } catch (err) {
       console.error("[supervisor] failed to create meeting type:", err);
-      alert(err.message || "Failed to create meeting type.");
+      notify(err.message || "Failed to create meeting type.", "error");
       return null;
     }
   }
 
   async function handleDeleteMeetingType(id) {
-    if (!confirm("Are you sure you want to delete this custom meeting type? Existing completed meetings with this type will keep their record.")) return;
+    if (!(await confirmAction({ title: "Remove this item?", message: "Are you sure you want to delete this custom meeting type? Existing completed meetings with this type will keep their record.", confirmLabel: "Delete", danger: true }))) return;
     setDeletingTypeId(id);
     try {
       await api.supervisor.deleteMeetingType(token, id);
       await loadMeetingTypes();
     } catch (err) {
       console.error("[supervisor] failed to delete meeting type:", err);
-      alert(err.message || "Failed to delete meeting type.");
+      notify(err.message || "Failed to delete meeting type.", "error");
     } finally {
       setDeletingTypeId(null);
     }
@@ -189,11 +191,11 @@ export default function MeetingsPage({ token, user }) {
   async function handleSchedule(e) {
     e.preventDefault();
     if (!employeeId || !meetingType || !scheduledAt) {
-      alert("Please fill in all fields.");
+      notify("Please fill in all fields.", "error");
       return;
     }
     if (isScheduleDateInvalid) {
-      alert(`Date Validation Error: ${minDateInfo.milestoneLabel} cannot be scheduled earlier than ${minDateInfo.formatted} (based on employee start date ${minDateInfo.formattedEmp}).`);
+      notify(`Date Validation Error: ${minDateInfo.milestoneLabel} cannot be scheduled earlier than ${minDateInfo.formatted} (based on employee start date ${minDateInfo.formattedEmp}).`, "error");
       return;
     }
     setSubmitting(true);
@@ -208,7 +210,7 @@ export default function MeetingsPage({ token, user }) {
       await loadMeetings();
     } catch (err) {
       console.error("[supervisor] failed to schedule meeting:", err);
-      alert(err.message || "Failed to schedule meeting.");
+      notify(err.message || "Failed to schedule meeting.", "error");
     } finally {
       setSubmitting(false);
     }
@@ -216,7 +218,7 @@ export default function MeetingsPage({ token, user }) {
 
   async function handleComplete(meetingId) {
     if (actionMeetingId) return;
-    if (!confirm("Mark this meeting as completed? This will update the employee's onboarding progress and evaluate phase criteria.")) {
+    if (!(await confirmAction({ title: "Complete this meeting?", message: "Mark this meeting as completed? This will update the employee's onboarding progress and evaluate phase criteria.", confirmLabel: "Mark completed", danger: false }))) {
       return;
     }
     setActionMeetingId(meetingId);
@@ -225,7 +227,7 @@ export default function MeetingsPage({ token, user }) {
       await loadMeetings();
     } catch (err) {
       console.error("[supervisor] failed to complete meeting:", err);
-      alert(err.message || "Failed to complete meeting. Please try again.");
+      notify(err.message || "Failed to complete meeting. Please try again.", "error");
     } finally {
       setActionMeetingId(null);
     }
@@ -233,7 +235,7 @@ export default function MeetingsPage({ token, user }) {
 
   async function handleMarkMissed(meetingId) {
     if (actionMeetingId) return;
-    if (!confirm("Mark this meeting as missed by the employee?")) {
+    if (!(await confirmAction({ title: "Mark this meeting as missed?", message: "Mark this meeting as missed by the employee?", confirmLabel: "Mark missed", danger: false }))) {
       return;
     }
     setActionMeetingId(meetingId);
@@ -242,7 +244,7 @@ export default function MeetingsPage({ token, user }) {
       await loadMeetings();
     } catch (err) {
       console.error("[supervisor] failed to mark meeting as missed:", err);
-      alert(err.message || "Failed to mark meeting as missed. Please try again.");
+      notify(err.message || "Failed to mark meeting as missed. Please try again.", "error");
     } finally {
       setActionMeetingId(null);
     }
@@ -270,7 +272,7 @@ export default function MeetingsPage({ token, user }) {
     e.preventDefault();
     if (!postponingMeeting || !postponeDate) return;
     if (isPostponeDateInvalid) {
-      alert(`Date Validation Error: ${postponeMinDateInfo.milestoneLabel} cannot be rescheduled earlier than ${postponeMinDateInfo.formatted} (based on employee start date ${postponeMinDateInfo.formattedEmp}).`);
+      notify(`Date Validation Error: ${postponeMinDateInfo.milestoneLabel} cannot be rescheduled earlier than ${postponeMinDateInfo.formatted} (based on employee start date ${postponeMinDateInfo.formattedEmp}).`, "error");
       return;
     }
     setPostponing(true);
@@ -281,7 +283,7 @@ export default function MeetingsPage({ token, user }) {
       await loadMeetings();
     } catch (err) {
       console.error("[supervisor] failed to postpone meeting:", err);
-      alert(err.message || "Failed to postpone meeting. Please try again.");
+      notify(err.message || "Failed to postpone meeting. Please try again.", "error");
     } finally {
       setPostponing(false);
     }

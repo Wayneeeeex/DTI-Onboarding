@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import {
   Save, Video, Link, ArrowLeft, Loader2, AlertCircle, CheckCircle2,
@@ -9,6 +10,7 @@ import { useTheme } from "../../lib/ThemeContext";
 import { usePagedList } from "../../hooks/usePagedList";
 
 export default function HomepageConfigPage({ token, onNavigate }) {
+  const { notify, confirmAction } = useFeedback();
   const { isDark } = useTheme();
   const [activeTab, setActiveTab] = useState("general"); // "general" | "meetings" | "videos" | "feedback"
 
@@ -116,20 +118,20 @@ export default function HomepageConfigPage({ token, onNavigate }) {
       const res = await api.admin.getMeetingTypes(token);
       setMeetingTypes(res.meetingTypes || []);
     } catch (err) {
-      alert(err.message || "Failed to add meeting type.");
+      notify(err.message || "Failed to add meeting type.", "error");
     } finally {
       setAddingMeetingType(false);
     }
   }
 
   async function handleDeleteMeetingType(id) {
-    if (!confirm("Are you sure you want to remove this meeting type?")) return;
+    if (!(await confirmAction({ title: "Remove this item?", message: "Are you sure you want to remove this meeting type?", confirmLabel: "Delete", danger: true }))) return;
     try {
       await api.admin.deleteMeetingType(token, id);
       const res = await api.admin.getMeetingTypes(token);
       setMeetingTypes(res.meetingTypes || []);
     } catch (err) {
-      alert(err.message || "Failed to delete meeting type.");
+      notify(err.message || "Failed to delete meeting type.", "error");
     }
   }
 
@@ -152,20 +154,20 @@ export default function HomepageConfigPage({ token, onNavigate }) {
       const res = await api.admin.getLearningVideos(token);
       setLearningVideos(res.videos || []);
     } catch (err) {
-      alert(err.message || "Failed to add video guide.");
+      notify(err.message || "Failed to add video guide.", "error");
     } finally {
       setAddingVideo(false);
     }
   }
 
   async function handleDeleteVideo(id) {
-    if (!confirm("Are you sure you want to remove this learning guide video?")) return;
+    if (!(await confirmAction({ title: "Remove this item?", message: "Are you sure you want to remove this learning guide video?", confirmLabel: "Delete", danger: true }))) return;
     try {
       await api.admin.deleteLearningVideo(token, id);
       const res = await api.admin.getLearningVideos(token);
       setLearningVideos(res.videos || []);
     } catch (err) {
-      alert(err.message || "Failed to delete video.");
+      notify(err.message || "Failed to delete video.", "error");
     }
   }
 

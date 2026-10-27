@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { UserPlus, ArrowRight, Users, LayoutGrid, AlertTriangle, Award, CheckCircle2, XCircle, Clock, X, Loader2, KeyRound } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
@@ -43,6 +44,7 @@ function Donut({ segments, size = 132, stroke = 16 }) {
 }
 
 export default function AdminDashboardPage({ user, token, onNavigate }) {
+  const { notify } = useFeedback();
   const { isDark } = useTheme();
   const [metrics, setMetrics] = useState(null);
   const [users, setUsers] = useState([]);
@@ -113,7 +115,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
       await loadTrainings();
       await loadMetrics();
     } catch (err) {
-      alert(err.message || "Failed to update training record.");
+      notify(err.message || "Failed to update training record.", "error");
     } finally {
       setUpdatingTrainingId(null);
     }

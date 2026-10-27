@@ -28,6 +28,7 @@ import { useTheme } from "../../lib/ThemeContext";
 import Input from "../../components/ui/Input";
 import logo from "../../assets/logo.png";
 import { OFFICE_LABEL, OFFICE_ADDRESS } from "../../lib/office";
+import Dialog from "../../components/ui/Dialog";
 
 export default function LoginView({ onAuthSuccess }) {
   const { isDark, toggleTheme } = useTheme();
@@ -835,6 +836,8 @@ export default function LoginView({ onAuthSuccess }) {
                   )
                 }
                 onSuffixClick={() => setShowPassword(v => !v)}
+                suffixLabel={showPassword ? "Hide password" : "Show password"}
+                autoComplete="current-password"
                 focused={focused}
                 setFocused={setFocused}
                 loading={loading}
@@ -981,22 +984,8 @@ export default function LoginView({ onAuthSuccess }) {
 
       {/* ── Forgot Password Modal ── */}
       {showForgotModal && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 100,
-            background: "rgba(6, 13, 23, 0.7)",
-            backdropFilter: "blur(8px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 20,
-            animation: "fadeInUp 0.25s ease-out"
-          }}
-          onClick={() => setShowForgotModal(false)}
-        >
-          <div
+          <Dialog label="Account recovery" onClose={() => setShowForgotModal(false)}
+            backdropStyle={{ background: "rgba(6, 13, 23, 0.7)", backdropFilter: "blur(8px)" }}
             style={{
               width: "100%",
               maxWidth: 420,
@@ -1007,9 +996,10 @@ export default function LoginView({ onAuthSuccess }) {
               boxShadow: "0 24px 64px rgba(0,0,0,0.3)",
               position: "relative"
             }}
-            onClick={e => e.stopPropagation()}
           >
             <button
+              type="button"
+              aria-label="Close account recovery"
               onClick={() => setShowForgotModal(false)}
               style={{
                 position: "absolute",
@@ -1040,7 +1030,7 @@ export default function LoginView({ onAuthSuccess }) {
               <HelpCircle size={22} color={C.signal} />
             </div>
 
-            <h3 style={{ fontSize: 20, fontWeight: 800, color: C.midnight, margin: "0 0 8px" }}>
+            <h3 tabIndex={-1} data-dialog-title style={{ fontSize: 20, fontWeight: 800, color: C.midnight, margin: "0 0 8px" }}>
               Account Recovery
             </h3>
             <p style={{ fontSize: 13, color: C.slate, lineHeight: 1.6, margin: "0 0 18px" }}>
@@ -1080,8 +1070,7 @@ export default function LoginView({ onAuthSuccess }) {
             >
               Got it
             </button>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );

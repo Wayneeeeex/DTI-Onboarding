@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import {
   Users, Calendar, CheckCircle2, ArrowRight, ShieldCheck, Play,
@@ -44,6 +45,7 @@ function getEmbedInfo(url) {
 }
 
 export default function SupervisorDashboardPage({ user, token, onNavigate }) {
+  const { notify, confirmAction } = useFeedback();
   // Coaching guides are curated content for the whole supervisor group, so
   // only admins may add or remove them. Supervisors keep read/watch access.
   const canManageVideos = user?.role === "ADMIN" || user?.role === "DEVELOPER";
@@ -213,7 +215,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
   async function handleAddVideoSubmit(e) {
     e.preventDefault();
     if (!videoTitle.trim() || !videoUrl.trim()) {
-      alert("Please provide both a Title and Video URL.");
+      notify("Please provide both a Title and Video URL.", "error");
       return;
     }
     setAddingVideo(true);
@@ -231,7 +233,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
       setIsAddVideoOpen(false);
       await loadData();
     } catch (err) {
-      alert(err.message || "Failed to add learning video.");
+      notify(err.message || "Failed to add learning video.", "error");
     } finally {
       setAddingVideo(false);
     }
@@ -240,13 +242,13 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
   // Delete Video Handler
   async function handleDeleteVideo(id, e) {
     e.stopPropagation();
-    if (!confirm("Are you sure you want to remove this video guide?")) return;
+    if (!(await confirmAction({ title: "Remove this item?", message: "Are you sure you want to remove this video guide?", confirmLabel: "Delete", danger: true }))) return;
     setDeletingVideoId(id);
     try {
       await api.supervisor.deleteLearningVideo(token, id);
       await loadData();
     } catch (err) {
-      alert(err.message || "Failed to delete video.");
+      notify(err.message || "Failed to delete video.", "error");
     } finally {
       setDeletingVideoId(null);
     }

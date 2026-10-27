@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { ArrowLeft, FileText, ChevronRight, Download, Loader2, Lock } from "lucide-react";
 import { useTheme } from "../../lib/ThemeContext";
@@ -18,6 +19,7 @@ export default function ModulesPage({
   onStartQuiz,
   onRefreshModules
 }) {
+  const { notify } = useFeedback();
   const { isDark } = useTheme();
   const [selectedId, setSelectedId] = useState(null);
   const [activeStep, setActiveStep] = useState(0); // 0 = Overview, 1..N = Lessons
@@ -271,7 +273,7 @@ export default function ModulesPage({
   const handleCompleteModule = async () => {
     if (!selected || completing || selected.status === "locked") return;
     if (videoGateBlocking) {
-      alert("Please watch the full video before completing this module.");
+      notify("Please watch the full video before completing this module.", "error");
       return;
     }
     setCompleting(true);
@@ -286,10 +288,10 @@ export default function ModulesPage({
       }
       await onRefreshModules?.();
       setSelectedId(null);
-      alert(`🎉 "${selected.title}" marked as completed!`);
+      notify(`🎉 "${selected.title}" marked as completed!`, "success");
     } catch (err) {
       console.warn("Failed to update module progress:", err);
-      alert(err?.message || "Unable to mark module as complete. Please try again.");
+      notify(err?.message || "Unable to mark module as complete. Please try again.", "error");
     } finally {
       setCompleting(false);
     }

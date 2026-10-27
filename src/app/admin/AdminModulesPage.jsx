@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { Plus, Archive, Loader2, Link2, LayoutGrid, RotateCcw, X, Pencil, Trash2, Check, FileText, Upload, Paperclip, ExternalLink } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
@@ -19,6 +20,7 @@ import Input from "../../components/ui/Input";
 const MODULE_TYPES = ["VIDEO", "DOCUMENT", "QUIZ", "FILE_UPLOAD", "TEXT_CONTENT", "EXTERNAL_LINK"];
 
 export default function AdminModulesPage({ token }) {
+  const { notify, confirmAction } = useFeedback();
   const [modules, setModules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -63,7 +65,7 @@ export default function AdminModulesPage({ token }) {
     if (!file) return;
 
     if (file.size > 25 * 1024 * 1024) {
-      alert("File size exceeds 25MB limit. Please choose a smaller document.");
+      notify("File size exceeds 25MB limit. Please choose a smaller document.", "error");
       e.target.value = "";
       return;
     }
@@ -132,7 +134,7 @@ export default function AdminModulesPage({ token }) {
     if (!file) return;
 
     if (file.size > 25 * 1024 * 1024) {
-      alert("File size exceeds 25MB limit. Please choose a smaller document or media file.");
+      notify("File size exceeds 25MB limit. Please choose a smaller document or media file.", "error");
       e.target.value = "";
       return;
     }
@@ -175,7 +177,7 @@ export default function AdminModulesPage({ token }) {
         setUploadingFile(false);
       };
       reader.onerror = () => {
-        alert("Failed to read selected file.");
+        notify("Failed to read selected file.", "error");
         setUploadingFile(false);
       };
       reader.readAsDataURL(file);
@@ -246,21 +248,21 @@ export default function AdminModulesPage({ token }) {
       await Promise.all([loadModules(), loadArchivedModules()]);
     } catch (err) {
       console.warn("[admin] restore module failed:", err);
-      alert(err instanceof ApiError ? err.message : "Unable to restore module.");
+      notify(err instanceof ApiError ? err.message : "Unable to restore module.", "error");
     } finally {
       setRestoringId(null);
     }
   };
 
   const handleDeletePermanent = async (moduleId) => {
-    if (!window.confirm("Are you sure you want to permanently delete this archived module? This action cannot be undone.")) return;
+    if (!(await confirmAction({ title: "Delete permanently?", message: "Are you sure you want to permanently delete this archived module? This action cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
     setDeletingId(moduleId);
     try {
       await api.admin.deleteModulePermanent(token, moduleId);
       await loadArchivedModules();
     } catch (err) {
       console.warn("[admin] delete permanent module failed:", err);
-      alert(err instanceof ApiError ? err.message : "Unable to permanently delete module.");
+      notify(err instanceof ApiError ? err.message : "Unable to permanently delete module.", "error");
     } finally {
       setDeletingId(null);
     }
@@ -381,30 +383,30 @@ const handleAddQuestion = () => {
 
   const handleSaveQuiz = async () => {
     if (quizQuestions.length === 0) {
-      alert("Please add at least one question.");
+      notify("Please add at least one question.", "error");
       return;
     }
     for (let i = 0; i < quizQuestions.length; i++) {
       const q = quizQuestions[i];
       if (!q.question.trim()) {
-        alert(`Question ${i + 1} cannot be blank.`);
+        notify(`Question ${i + 1} cannot be blank.`, "error");
         return;
       }
       if (q.type === 'multiple-choice' || !q.type) {
         const options = Array.isArray(q.options) ? q.options : [];
         if (options.length < 2) {
-          alert(`Question ${i + 1} must have at least 2 choices.`);
+          notify(`Question ${i + 1} must have at least 2 choices.`, "error");
           return;
         }
         for (let j = 0; j < options.length; j++) {
           if (!String(options[j] ?? "").trim()) {
-            alert(`Choice ${j + 1} of Question ${i + 1} cannot be blank.`);
+            notify(`Choice ${j + 1} of Question ${i + 1} cannot be blank.`, "error");
             return;
           }
         }
       } else {
         if (!String(q.correctAnswerText || "").trim()) {
-          alert(`Question ${i + 1} must have a correct answer key.`);
+          notify(`Question ${i + 1} must have a correct answer key.`, "error");
           return;
         }
       }
@@ -415,10 +417,10 @@ const handleAddQuestion = () => {
       const mod = modules.find(m => m.id === quizModuleId);
       await api.admin.saveQuiz(token, quizModuleId, mod?.title || "Module Quiz", quizQuestions);
       setQuizModalOpen(false);
-      alert("Quiz saved successfully!");
+      notify("Quiz saved successfully!", "success");
     } catch (err) {
       console.error("Failed to save quiz:", err);
-      alert(err?.message || "Failed to save quiz questions.");
+      notify(err?.message || "Failed to save quiz questions.", "error");
     } finally {
       setSavingQuiz(false);
     }
@@ -445,7 +447,7 @@ const handleAddQuestion = () => {
   async function handleLinkModule(moduleId) {
     const phaseId = linkPhaseByModule[moduleId];
     if (!phaseId) {
-      alert("Please select a phase to link this module to.");
+      notify("Please select a phase to link this module to.", "error");
       return;
     }
     const mod = modules.find(m => m.id === moduleId);
@@ -461,20 +463,20 @@ const handleAddQuestion = () => {
       setLinkPhaseByModule(prev => ({ ...prev, [moduleId]: "" }));
       await loadModules();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : "Unable to link module to phase.");
+      notify(err instanceof ApiError ? err.message : "Unable to link module to phase.", "error");
     } finally {
       setLinkingId(null);
     }
   }
 
   async function handleUnlinkRequirement(moduleId, requirementId) {
-    if (!window.confirm("Unlink this module from the phase? Employees will no longer see it under that phase.")) return;
+    if (!(await confirmAction({ title: "Unlink this module?", message: "Unlink this module from the phase? Employees will no longer see it under that phase.", confirmLabel: "Unlink", danger: false }))) return;
     setUnlinkingReqId(requirementId);
     try {
       await api.admin.deleteRequirement(token, requirementId);
       await loadModules();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : "Unable to unlink module.");
+      notify(err instanceof ApiError ? err.message : "Unable to unlink module.", "error");
     } finally {
       setUnlinkingReqId(null);
     }
@@ -527,7 +529,7 @@ const handleAddQuestion = () => {
   }
 
   async function handleArchive(moduleId) {
-    if (!window.confirm("Archive this module? It will be hidden from employees but not permanently deleted.")) return;
+    if (!(await confirmAction({ title: "Archive this item?", message: "Archive this module? It will be hidden from employees but not permanently deleted.", confirmLabel: "Archive", danger: false }))) return;
     try {
       await api.admin.archiveModule(token, moduleId);
       loadModules();

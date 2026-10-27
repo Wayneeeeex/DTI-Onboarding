@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "lint": "eslint . --ext .js,.jsx,.cjs",
     "test:regression": "node --test tests/regression/*.test.js",
+    "test:ui": "playwright test",
     "dev:server": "nodemon server/server.js",
     "seed": "node server/seed.js",
     "postinstall": "echo 'Prisma client generation skipped — using raw SQL via mysql2'"
@@ -37,6 +38,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "eslint": "^8.57.0",
     "eslint-plugin-react": "^7.34.3",
     "eslint-plugin-react-hooks": "^4.6.2",

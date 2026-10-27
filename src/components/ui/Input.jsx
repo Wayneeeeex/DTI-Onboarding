@@ -9,11 +9,14 @@ export default function Input({
   onChange,
   icon: Icon,
   suffix,
+  suffixLabel = "Toggle input action",
   onSuffixClick,
   focused,
   setFocused,
   loading,
-  error
+  error,
+  autoComplete,
+  required = false
 }) {
   const active = focused === id;
   return (
@@ -64,6 +67,10 @@ export default function Input({
           onFocus={() => setFocused && setFocused(id)}
           onBlur={() => setFocused && setFocused(null)}
           disabled={loading}
+          autoComplete={autoComplete}
+          required={required}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           style={{
             width: "100%",
             padding: "14px 20px",
@@ -85,7 +92,9 @@ export default function Input({
           }}
         />
         {suffix && (
-          <div
+          <button
+            type="button"
+            disabled={loading}
             style={{
               position: "absolute",
               right: 16,
@@ -97,19 +106,19 @@ export default function Input({
               cursor: "pointer",
               padding: 4,
               borderRadius: 6,
-              transition: "color 0.15s ease"
+              transition: "color 0.15s ease",
+              background: "transparent",
+              border: "none"
             }}
             onClick={onSuffixClick}
-            tabIndex={0}
-            role="button"
-            aria-label="Toggle input action"
+            aria-label={suffixLabel}
           >
             {suffix}
-          </div>
+          </button>
         )}
       </div>
       {error && (
-        <span style={{
+        <span id={`${id}-error`} role="alert" style={{
           display: "block",
           fontSize: 11,
           fontWeight: 500,

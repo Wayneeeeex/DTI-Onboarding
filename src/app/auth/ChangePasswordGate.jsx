@@ -13,6 +13,7 @@ import { C } from "../../lib/theme";
 import { api, ApiError } from "../../lib/api";
 import { useTheme } from "../../lib/ThemeContext";
 import { OFFICE_LABEL } from "../../lib/office";
+import Dialog from "../../components/ui/Dialog";
 
 // Password rules enforced here AND in server changePassword (keep in sync).
 const RULES = [
@@ -157,21 +158,9 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
 
   if (done) {
     return (
-      <div
-        style={{
-          position: "fixed",
-          inset: 0,
-          zIndex: 1400,
-          background: "rgba(6, 13, 23, 0.55)",
-          backdropFilter: "blur(8px)",
-          display: "flex",
-          fontFamily: "Figtree, sans-serif",
-          padding: 24,
-          // overflow + margin:auto on the child = centered when the card fits,
-          // and a scrollable overlay (never clipped) when the viewport is short.
-          overflowY: "auto"
-        }}
-      >
+      <Dialog key="password-updated" label="Password updated" dismissible={false}
+        backdropStyle={{ background: "rgba(6, 13, 23, 0.55)", backdropFilter: "blur(8px)" }}
+        style={{ maxWidth: 420, background: "transparent", border: "none", boxShadow: "none", maxHeight: "none", overflow: "visible" }}>
         <div
           style={{
             margin: "auto",
@@ -203,30 +192,18 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
           <h2 style={{ fontSize: 22, fontWeight: 800, color: C.midnight, margin: "0 0 6px" }}>
             Password Updated
           </h2>
-          <p style={{ fontSize: 13, color: C.slate, margin: 0, lineHeight: 1.6 }}>
+          <p role="status" style={{ fontSize: 13, color: C.slate, margin: 0, lineHeight: 1.6 }}>
             Taking you to your dashboard…
           </p>
         </div>
-      </div>
+      </Dialog>
     );
   }
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 1400,
-        background: "rgba(6, 13, 23, 0.55)",
-        backdropFilter: "blur(8px)",
-        display: "flex",
-        fontFamily: "Figtree, sans-serif",
-        padding: 24,
-        // overflow + margin:auto on the card = centered when it fits, scrollable
-        // overlay (never clipped) when the viewport is too short for the card.
-        overflowY: "auto"
-      }}
-    >
+    <Dialog key="change-password" label="Set your password" dismissible={false} busy={loading}
+      backdropStyle={{ background: "rgba(6, 13, 23, 0.55)", backdropFilter: "blur(8px)" }}
+      style={{ maxWidth: 460, background: "transparent", border: "none", boxShadow: "none", maxHeight: "none", overflow: "visible" }}>
       <div style={{ width: "100%", maxWidth: 460, margin: "auto", animation: "fadeInUp 0.4s ease-out" }}>
         {/* Form Header */}
         <div style={{ textAlign: "center", marginBottom: 18 }}>
@@ -374,6 +351,7 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
 
               {error && (
                 <div
+                  role="alert"
                   style={{
                     display: "flex",
                     alignItems: "flex-start",
@@ -437,6 +415,6 @@ export default function ChangePasswordGate({ user, token, onSuccess }) {
           {OFFICE_LABEL} • Password strength protects your account
         </p>
       </div>
-    </div>
+    </Dialog>
   );
 }

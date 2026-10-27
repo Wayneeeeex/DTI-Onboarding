@@ -3,9 +3,14 @@ import { C } from "../../lib/theme";
 export default function Toggle({
   on,
   onToggle,
+  labelledBy,
+  describedBy,
+  label,
   disabled = false
 }) {
-  return <button onClick={onToggle} disabled={disabled} style={{
+  return <button type="button" role="switch" aria-checked={!!on}
+    aria-label={label} aria-labelledby={labelledBy} aria-describedby={describedBy}
+    onClick={onToggle} disabled={disabled} style={{
     width: 46,
     height: 26,
     borderRadius: 13,

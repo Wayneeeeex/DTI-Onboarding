@@ -1,3 +1,4 @@
+import { useFeedback } from "../lib/feedback";
 import { useState } from "react";
 import { FileText, X, ChevronRight, Download, Loader2 } from "lucide-react";
 import { C, shadow } from "../lib/theme";
@@ -5,6 +6,7 @@ import { moduleIconMap, moduleAccent } from "../lib/utils";
 import StatusBadge from "./ui/StatusBadge";
 import VideoWatchGate, { getModuleVideoUrl } from "./VideoWatchGate";
 import { api } from "../lib/api";
+import Dialog from "./ui/Dialog";
 
 export default function ModuleDetailSheet({
   token,
@@ -14,6 +16,7 @@ export default function ModuleDetailSheet({
   onStartQuiz,
   onRefreshModules
 }) {
+  const { notify } = useFeedback();
   const [completing, setCompleting] = useState(false);
   const [watchedVideoId, setWatchedVideoId] = useState(null);
 
@@ -42,41 +45,28 @@ export default function ModuleDetailSheet({
       }
       await onRefreshModules?.();
       onClose?.();
-      alert(`🎉 "${module.title}" marked as completed!`);
+      notify(`🎉 "${module.title}" marked as completed!`, "success");
     } catch (err) {
       console.warn("Failed to update progress:", err);
-      alert(err?.message || "Unable to mark module as complete. Please try again.");
+      notify(err?.message || "Unable to mark module as complete. Please try again.", "error");
     } finally {
       setCompleting(false);
     }
   };
 
-  return <>
-      {/* backdrop */}
-      <div onClick={onClose} style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(11,54,88,0.32)",
-        zIndex: 1200
-      }} />
-
-      {/* sheet */}
-      <div style={{
-        position: "fixed",
-        left: 0,
-        right: 0,
-        bottom: 0,
+  return <Dialog label={module.title} onClose={onClose} busy={completing}
+      backdropStyle={{ padding: 0, background: "rgba(11,54,88,0.32)" }} style={{
         background: C.canvas,
         borderRadius: "24px 24px 0 0",
         boxShadow: shadow.xxl,
-        zIndex: 1201,
         maxHeight: "78vh",
         display: "flex",
         flexDirection: "column",
         fontFamily: "Figtree, sans-serif",
-        margin: "0 auto",
+        margin: "auto auto 0",
         maxWidth: 720,
-        width: "100%"
+        width: "100%",
+        overflow: "hidden"
       }}>
         {/* drag handle */}
         <div style={{
@@ -117,7 +107,7 @@ export default function ModuleDetailSheet({
               <Icon size={22} color={accent.color} strokeWidth={1.8} />
             </div>
             <div>
-              <h2 style={{
+              <h2 tabIndex={-1} data-dialog-title style={{
                 fontSize: 19,
                 fontWeight: 800,
                 color: C.midnight,
@@ -129,7 +119,7 @@ export default function ModuleDetailSheet({
               <StatusBadge type={module.status} />
             </div>
           </div>
-          <button onClick={onClose} style={{
+          <button type="button" aria-label="Close module details" onClick={onClose} disabled={completing} style={{
             width: 32,
             height: 32,
             borderRadius: "50%",
@@ -370,6 +360,5 @@ export default function ModuleDetailSheet({
             )}
           </div>
         </div>
-      </div>
-    </>;
+    </Dialog>;
 }

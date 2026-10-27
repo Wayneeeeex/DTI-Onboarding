@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useMemo } from "react";
 import { 
   ChevronLeft, ChevronRight, FileText, X, Star, Bell, Trash2, Loader2, Plus, 
@@ -59,6 +60,7 @@ export default function CalendarPage({
   journals = [],
   onEventsChanged
 }) {
+  const { notify } = useFeedback();
   const { isDark } = useTheme();
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
@@ -159,7 +161,7 @@ export default function CalendarPage({
       }
       onEventsChanged?.();
     } catch (err) {
-      alert("Failed to delete this note.");
+      notify("Failed to delete this note.", "error");
     } finally {
       setDeletingId(null);
     }

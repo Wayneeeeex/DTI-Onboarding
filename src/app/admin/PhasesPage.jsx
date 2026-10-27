@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import {
   Plus,
@@ -36,6 +37,7 @@ const MEETING_LABELS = {
 const FALLBACK_MEETING_TYPES = ["ORIENTATION", "TARGET_SETTING", "COACHING_1MO", "COACHING_3MO", "COACHING_6MO", "COACHING_1YR", "OATH_TAKING"];
 
 export default function PhasesPage({ token }) {
+  const { confirmAction, notify } = useFeedback();
   const [phases, setPhases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -176,7 +178,7 @@ export default function PhasesPage({ token }) {
   }
 
   async function handleArchivePhase(phaseId) {
-    if (!window.confirm("Archive this phase? It will be hidden from the active checklist but can be restored or permanently deleted later.")) return;
+    if (!(await confirmAction({ title: "Archive this item?", message: "Archive this phase? It will be hidden from the active checklist but can be restored or permanently deleted later.", confirmLabel: "Archive", danger: false }))) return;
     try {
       await api.admin.archivePhase(token, phaseId);
       loadPhases();
@@ -193,20 +195,20 @@ export default function PhasesPage({ token }) {
       await api.admin.restorePhase(token, phaseId);
       await Promise.all([loadPhases(), loadArchivedItems()]);
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : "Failed to restore phase.");
+      notify(err instanceof ApiError ? err.message : "Failed to restore phase.", "error");
     } finally {
       setRestoringId(null);
     }
   }
 
   async function handleDeletePhasePermanent(phaseId) {
-    if (!window.confirm("Are you sure you want to permanently delete this phase? This will remove all associated criteria, unlink any records, and CANNOT be undone.")) return;
+    if (!(await confirmAction({ title: "Delete this phase permanently?", message: "Are you sure you want to permanently delete this phase? This will remove all associated criteria, unlink any records, and CANNOT be undone.", confirmLabel: "Delete", danger: true }))) return;
     setDeletingId(phaseId);
     try {
       await api.admin.deletePhasePermanent(token, phaseId);
       await loadArchivedItems();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : "Failed to permanently delete phase.");
+      notify(err instanceof ApiError ? err.message : "Failed to permanently delete phase.", "error");
     } finally {
       setDeletingId(null);
     }
@@ -218,20 +220,20 @@ export default function PhasesPage({ token }) {
       await api.admin.updateModule(token, moduleId, { isArchived: false });
       await loadArchivedItems();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : "Failed to restore module.");
+      notify(err instanceof ApiError ? err.message : "Failed to restore module.", "error");
     } finally {
       setRestoringId(null);
     }
   }
 
   async function handleDeleteModulePermanent(moduleId) {
-    if (!window.confirm("Are you sure you want to permanently delete this module? All employee progress and attached requirement links will be permanently deleted. This CANNOT be undone.")) return;
+    if (!(await confirmAction({ title: "Delete permanently?", message: "Are you sure you want to permanently delete this module? All employee progress and attached requirement links will be permanently deleted. This CANNOT be undone.", confirmLabel: "Delete", danger: true }))) return;
     setDeletingId(moduleId);
     try {
       await api.admin.deleteModulePermanent(token, moduleId);
       await loadArchivedItems();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : "Failed to permanently delete module.");
+      notify(err instanceof ApiError ? err.message : "Failed to permanently delete module.", "error");
     } finally {
       setDeletingId(null);
     }
@@ -939,6 +941,7 @@ export default function PhasesPage({ token }) {
 }
 
 function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCriteriaChanged, meetingTypes }) {
+  const { confirmAction, notify } = useFeedback();
   const [criteria, setCriteria] = useState(phase.criteria || []);
   const [loadingCriteria, setLoadingCriteria] = useState(false);
 
@@ -1068,7 +1071,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
   }
 
   async function handleDeleteCriterion(criterionId) {
-    if (!window.confirm("Delete this criterion? This cannot be undone.")) return;
+    if (!(await confirmAction({ title: "Delete permanently?", message: "Delete this criterion? This cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
     setDeletingCriterionId(criterionId);
     try {
       await api.admin.deletePhaseCriterion(token, criterionId);
@@ -1076,7 +1079,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
       onCriteriaChanged?.();
     } catch (err) {
       console.warn("[admin] delete criterion failed:", err);
-      alert(err instanceof ApiError ? err.message : "Failed to delete criterion.");
+      notify(err instanceof ApiError ? err.message : "Failed to delete criterion.", "error");
     } finally {
       setDeletingCriterionId(null);
     }
@@ -1130,7 +1133,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
   }
 
   async function handleDeleteRequirement(requirementId) {
-    if (!window.confirm("Delete this requirement? Employee submissions for it will also be removed. This cannot be undone.")) return;
+    if (!(await confirmAction({ title: "Delete permanently?", message: "Delete this requirement? Employee submissions for it will also be removed. This cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
     setDeletingRequirementId(requirementId);
     try {
       await api.admin.deleteRequirement(token, requirementId);
@@ -1138,7 +1141,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
       if (targetRef === requirementId) setTargetRef("");
       onCriteriaChanged?.();
     } catch (err) {
-      alert(err instanceof ApiError ? err.message : "Failed to delete requirement.");
+      notify(err instanceof ApiError ? err.message : "Failed to delete requirement.", "error");
     } finally {
       setDeletingRequirementId(null);
     }

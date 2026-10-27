@@ -1,3 +1,4 @@
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import {
   Waves,
@@ -90,6 +91,7 @@ export default function DashboardPage({
   onViewAllModules,
   onNavigate
 }) {
+  const { notify } = useFeedback();
   const { isDark } = useTheme();
   const hasModules = modules.length > 0;
   // Missed/postponed sessions are actionable too, so they belong alongside
@@ -597,7 +599,7 @@ export default function DashboardPage({
             onClick={(e) => {
               if (!config?.hrisLink) {
                 e.preventDefault();
-                alert("HRIS integration link is not configured yet.");
+                notify("HRIS integration link is not configured yet.", "info");
               }
             }}
             style={{

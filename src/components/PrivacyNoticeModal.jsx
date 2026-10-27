@@ -1,6 +1,7 @@
 import { ExternalLink } from "lucide-react";
 import { C, shadow } from "../lib/theme";
 import logo from "../assets/logo.png";
+import Dialog from "./ui/Dialog";
 
 export const STORAGE_KEY = "dti_dpa_notice_ack";
 
@@ -38,25 +39,10 @@ export default function PrivacyNoticeModal({ onAcknowledge }) {
   ];
 
   return (
-    <>
-      {/* barrier — not clickable: consent must be explicit */}
-      <div style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(11,54,88,0.42)",
-        zIndex: 1400
-      }} />
-
-      {/* centered consent panel */}
-      <div style={{
-        position: "fixed",
-        top: "50%",
-        left: "50%",
-        transform: "translate(-50%, -50%)",
+      <Dialog label="Privacy notice" dismissible={false} style={{
         background: C.canvas,
         borderRadius: 20,
         boxShadow: shadow.xxl,
-        zIndex: 1401,
         maxWidth: 560,
         width: "calc(100% - 32px)",
         maxHeight: "84vh",
@@ -87,7 +73,7 @@ export default function PrivacyNoticeModal({ onAcknowledge }) {
             <img src={logo} alt="DTI logo" style={{ width: 30, height: 30, objectFit: "contain" }} />
           </div>
           <div>
-            <h2 style={{
+            <h2 tabIndex={-1} data-dialog-title style={{
               fontSize: 17,
               fontWeight: 800,
               color: C.midnight,
@@ -205,7 +191,6 @@ export default function PrivacyNoticeModal({ onAcknowledge }) {
             personal data as described above.
           </p>
         </div>
-      </div>
-    </>
+      </Dialog>
   );
 }

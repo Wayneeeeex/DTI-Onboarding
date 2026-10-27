@@ -5,8 +5,15 @@ import FullScreenLoader from "./components/ui/FullScreenLoader";
 import LoginView from "./app/auth/LoginView";
 import DashboardView from "./app/dashboard/DashboardView";
 import PrivacyNoticeModal, { STORAGE_KEY as DPA_STORAGE_KEY } from "./components/PrivacyNoticeModal";
+import FeedbackProvider from "./components/ui/FeedbackProvider";
+import { useFeedback } from "./lib/feedback";
 
 export default function App() {
+  return <ThemeProvider><FeedbackProvider><AppContent /></FeedbackProvider></ThemeProvider>;
+}
+
+function AppContent() {
+  const { resetFeedback } = useFeedback();
   const [token, setToken] = useState(null);
   const [user, setUser] = useState(null);
   const [restoringSession, setRestoringSession] = useState(true);
@@ -59,6 +66,7 @@ export default function App() {
     };
   }, []);
   function handleAuthSuccess(nextToken, nextUser) {
+    resetFeedback();
     setSessionToken(nextToken);
     setToken(nextToken);
     setUser(nextUser);
@@ -66,6 +74,7 @@ export default function App() {
   async function handleLogout() {
     if (loggingOut.current) return;
     loggingOut.current = true;
+    resetFeedback();
     setRestoringSession(true);
     try {
       await api.auth.logout();
@@ -98,10 +107,10 @@ export default function App() {
     };
   }, []);
 
-  if (restoringSession) return <ThemeProvider><FullScreenLoader /></ThemeProvider>;
+  if (restoringSession) return <FullScreenLoader />;
 
     return (
-      <ThemeProvider>
+      <>
         {!token || !user ? (
           <LoginView onAuthSuccess={handleAuthSuccess} />
         ) : (
@@ -110,6 +119,6 @@ export default function App() {
         {showPrivacyNotice && (
           <PrivacyNoticeModal onAcknowledge={handlePrivacyAcknowledge} />
         )}
-      </ThemeProvider>
+      </>
     );
   }
