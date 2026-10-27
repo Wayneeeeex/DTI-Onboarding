@@ -1,3 +1,4 @@
+import Dialog from "../../components/ui/Dialog";
 import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import {
@@ -242,7 +243,8 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
   // Delete Video Handler
   async function handleDeleteVideo(id, e) {
     e.stopPropagation();
-    if (!(await confirmAction({ title: "Remove this item?", message: "Are you sure you want to remove this video guide?", confirmLabel: "Delete", danger: true }))) return;
+    const video = learningVideos.find(v => v.id === id);
+    if (!(await confirmAction({ title: "Remove learning guide?", message: `Remove "${video?.title || "this video guide"}" from the shared guide library?`, confirmLabel: "Remove guide", danger: true }))) return;
     setDeletingVideoId(id);
     try {
       await api.supervisor.deleteLearningVideo(token, id);
@@ -658,22 +660,15 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
 
       {/* ── Modal 1: Add Video Learning Material ── */}
       {isAddVideoOpen && canManageVideos && (
-        <div
-          style={{
+        <Dialog label="Add video learning material" onClose={() => setIsAddVideoOpen(false)} busy={addingVideo} backdropStyle={{
             position: "fixed", inset: 0, zIndex: 1300,
             background: "rgba(6, 13, 23, 0.75)", backdropFilter: "blur(6px)",
             display: "flex", alignItems: "center", justifyContent: "center", padding: 20
-          }}
-          onClick={() => setIsAddVideoOpen(false)}
-        >
-          <div
-            style={{
+          }} style={{
               width: "100%", maxWidth: 560, background: C.canvas,
               borderRadius: 22, overflow: "hidden", border: `1px solid ${C.seaFog}`,
               boxShadow: "0 24px 64px rgba(0,0,0,0.35)", padding: "26px 28px"
-            }}
-            onClick={e => e.stopPropagation()}
-          >
+            }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, borderBottom: `1px solid ${C.seaFog}`, paddingBottom: 14 }}>
               <div>
                 <h3 style={{ fontSize: 18, fontWeight: 800, color: C.midnight, margin: 0 }}>
@@ -683,7 +678,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                   Provide leadership tips, coaching techniques, or onboarding mentorship materials.
                 </p>
               </div>
-              <button
+              <button aria-label="Close add video learning material" disabled={addingVideo}
                 onClick={() => setIsAddVideoOpen(false)}
                 style={{ background: "none", border: "none", color: C.slate, cursor: "pointer", padding: 4 }}
               >
@@ -696,7 +691,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                 <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.midnight, marginBottom: 5 }}>
                   Video Title *
                 </label>
-                <input
+                <input disabled={addingVideo}
                   type="text"
                   required
                   value={videoTitle}
@@ -714,7 +709,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                 <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.midnight, marginBottom: 5 }}>
                   Category / Topic *
                 </label>
-                <select
+                <select disabled={addingVideo}
                   value={videoCategory}
                   onChange={e => setVideoCategory(e.target.value)}
                   style={{
@@ -735,7 +730,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                 <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.midnight, marginBottom: 5 }}>
                   Video URL (YouTube, Vimeo, Google Drive preview, or direct MP4 link) *
                 </label>
-                <input
+                <input disabled={addingVideo}
                   type="url"
                   required
                   value={videoUrl}
@@ -753,7 +748,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                 <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: C.midnight, marginBottom: 5 }}>
                   Description / Key Takeaways
                 </label>
-                <textarea
+                <textarea disabled={addingVideo}
                   value={videoDesc}
                   onChange={e => setVideoDesc(e.target.value)}
                   placeholder="Brief summary of the video tips and why supervisors should watch it..."
@@ -768,7 +763,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 8 }}>
-                <button
+                <button aria-label="Close add video learning material" disabled={addingVideo}
                   type="button"
                   onClick={() => setIsAddVideoOpen(false)}
                   style={{
@@ -792,28 +787,20 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* ── Modal 2: Learning Video Player Modal ── */}
       {activeVideoModal && (
-        <div
-          style={{
+        <Dialog label="Learning video player" onClose={() => setActiveVideoModal(null)} busy={false} backdropStyle={{
             position: "fixed", inset: 0, zIndex: 1350,
             background: "rgba(6, 13, 23, 0.8)", backdropFilter: "blur(8px)",
             display: "flex", alignItems: "center", justifyContent: "center", padding: 20
-          }}
-          onClick={() => setActiveVideoModal(null)}
-        >
-          <div
-            style={{
+          }} style={{
               width: "100%", maxWidth: 840, background: isDark ? "#101d2b" : "#ffffff",
               borderRadius: 22, overflow: "hidden", border: `1px solid ${C.seaFog}`,
               boxShadow: "0 24px 64px rgba(0,0,0,0.45)"
-            }}
-            onClick={e => e.stopPropagation()}
-          >
+            }}>
             <div style={{
               padding: "18px 22px", display: "flex", alignItems: "center", justifyContent: "space-between",
               borderBottom: `1px solid ${C.seaFog}`
@@ -834,7 +821,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                   <div style={{ fontSize: 12, color: C.slate, marginTop: 4 }}>{activeVideoModal.description}</div>
                 )}
               </div>
-              <button
+              <button aria-label="Close learning video player"
                 onClick={() => setActiveVideoModal(null)}
                 style={{ background: "none", border: "none", color: C.slate, cursor: "pointer", padding: 6, borderRadius: "50%" }}
               >
@@ -868,8 +855,7 @@ export default function SupervisorDashboardPage({ user, token, onNavigate }) {
                 );
               })()}
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );

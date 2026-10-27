@@ -12,6 +12,10 @@ import ChangePasswordGate from '../../src/app/auth/ChangePasswordGate';
 import PrivacyNoticeModal from '../../src/components/PrivacyNoticeModal';
 import PhasesPage from '../../src/app/admin/PhasesPage';
 import EmployeeFixture from './employee-fixture';
+import SuperviseesPage from '../../src/app/supervisor/SuperviseesPage';
+import MeetingsPage from '../../src/app/supervisor/MeetingsPage';
+import UsersPage from '../../src/app/admin/UsersPage';
+import AdminModulesPage from '../../src/app/admin/AdminModulesPage';
 import '../../src/index.css';
 
 setSessionToken('desktop-ui-test-token');
@@ -28,6 +32,10 @@ function Harness() {
   const { notify, confirmAction, resetFeedback } = useFeedback();
 
   if (scenario?.startsWith('journey-')) return <EmployeeFixture scenario={scenario} />;
+  if (scenario === 'reviews-admin' || scenario === 'reviews-supervisor') return <SuperviseesPage token="desktop-ui-test-token" role={scenario === 'reviews-admin' ? 'ADMIN' : 'SUPERVISOR'} />;
+  if (scenario === 'meetings') return <MeetingsPage token="desktop-ui-test-token" user={{ role: 'SUPERVISOR' }} />;
+  if (scenario === 'users') return <UsersPage token="desktop-ui-test-token" />;
+  if (scenario === 'admin-modules') return <AdminModulesPage token="desktop-ui-test-token" />;
 
   if (scenario === 'settings') return <>
     <button type="button" onClick={() => setShowSettings(false)}>Leave settings</button>

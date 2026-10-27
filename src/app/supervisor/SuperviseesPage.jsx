@@ -1,4 +1,6 @@
+import Dialog from "../../components/ui/Dialog";
 import { useFeedback } from "../../lib/feedback";
+import { requirementStatusLabel } from "../../lib/employeeJourney";
 import { useState, useEffect } from "react";
 import { Users, FileText, CheckCircle2, AlertCircle, X, ChevronRight, Check, PlayCircle, Loader2, Eye, Filter } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
@@ -10,7 +12,7 @@ import { formatShortDate, monthYearOf, MONTH_NAMES } from "../../lib/utils";
 // Human labels for the phase criterion types. The raw targetRef is a UUID for
 // REQUIREMENT_APPROVED / MODULE_COMPLETED, so it must never be rendered alone.
 const CRITERION_LABELS = {
-  REQUIREMENT_APPROVED: "Approve document:",
+  REQUIREMENT_APPROVED: "Admin review of document:",
   MODULE_COMPLETED: "Module:",
   MILESTONE_COMPLETED: "Milestone:",
   MEETING_COMPLETED: "Coaching session:",
@@ -104,6 +106,7 @@ export default function SuperviseesPage({ token, role }) {
   const [reviewStatus, setReviewStatus] = useState("APPROVED");
   const [reviewFeedback, setReviewFeedback] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState("");
 
   // Milestone completion (admin only) — nothing else can create Milestone rows,
   // so without this a MILESTONE_COMPLETED criterion can never be satisfied.
@@ -152,12 +155,19 @@ export default function SuperviseesPage({ token, role }) {
   };
 
   const handleOpenDocumentReview = (req) => {
+    setReviewError("");
     setReviewingReq(req);
     setReviewStatus(req.status === "REJECTED_NEEDS_REVISION" ? "REJECTED_NEEDS_REVISION" : "APPROVED");
     setReviewFeedback(req.feedback || "");
   };
 
   const handleSaveReview = async () => {
+    if (submittingReview || !canApprove) return;
+    setReviewError("");
+    if (reviewStatus === "REJECTED_NEEDS_REVISION" && !reviewFeedback.trim()) {
+      setReviewError("Explain what the employee needs to correct before requesting a revision.");
+      return;
+    }
     if (!reviewingReq || !reviewingReq.submissionId) {
       notify("No submission record found for this requirement.", "error");
       return;
@@ -171,15 +181,17 @@ export default function SuperviseesPage({ token, role }) {
         feedback: reviewFeedback
       });
       setReviewingReq(null);
-
-      const [chkRes] = await Promise.all([
+      notify(reviewStatus === "APPROVED" ? "Document approved." : "Revision requested. The employee can see your instructions.", "success");
+      // A refresh failure must not report the saved review as a failed save.
+      const [checklistResult] = await Promise.allSettled([
         api.supervisor.getSuperviseeChecklist(token, selectedId),
         loadSupervisees(true)
       ]);
-      setChecklistData(chkRes);
+      if (checklistResult.status === "fulfilled") setChecklistData(checklistResult.value);
+      else notify("Review saved, but progress could not be refreshed. Reopen the employee details to retry.", "error");
     } catch (err) {
       console.error("[supervisor] reviewSubmission error:", err);
-      notify(err.message || "Failed to submit document review.", "error");
+      setReviewError(err.message || "Failed to submit document review. Your feedback is preserved; please retry.");
     } finally {
       setSubmittingReview(false);
     }
@@ -252,7 +264,9 @@ export default function SuperviseesPage({ token, role }) {
           Employee Progress Tracker
         </h1>
         <p style={{ fontSize: 13, color: C.slate, marginTop: 4 }}>
-          Monitor onboarding progress, review and approve PDF document uploads, and manage phase criteria for employees.
+          {canApprove
+            ? "Monitor employee progress, review submitted documents, and record completed milestones."
+            : "Monitor your assigned employees, view their submissions, and track coaching progress. Administrators review documents and record milestones."}
         </p>
       </div>
 
@@ -344,7 +358,9 @@ export default function SuperviseesPage({ token, role }) {
           {filtered.map(s => {
             const hasRecord = s.progressPercent != null;
             return (
-              <div key={s.id} onClick={() => setSelectedId(s.id)} style={{
+              <div key={s.id} role="button" tabIndex={0} aria-label={`View progress for ${s.fullName}`} onClick={() => setSelectedId(s.id)} onKeyDown={event => {
+                if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedId(s.id); }
+              }} style={{
                 background: C.canvas, borderRadius: 18, border: `1px solid ${C.seaFog}`,
                 boxShadow: shadow.card, padding: "20px", cursor: "pointer", transition: "all 0.16s ease",
                 display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%"
@@ -421,12 +437,12 @@ export default function SuperviseesPage({ token, role }) {
 
       {/* Drill-down slide panel / modal */}
       {selectedId && (
-        <div style={{
+        <Dialog label="Employee progress details" onClose={() => setSelectedId(null)} busy={submittingReview || Boolean(milestoneBusy)} backdropStyle={{ background: "transparent", padding: 0 }} style={{ ...{
           position: "fixed", top: 0, right: 0, width: "100%", maxWidth: 640, height: "100vh",
           background: C.canvas, boxShadow: "-6px 0 24px rgba(0,0,0,0.08)", zIndex: 100,
           borderLeft: `1px solid ${C.seaFog}`, display: "flex", flexDirection: "column",
           fontFamily: "Figtree, sans-serif"
-        }}>
+        }, position: "relative", top: "auto", right: "auto", margin: "0 0 0 auto", maxHeight: "100vh", borderRadius: 0 }}>
           {/* Header */}
           <div style={{
             padding: "20px 24px", borderBottom: `1px solid ${C.seaFog}`, display: "flex",
@@ -440,7 +456,7 @@ export default function SuperviseesPage({ token, role }) {
                 {!loadingChecklist && `${checklistData?.supervisee?.employeeId || "—"} • ${checklistData?.supervisee?.division || "No Division"}`}
               </p>
             </div>
-            <button onClick={() => setSelectedId(null)} style={{
+            <button aria-label="Close employee progress details" disabled={submittingReview || Boolean(milestoneBusy)} onClick={() => setSelectedId(null)} style={{
               background: "none", border: "none", cursor: "pointer", color: C.slate,
               padding: 4, borderRadius: "50%"
             }} onMouseEnter={e => e.currentTarget.style.background = isDark ? "#20344a" : "#e9ecef"}
@@ -530,7 +546,7 @@ export default function SuperviseesPage({ token, role }) {
                                       background: isApproved ? C.tealTint : isPending ? C.ice : isRejected ? C.redTint : (isDark ? "#21364a" : "#e2e8f0"),
                                       color: isApproved ? C.teal : isPending ? C.signal : isRejected ? C.red : C.slate
                                     }}>
-                                      {req.status === "NOT_STARTED" ? "Not Uploaded" : req.status.replace(/_/g, " ")}
+                                      {requirementStatusLabel(req.status, req.type)}
                                     </span>
                                   </div>
 
@@ -546,7 +562,7 @@ export default function SuperviseesPage({ token, role }) {
                                       display: "flex", alignItems: "center", justifyContent: "space-between",
                                       paddingTop: 6, borderTop: `1px solid ${isDark ? "#20344a" : "#e9ecef"}`
                                     }}>
-                                      <button
+                                      <button disabled={submittingReview || Boolean(milestoneBusy)}
                                         onClick={() => handleViewDocument(req.filePath)}
                                         style={{
                                           background: "none", border: "none", color: C.signal, cursor: "pointer",
@@ -557,7 +573,7 @@ export default function SuperviseesPage({ token, role }) {
                                       </button>
 
                                       {req.submissionId && canApprove && (
-                                        <button
+                                        <button disabled={submittingReview || Boolean(milestoneBusy)}
                                           onClick={() => handleOpenDocumentReview(req)}
                                           style={{
                                             background: isPending ? C.signal : (isDark ? "#21364a" : "#e2e8f0"),
@@ -566,7 +582,7 @@ export default function SuperviseesPage({ token, role }) {
                                             cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4
                                           }}
                                         >
-                                          <CheckCircle2 size={12} /> {isPending ? "Check & Review PDF" : "Edit Review"}
+                                          <CheckCircle2 size={12} /> {isPending ? "Review document" : "Edit review"}
                                         </button>
                                       )}
                                     </div>
@@ -625,7 +641,7 @@ export default function SuperviseesPage({ token, role }) {
                                   {isMilestone && canApprove && (
                                     <button
                                       onClick={() => handleToggleMilestone(crit.targetRef, crit.isMet)}
-                                      disabled={milestoneBusy === crit.targetRef}
+                                      disabled={(submittingReview || Boolean(milestoneBusy)) || (milestoneBusy === crit.targetRef)}
                                       style={{
                                         background: crit.isMet ? (isDark ? "#21364a" : "#e2e8f0") : C.signal,
                                         color: crit.isMet ? C.midnight : C.white,
@@ -699,7 +715,7 @@ export default function SuperviseesPage({ token, role }) {
                               }}>
                                 Score: {sub.score}% ({sub.passed ? "PASSED" : "FAILED"})
                               </span>
-                              <button
+                              <button disabled={submittingReview || Boolean(milestoneBusy)}
                                 onClick={() => handleOpenQuizReview(sub)}
                                 style={{
                                   padding: "5px 10px", borderRadius: 6, border: `1px solid ${C.signal}`,
@@ -718,17 +734,16 @@ export default function SuperviseesPage({ token, role }) {
               </div>
             ) : null}
           </div>
-        </div>
+        </Dialog>
       )}
 
       {/* Quiz Answers Review Modal */}
       {selectedSubmission && (
-        <div style={{
+        <Dialog label="Quiz submission answers" onClose={() => setSelectedSubmission(null)} busy={false} backdropStyle={{
           position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)",
           display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100,
           fontFamily: "Figtree, sans-serif"
-        }}>
-          <div style={{
+        }} style={{
             background: C.canvas, borderRadius: 20, boxShadow: shadow.xl,
             width: "100%", maxWidth: 600, maxHeight: "80vh", display: "flex", flexDirection: "column",
             overflow: "hidden"
@@ -743,7 +758,7 @@ export default function SuperviseesPage({ token, role }) {
                   {selectedSubmission.quiz?.title || "Orientation Quiz"} — Score: {selectedSubmission.score}%
                 </p>
               </div>
-              <button onClick={() => setSelectedSubmission(null)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate }}>
+              <button aria-label="Close quiz submission answers" onClick={() => setSelectedSubmission(null)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate }}>
                 ✕
               </button>
             </div>
@@ -806,25 +821,23 @@ export default function SuperviseesPage({ token, role }) {
 
             {/* Footer */}
             <div style={{ padding: "16px 24px", borderTop: `1px solid ${C.seaFog}` }}>
-              <button onClick={() => setSelectedSubmission(null)} style={{
+              <button aria-label="Close quiz submission answers" onClick={() => setSelectedSubmission(null)} style={{
                 width: "100%", padding: 10, borderRadius: 10, border: "none",
                 background: C.signal, color: C.canvas, fontWeight: 700, fontSize: 13, cursor: "pointer"
               }}>
                 Close Review
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* Document Review Modal */}
       {reviewingReq && (
-        <div style={{
+        <Dialog label="Review employee document" onClose={() => setReviewingReq(null)} busy={submittingReview} backdropStyle={{
           position: "fixed", top: 0, left: 0, width: "100vw", height: "100vh",
           background: "rgba(0, 0, 0, 0.45)", backdropFilter: "blur(4px)",
           display: "flex", alignItems: "center", justifyContent: "center", zIndex: 200, padding: 20
-        }}>
-          <div style={{
+        }} style={{
             background: C.canvas, borderRadius: 20, maxWidth: 520, width: "100%",
             boxShadow: shadow.xl, border: `1px solid ${C.seaFog}`, overflow: "hidden",
             fontFamily: "Figtree, sans-serif"
@@ -835,13 +848,13 @@ export default function SuperviseesPage({ token, role }) {
             }}>
               <div>
                 <h3 style={{ fontSize: 16, fontWeight: 800, color: C.midnight, margin: 0 }}>
-                  Check & Review Employee PDF
+                  Review employee document
                 </h3>
                 <p style={{ fontSize: 12, color: C.slate, margin: "2px 0 0" }}>
-                  {reviewingReq.title}
+                  {checklistData?.supervisee?.fullName} — {reviewingReq.title}
                 </p>
               </div>
-              <button onClick={() => setReviewingReq(null)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate }}>
+              <button aria-label="Close review employee document" disabled={submittingReview} onClick={() => setReviewingReq(null)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate }}>
                 <X size={18} />
               </button>
             </div>
@@ -856,7 +869,7 @@ export default function SuperviseesPage({ token, role }) {
                     <FileText size={18} color={C.signal} />
                     <span>Uploaded Document File</span>
                   </div>
-                  <button
+                  <button disabled={submittingReview}
                     onClick={() => handleViewDocument(reviewingReq.filePath)}
                     style={{
                       background: C.signal, color: C.white, border: "none", borderRadius: 8,
@@ -874,9 +887,10 @@ export default function SuperviseesPage({ token, role }) {
                   Review Status Decision
                 </label>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                  <button
+                  <button disabled={submittingReview}
                     type="button"
                     onClick={() => setReviewStatus("APPROVED")}
+                    aria-pressed={reviewStatus === "APPROVED"}
                     style={{
                       padding: "14px", borderRadius: 12, border: `2px solid ${reviewStatus === "APPROVED" ? C.teal : C.seaFog}`,
                       background: reviewStatus === "APPROVED" ? C.tealTint : C.canvas,
@@ -884,16 +898,17 @@ export default function SuperviseesPage({ token, role }) {
                     }}
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, color: reviewStatus === "APPROVED" ? C.teal : C.midnight, fontSize: 13 }}>
-                      <CheckCircle2 size={16} /> Approve PDF
+                      <CheckCircle2 size={16} /> Approve document
                     </div>
                     <div style={{ fontSize: 11, color: C.slate, marginTop: 4, lineHeight: 1.3 }}>
                       Accepts document and checks phase criteria advancement.
                     </div>
                   </button>
 
-                  <button
+                  <button disabled={submittingReview}
                     type="button"
                     onClick={() => setReviewStatus("REJECTED_NEEDS_REVISION")}
+                    aria-pressed={reviewStatus === "REJECTED_NEEDS_REVISION"}
                     style={{
                       padding: "14px", borderRadius: 12, border: `2px solid ${reviewStatus === "REJECTED_NEEDS_REVISION" ? C.red : C.seaFog}`,
                       background: reviewStatus === "REJECTED_NEEDS_REVISION" ? C.redTint : C.canvas,
@@ -911,10 +926,14 @@ export default function SuperviseesPage({ token, role }) {
               </div>
 
               <div>
-                <label style={{ fontSize: 12, fontWeight: 700, color: C.midnight, display: "block", marginBottom: 6 }}>
-                  Comment
+                <label htmlFor="review-feedback" style={{ fontSize: 12, fontWeight: 700, color: C.midnight, display: "block", marginBottom: 6 }}>
+                  {reviewStatus === "REJECTED_NEEDS_REVISION" ? "Revision instructions (required)" : "Feedback (optional)"}
                 </label>
-                <textarea
+                <textarea disabled={submittingReview}
+                  id="review-feedback"
+                  aria-required={reviewStatus === "REJECTED_NEEDS_REVISION"}
+                  aria-invalid={Boolean(reviewError)}
+                  aria-describedby={reviewError ? "review-error" : undefined}
                   value={reviewFeedback}
                   onChange={e => setReviewFeedback(e.target.value)}
                   placeholder="Add feedback or instructions for the supervisee..."
@@ -927,8 +946,9 @@ export default function SuperviseesPage({ token, role }) {
                 />
               </div>
 
+              {reviewError && <p id="review-error" role="alert" style={{ color: C.red, fontSize: 12, margin: 0 }}>{reviewError}</p>}
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 4 }}>
-                <button
+                <button aria-label="Close review employee document" disabled={submittingReview}
                   onClick={() => setReviewingReq(null)}
                   style={{
                     background: "none", border: `1px solid ${C.seaFog}`, color: C.slate,
@@ -948,12 +968,11 @@ export default function SuperviseesPage({ token, role }) {
                   }}
                 >
                   {submittingReview && <Loader2 className="animate-spin" size={14} />}
-                  Save
+                  {submittingReview ? "Saving review…" : reviewStatus === "APPROVED" ? "Approve document" : "Request revision"}
                 </button>
               </div>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );

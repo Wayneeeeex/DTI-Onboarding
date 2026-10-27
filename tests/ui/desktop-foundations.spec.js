@@ -73,7 +73,8 @@ test('permanent phase deletion is labelled correctly and Cancel sends no delete 
   await page.getByRole('button', { name: /Archived Items/ }).click();
   await page.getByTitle('Permanently delete phase', { exact: true }).click();
   const confirmation = page.getByRole('dialog', { name: 'Delete this phase permanently?' });
-  await expect(confirmation.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+  await expect(confirmation.getByRole('button', { name: 'Delete phase', exact: true })).toBeVisible();
+  await expect(confirmation).toContainText('Archived orientation');
   await expect(confirmation.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   expect(deletions).toBe(0);

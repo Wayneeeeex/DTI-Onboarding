@@ -125,7 +125,8 @@ export default function HomepageConfigPage({ token, onNavigate }) {
   }
 
   async function handleDeleteMeetingType(id) {
-    if (!(await confirmAction({ title: "Remove this item?", message: "Are you sure you want to remove this meeting type?", confirmLabel: "Delete", danger: true }))) return;
+    const type = meetingTypes.find(t => t.id === id);
+    if (!(await confirmAction({ title: "Delete meeting type?", message: `Remove "${type?.label || "this meeting type"}" from the available meeting types?`, confirmLabel: "Delete meeting type", danger: true }))) return;
     try {
       await api.admin.deleteMeetingType(token, id);
       const res = await api.admin.getMeetingTypes(token);
@@ -161,7 +162,8 @@ export default function HomepageConfigPage({ token, onNavigate }) {
   }
 
   async function handleDeleteVideo(id) {
-    if (!(await confirmAction({ title: "Remove this item?", message: "Are you sure you want to remove this learning guide video?", confirmLabel: "Delete", danger: true }))) return;
+    const video = learningVideos.find(v => v.id === id);
+    if (!(await confirmAction({ title: "Remove learning guide?", message: `Remove "${video?.title || "this learning guide"}" from the shared guide library?`, confirmLabel: "Remove guide", danger: true }))) return;
     try {
       await api.admin.deleteLearningVideo(token, id);
       const res = await api.admin.getLearningVideos(token);

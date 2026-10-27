@@ -1,3 +1,4 @@
+import Dialog from "../../components/ui/Dialog";
 import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { Calendar, Plus, CheckCircle2, AlertCircle, X, ChevronRight, Check, Clock, User, Trash, Trash2, Loader2, AlertTriangle, CalendarRange, SlidersHorizontal } from "lucide-react";
@@ -36,6 +37,8 @@ export default function MeetingsPage({ token, user }) {
   const [meetingTypes, setMeetingTypes] = useState(defaultMeetingTypes);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [scheduleError, setScheduleError] = useState("");
+  const [postponeError, setPostponeError] = useState("");
   const [actionMeetingId, setActionMeetingId] = useState(null);
   const { isDark } = useTheme();
 
@@ -101,7 +104,8 @@ export default function MeetingsPage({ token, user }) {
   }
 
   async function handleDeleteMeetingType(id) {
-    if (!(await confirmAction({ title: "Remove this item?", message: "Are you sure you want to delete this custom meeting type? Existing completed meetings with this type will keep their record.", confirmLabel: "Delete", danger: true }))) return;
+    const type = meetingTypes.find(t => t.id === id);
+    if (!(await confirmAction({ title: "Delete meeting type?", message: `Delete "${type?.label || "this custom meeting type"}"? Existing completed meetings with this type will keep their record.`, confirmLabel: "Delete meeting type", danger: true }))) return;
     setDeletingTypeId(id);
     try {
       await api.supervisor.deleteMeetingType(token, id);
@@ -190,6 +194,8 @@ export default function MeetingsPage({ token, user }) {
 
   async function handleSchedule(e) {
     e.preventDefault();
+    if (submitting || addingInlineType) return;
+    setScheduleError("");
     if (!employeeId || !meetingType || !scheduledAt) {
       notify("Please fill in all fields.", "error");
       return;
@@ -207,10 +213,11 @@ export default function MeetingsPage({ token, user }) {
       });
       setIsModalOpen(false);
       setScheduledAt("");
+      notify("Meeting scheduled.", "success");
       await loadMeetings();
     } catch (err) {
       console.error("[supervisor] failed to schedule meeting:", err);
-      notify(err.message || "Failed to schedule meeting.", "error");
+      setScheduleError(err.message || "Failed to schedule meeting. Your selections are preserved; please retry.");
     } finally {
       setSubmitting(false);
     }
@@ -251,6 +258,7 @@ export default function MeetingsPage({ token, user }) {
   }
 
   function openPostponeModal(m) {
+    setPostponeError("");
     setPostponingMeeting(m);
     // Format existing scheduledAt date for datetime-local input
     if (m.scheduledAt) {
@@ -270,6 +278,8 @@ export default function MeetingsPage({ token, user }) {
 
   async function handlePostponeSubmit(e) {
     e.preventDefault();
+    if (postponing) return;
+    setPostponeError("");
     if (!postponingMeeting || !postponeDate) return;
     if (isPostponeDateInvalid) {
       notify(`Date Validation Error: ${postponeMinDateInfo.milestoneLabel} cannot be rescheduled earlier than ${postponeMinDateInfo.formatted} (based on employee start date ${postponeMinDateInfo.formattedEmp}).`, "error");
@@ -280,10 +290,11 @@ export default function MeetingsPage({ token, user }) {
       await api.supervisor.postponeMeeting(token, postponingMeeting.id, new Date(postponeDate).toISOString());
       setPostponingMeeting(null);
       setPostponeDate("");
+      notify("Meeting rescheduled.", "success");
       await loadMeetings();
     } catch (err) {
       console.error("[supervisor] failed to postpone meeting:", err);
-      notify(err.message || "Failed to postpone meeting. Please try again.", "error");
+      setPostponeError(err.message || "Failed to reschedule meeting. Your chosen date is preserved; please retry.");
     } finally {
       setPostponing(false);
     }
@@ -514,13 +525,12 @@ export default function MeetingsPage({ token, user }) {
 
       {/* Schedule Modal */}
       {isModalOpen && (
-        <div style={{
+        <Dialog label="Schedule meeting" onClose={() => setIsModalOpen(false)} busy={submitting || addingInlineType} backdropStyle={{
           position: "fixed", top: 0, left: 0, width: "100%", height: "100%",
           background: "rgba(0, 0, 0, 0.4)", backdropFilter: "blur(4px)", zIndex: 110,
           display: "flex", alignItems: "center", justifyContent: "center",
           fontFamily: "Figtree, sans-serif"
-        }}>
-          <div style={{
+        }} style={{
             background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
             boxShadow: shadow.md, width: "100%", maxWidth: 460, overflow: "hidden"
           }}>
@@ -529,7 +539,7 @@ export default function MeetingsPage({ token, user }) {
               justifyContent: "space-between", alignItems: "center", background: isDark ? "#162638" : "#f8f9fa"
             }}>
               <h3 style={{ fontSize: 16, fontWeight: 800, color: C.midnight, margin: 0 }}>Schedule Coaching Session</h3>
-              <button onClick={() => setIsModalOpen(false)} style={{
+              <button aria-label="Close schedule meeting" disabled={submitting || addingInlineType} onClick={() => setIsModalOpen(false)} style={{
                 background: "none", border: "none", cursor: "pointer", color: C.slate,
                 padding: 4, borderRadius: "50%"
               }}>
@@ -538,11 +548,13 @@ export default function MeetingsPage({ token, user }) {
             </div>
 
             <form onSubmit={handleSchedule} style={{ padding: "24px", display: "flex", flexDirection: "column", gap: 16 }}>
+              <p style={{ fontSize: 12, color: C.slate, margin: 0 }}>Select an employee and session type, then choose a date and time in your computer’s local time zone. Any start-date restriction appears below.</p>
+              {scheduleError && <p role="alert" style={{ fontSize: 12, color: C.red }}>{scheduleError}</p>}
               <div>
                 <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase", marginBottom: 6 }}>
                   Select Employee
                 </label>
-                <select
+                <select aria-label="Select employee" required disabled={submitting || addingInlineType}
                   value={employeeId}
                   onChange={e => setEmployeeId(e.target.value)}
                   style={{
@@ -561,7 +573,7 @@ export default function MeetingsPage({ token, user }) {
                   <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase" }}>
                     Meeting Type
                   </label>
-                  <button
+                  <button disabled={submitting || addingInlineType}
                     type="button"
                     onClick={() => setShowInlineAddType(!showInlineAddType)}
                     style={{
@@ -573,7 +585,7 @@ export default function MeetingsPage({ token, user }) {
                     {showInlineAddType ? "Hide Quick Add" : "Add Custom Type"}
                   </button>
                 </div>
-                <select
+                <select aria-label="Meeting type" required disabled={submitting || addingInlineType}
                   value={meetingType}
                   onChange={e => {
                     if (e.target.value === "__ADD_NEW__") {
@@ -605,7 +617,7 @@ export default function MeetingsPage({ token, user }) {
                       Quick Add Meeting Type to Dropdown
                     </div>
                     <div style={{ display: "flex", gap: 6 }}>
-                      <input
+                      <input disabled={submitting || addingInlineType}
                         type="text"
                         placeholder="e.g. Mid-Probationary Evaluation"
                         value={inlineTypeLabel}
@@ -624,7 +636,7 @@ export default function MeetingsPage({ token, user }) {
                       <button
                         type="button"
                         onClick={handleInlineAdd}
-                        disabled={addingInlineType || !inlineTypeLabel.trim()}
+                        disabled={(submitting || addingInlineType) || (addingInlineType || !inlineTypeLabel.trim())}
                         style={{
                           padding: "8px 12px", borderRadius: 6, border: "none",
                           background: C.signal, color: C.canvas, fontSize: 12, fontWeight: 700,
@@ -635,7 +647,7 @@ export default function MeetingsPage({ token, user }) {
                         {addingInlineType ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
                         Save & Select
                       </button>
-                      <button
+                      <button disabled={submitting || addingInlineType}
                         type="button"
                         onClick={() => { setShowInlineAddType(false); setInlineTypeLabel(""); }}
                         style={{
@@ -681,7 +693,7 @@ export default function MeetingsPage({ token, user }) {
                 <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase", marginBottom: 6 }}>
                   Scheduled Date & Time
                 </label>
-                <input
+                <input aria-label="Scheduled date and time" disabled={submitting || addingInlineType}
                   type="datetime-local"
                   required
                   min={minDateInfo?.minIso}
@@ -696,7 +708,7 @@ export default function MeetingsPage({ token, user }) {
               </div>
 
               <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-                <button
+                <button aria-label="Close schedule meeting" disabled={submitting || addingInlineType}
                   type="button"
                   onClick={() => setIsModalOpen(false)}
                   style={{
@@ -708,7 +720,7 @@ export default function MeetingsPage({ token, user }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={(submitting || addingInlineType) || (submitting)}
                   style={{
                     flex: 1, padding: "10px", borderRadius: 8, border: "none",
                     background: C.signal, color: C.white, fontWeight: 700, fontSize: 13, cursor: "pointer",
@@ -726,19 +738,17 @@ export default function MeetingsPage({ token, user }) {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* Postpone Modal */}
       {postponingMeeting && (
-        <div style={{
+        <Dialog label="Reschedule meeting" onClose={() => setPostponingMeeting(null)} busy={postponing} backdropStyle={{
           position: "fixed", top: 0, left: 0, width: "100%", height: "100%",
           background: "rgba(0, 0, 0, 0.4)", backdropFilter: "blur(4px)", zIndex: 110,
           display: "flex", alignItems: "center", justifyContent: "center",
           fontFamily: "Figtree, sans-serif"
-        }}>
-          <div style={{
+        }} style={{
             background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
             boxShadow: shadow.md, width: "100%", maxWidth: 440, overflow: "hidden"
           }}>
@@ -749,7 +759,7 @@ export default function MeetingsPage({ token, user }) {
               <h3 style={{ fontSize: 16, fontWeight: 800, color: C.midnight, margin: 0 }}>
                 Postpone Meeting
               </h3>
-              <button onClick={() => setPostponingMeeting(null)} style={{
+              <button aria-label="Close reschedule meeting" disabled={postponing} onClick={() => setPostponingMeeting(null)} style={{
                 background: "none", border: "none", cursor: "pointer", color: C.slate, padding: 4
               }}>
                 <X size={18} />
@@ -757,6 +767,8 @@ export default function MeetingsPage({ token, user }) {
             </div>
 
             <form onSubmit={handlePostponeSubmit} style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
+              <p style={{ fontSize: 12, color: C.slate, margin: 0 }}>Choose the replacement date and time in your computer’s local time zone. The employee will see the updated schedule.</p>
+              {postponeError && <p role="alert" style={{ fontSize: 12, color: C.red }}>{postponeError}</p>}
               <div style={{ fontSize: 13, color: C.slate }}>
                 Postponing session for <strong>{postponingMeeting.employee?.fullName}</strong> ({meetingTypes.find(t => t.value === postponingMeeting.meetingType)?.label || postponingMeeting.meetingType}).
               </div>
@@ -791,7 +803,7 @@ export default function MeetingsPage({ token, user }) {
                 <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase", marginBottom: 6 }}>
                   New Date & Time
                 </label>
-                <input
+                <input aria-label="New date and time" disabled={postponing}
                   type="datetime-local"
                   required
                   min={postponeMinDateInfo?.minIso}
@@ -806,7 +818,7 @@ export default function MeetingsPage({ token, user }) {
               </div>
 
               <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
-                <button
+                <button aria-label="Close reschedule meeting" disabled={postponing}
                   type="button"
                   onClick={() => setPostponingMeeting(null)}
                   style={{
@@ -836,19 +848,17 @@ export default function MeetingsPage({ token, user }) {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* Configure Meeting Types Modal */}
       {isTypesModalOpen && (
-        <div style={{
+        <Dialog label="Configure meeting types" onClose={() => setIsTypesModalOpen(false)} busy={addingMeetingType || Boolean(deletingTypeId)} backdropStyle={{
           position: "fixed", top: 0, left: 0, width: "100%", height: "100%",
           background: "rgba(0, 0, 0, 0.4)", backdropFilter: "blur(4px)", zIndex: 120,
           display: "flex", alignItems: "center", justifyContent: "center",
           fontFamily: "Figtree, sans-serif", padding: 16
-        }}>
-          <div style={{
+        }} style={{
             background: C.canvas, borderRadius: 20, border: `1px solid ${C.seaFog}`,
             boxShadow: shadow.md, width: "100%", maxWidth: 540, maxHeight: "90vh",
             display: "flex", flexDirection: "column", overflow: "hidden"
@@ -867,7 +877,7 @@ export default function MeetingsPage({ token, user }) {
                   Add custom meeting types to the scheduling dropdown list as much as needed.
                 </p>
               </div>
-              <button
+              <button aria-label="Close configure meeting types" disabled={addingMeetingType || Boolean(deletingTypeId)}
                 onClick={() => { setIsTypesModalOpen(false); setNewTypeLabel(""); }}
                 style={{
                   background: "none", border: "none", cursor: "pointer", color: C.slate,
@@ -902,7 +912,7 @@ export default function MeetingsPage({ token, user }) {
                   }}
                   style={{ display: "flex", gap: 8 }}
                 >
-                  <input
+                  <input disabled={addingMeetingType || Boolean(deletingTypeId)}
                     type="text"
                     placeholder="e.g. 90-Day Alignment, Department Check-in, Project Review"
                     value={newTypeLabel}
@@ -914,7 +924,7 @@ export default function MeetingsPage({ token, user }) {
                   />
                   <button
                     type="submit"
-                    disabled={addingMeetingType || !newTypeLabel.trim()}
+                    disabled={(addingMeetingType || Boolean(deletingTypeId)) || (addingMeetingType || !newTypeLabel.trim())}
                     style={{
                       padding: "10px 16px", borderRadius: 8, border: "none",
                       background: C.signal, color: C.canvas, fontWeight: 700, fontSize: 13,
@@ -973,7 +983,7 @@ export default function MeetingsPage({ token, user }) {
                         {!m.isSystem && m.id && (
                           <button
                             onClick={() => handleDeleteMeetingType(m.id)}
-                            disabled={deletingTypeId === m.id}
+                            disabled={(addingMeetingType || Boolean(deletingTypeId)) || (deletingTypeId === m.id)}
                             style={{
                               background: "none", border: "none", color: C.red,
                               cursor: "pointer", padding: 4, display: "flex", alignItems: "center",
@@ -1000,7 +1010,7 @@ export default function MeetingsPage({ token, user }) {
               padding: "14px 24px", borderTop: `1px solid ${C.seaFog}`,
               display: "flex", justifyContent: "flex-end", background: isDark ? "#162638" : "#f8f9fa"
             }}>
-              <button
+              <button aria-label="Close configure meeting types" disabled={addingMeetingType || Boolean(deletingTypeId)}
                 type="button"
                 onClick={() => { setIsTypesModalOpen(false); setNewTypeLabel(""); }}
                 style={{
@@ -1011,8 +1021,7 @@ export default function MeetingsPage({ token, user }) {
                 Close
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );

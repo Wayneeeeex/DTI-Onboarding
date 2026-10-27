@@ -1,3 +1,5 @@
+import Dialog from "../../components/ui/Dialog";
+import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { UserPlus, Loader2, Link2, Edit3, Trash2, X, AlertTriangle, Search, KeyRound } from "lucide-react";
 import { C, shadow } from "../../lib/theme";
@@ -20,6 +22,7 @@ export const isValidDtiEmail = v => EMAIL_FORMAT.test(String(v || "").trim());
 export const isValidEmployeeId = v => EMPLOYEE_ID_FORMAT.test(String(v || "").trim());
 
 export default function UsersPage({ token }) {
+  const { notify } = useFeedback();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -211,7 +214,7 @@ export default function UsersPage({ token }) {
   }
 
   async function submitAssign(userId) {
-    if (!assignTarget) return;
+    if (!assignTarget || assigning) return;
     setAssigning(true);
     try {
       if (assignType === "supervisor") {
@@ -220,6 +223,7 @@ export default function UsersPage({ token }) {
         await api.admin.assignPeerPartner(token, userId, assignTarget);
       }
       setAssigningId(null);
+      notify("Assignment saved.", "success");
       loadUsers();
     } catch (err) {
       console.warn("[admin] assignment failed:", err);
@@ -270,7 +274,7 @@ export default function UsersPage({ token }) {
   }
 
   async function handleDeleteUser() {
-    if (!deletingUser) return;
+    if (!deletingUser || deleteSubmitting || deleteConfirmText.trim() !== deletingUser.employeeId) return;
     setDeleteSubmitting(true);
     setDeleteError(null);
     try {
@@ -315,6 +319,7 @@ export default function UsersPage({ token }) {
           <div style={{ fontSize: 14, fontWeight: 700, color: C.midnight, marginBottom: 16 }}>
             Create New User
           </div>
+          <p style={{ fontSize: 12, color: C.slate, lineHeight: 1.5 }}>Choose the account role first. Employees need a division; supervisor and peer-partner assignments are set after creating the account.</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             {/* Role Selection Moved to Top */}
             <div>
@@ -561,7 +566,7 @@ export default function UsersPage({ token }) {
               }}>
                 <div style={{ display: "flex", gap: 6 }}>
                   {["supervisor", "peer-partner"].map(t => (
-                    <button key={t} onClick={() => setAssignType(t)} style={{
+                    <button key={t} disabled={assigning} onClick={() => { setAssignType(t); setAssignTarget(""); }} style={{
                       padding: "5px 10px", borderRadius: 10, cursor: "pointer",
                       border: `1px solid ${assignType === t ? C.signal : C.seaFog}`,
                       background: assignType === t ? C.ice : C.canvas,
@@ -572,7 +577,7 @@ export default function UsersPage({ token }) {
                     </button>
                   ))}
                 </div>
-                <select value={assignTarget} onChange={e => setAssignTarget(e.target.value)} style={{
+                <select aria-label={`Assign ${assignType === "supervisor" ? "supervisor" : "peer partner"} for ${u.fullName}`} disabled={assigning} value={assignTarget} onChange={e => setAssignTarget(e.target.value)} style={{
                   flex: 1, padding: "6px 10px", borderRadius: 10, border: `1px solid ${C.seaFog}`,
                   fontSize: 11, fontFamily: "Figtree, sans-serif", color: C.midnight, background: C.canvas
                 }}>
@@ -588,7 +593,7 @@ export default function UsersPage({ token }) {
                 }}>
                   {assigning ? "Saving…" : "Save"}
                 </button>
-                <button onClick={() => setAssigningId(null)} style={{
+                <button disabled={assigning} onClick={() => setAssigningId(null)} style={{
                   padding: "6px 10px", borderRadius: 10, border: "none", background: "none",
                   color: C.slate, fontSize: 11, cursor: "pointer", fontFamily: "Figtree, sans-serif"
                 }}>
@@ -703,15 +708,14 @@ export default function UsersPage({ token }) {
     {/* EDIT USER MODAL */ }
   {
     editingUser && (
-      <div style={{
+      <Dialog label="Edit user details" onClose={() => setEditingUser(null)} busy={editSubmitting} backdropStyle={{
         position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
         background: "rgba(11, 54, 88, 0.4)", backdropFilter: "blur(6px)",
         display: "flex", alignItems: "center", justifyContent: "center",
         zIndex: 1000, padding: 20
-      }}>
-        <div style={{
+      }} style={{
           background: C.canvas, borderRadius: 24, border: `1px solid ${C.seaFog}`,
-          boxShadow: shadow.xxl, width: "100%", maxWidth: 480, overflow: "hidden"
+          boxShadow: shadow.xxl, width: "100%", maxWidth: 480, overflowY: "auto"
         }}>
           <div style={{
             padding: "18px 24px", borderBottom: `1px solid ${C.seaFog}`,
@@ -720,7 +724,7 @@ export default function UsersPage({ token }) {
             <div style={{ fontSize: 16, fontWeight: 700, color: C.midnight }}>
               Edit User Details
             </div>
-            <button onClick={() => setEditingUser(null)} style={{
+            <button aria-label="Close edit user details" disabled={editSubmitting} onClick={() => setEditingUser(null)} style={{
               border: "none", background: "none", cursor: "pointer", color: C.slate, padding: 4
             }}>
               <X size={18} />
@@ -733,7 +737,7 @@ export default function UsersPage({ token }) {
               <Input id="editEmail" label="Email" type="email" placeholder="user@dti.gov.ph" value={editEmail} onChange={setEditEmail} focused={focused} setFocused={setFocused} loading={editSubmitting} />
               <Input id="editEmployeeId" label="Employee ID" placeholder="DTI-2024-0471" value={editEmployeeId} onChange={setEditEmployeeId} focused={focused} setFocused={setFocused} loading={editSubmitting} />
               <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: 6 }}>
+                <label htmlFor="editDivision" style={{ fontSize: 11, fontWeight: 700, color: C.slate, letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: 6 }}>
                   Division (required for employees)
                 </label>
                 <select
@@ -773,7 +777,7 @@ export default function UsersPage({ token }) {
                 </label>
                 <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
                   {["ADMIN", "SUPERVISOR", "EMPLOYEE"].map(r => (
-                    <button key={r} type="button" onClick={() => setEditRole(r)} style={{
+                    <button disabled={editSubmitting} key={r} type="button" onClick={() => setEditRole(r)} style={{
                       flex: 1, padding: "8px 0", borderRadius: 12, cursor: "pointer",
                       border: `1px solid ${editRole === r ? C.signal : C.seaFog}`,
                       background: editRole === r ? C.ice : C.canvas,
@@ -787,10 +791,10 @@ export default function UsersPage({ token }) {
               </div>
             </div>
 
-            {editError && <div style={{ marginTop: 14, fontSize: 12, color: C.red, fontWeight: 500 }}>{editError}</div>}
+            {editError && <div role="alert" style={{ marginTop: 14, fontSize: 12, color: C.red, fontWeight: 500 }}>{editError}</div>}
 
             <div style={{ display: "flex", gap: 12, marginTop: 20, justifyContent: "flex-end" }}>
-              <button type="button" onClick={() => setEditingUser(null)} style={{
+              <button aria-label="Close edit user details" disabled={editSubmitting} type="button" onClick={() => setEditingUser(null)} style={{
                 padding: "10px 18px", borderRadius: 14, border: `1px solid ${C.seaFog}`,
                 background: C.canvas, color: C.slate, fontSize: 13, fontWeight: 600,
                 cursor: "pointer", fontFamily: "Figtree, sans-serif"
@@ -807,21 +811,19 @@ export default function UsersPage({ token }) {
               </button>
             </div>
           </form>
-        </div>
-      </div>
+        </Dialog>
     )
   }
 
   {/* DELETE USER CONFIRMATION MODAL */ }
   {
     deletingUser && (
-      <div style={{
+      <Dialog label="Delete user account" onClose={() => setDeletingUser(null)} busy={deleteSubmitting} backdropStyle={{
         position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
         background: "rgba(11, 54, 88, 0.4)", backdropFilter: "blur(6px)",
         display: "flex", alignItems: "center", justifyContent: "center",
         zIndex: 1000, padding: 20
-      }}>
-        <div style={{
+      }} style={{
           background: C.canvas, borderRadius: 24, border: `1px solid ${C.seaFog}`,
           boxShadow: shadow.xxl, width: "100%", maxWidth: 420, padding: 24, textAlign: "center"
         }}>
@@ -866,7 +868,7 @@ export default function UsersPage({ token }) {
             <label htmlFor="delete-confirm" style={{ fontSize: 11, fontWeight: 700, color: C.slate, letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: 6 }}>
               Type the Employee ID ({deletingUser.employeeId}) to confirm
             </label>
-            <input
+            <input disabled={deleteSubmitting}
               id="delete-confirm"
               value={deleteConfirmText}
               onChange={e => setDeleteConfirmText(e.target.value)}
@@ -881,10 +883,10 @@ export default function UsersPage({ token }) {
             />
           </div>
 
-          {deleteError && <div style={{ marginBottom: 16, fontSize: 12, color: C.red, fontWeight: 500 }}>{deleteError}</div>}
+          {deleteError && <div role="alert" style={{ marginBottom: 16, fontSize: 12, color: C.red, fontWeight: 500 }}>{deleteError}</div>}
 
           <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
-            <button onClick={() => setDeletingUser(null)} disabled={deleteSubmitting} style={{
+            <button aria-label="Close delete user account" onClick={() => setDeletingUser(null)} disabled={deleteSubmitting} style={{
               flex: 1, padding: "10px 16px", borderRadius: 14, border: `1px solid ${C.seaFog}`,
               background: C.canvas, color: C.slate, fontSize: 13, fontWeight: 600,
               cursor: "pointer", fontFamily: "Figtree, sans-serif"
@@ -903,8 +905,7 @@ export default function UsersPage({ token }) {
               {deleteSubmitting ? <><Loader2 size={14} style={{ animation: "spin 0.8s linear infinite" }} /> Deleting…</> : "Delete User"}
             </button>
           </div>
-        </div>
-      </div>
+        </Dialog>
     )
   }
     </div >

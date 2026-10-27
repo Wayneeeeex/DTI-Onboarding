@@ -1,3 +1,4 @@
+import Dialog from "../../components/ui/Dialog";
 import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { UserPlus, ArrowRight, Users, LayoutGrid, AlertTriangle, Award, CheckCircle2, XCircle, Clock, X, Loader2, KeyRound } from "lucide-react";
@@ -473,24 +474,17 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
 
       {/* ── Training Request Approvals Review Modal (Section 3.4 Glitch Fix) ── */}
       {showTrainingModal && (
-        <div
-          style={{
+        <Dialog label="Training request reviews" onClose={() => setShowTrainingModal(false)} busy={Boolean(updatingTrainingId)} backdropStyle={{
             position: "fixed", inset: 0, zIndex: 1100,
             background: "rgba(6, 13, 23, 0.7)", backdropFilter: "blur(6px)",
             display: "flex", alignItems: "center", justifyContent: "center", padding: 20
-          }}
-          onClick={() => setShowTrainingModal(false)}
-        >
-          <div
-            style={{
+          }} style={{
               width: "100%", maxWidth: 760, maxHeight: "85vh",
               background: C.canvas,
               borderRadius: 22, border: `1px solid ${C.seaFog}`,
               boxShadow: "0 24px 64px rgba(0,0,0,0.3)",
               display: "flex", flexDirection: "column", overflow: "hidden"
-            }}
-            onClick={e => e.stopPropagation()}
-          >
+            }}>
             <div style={{
               padding: "20px 24px", borderBottom: `1px solid ${C.seaFog}`,
               display: "flex", alignItems: "center", justifyContent: "space-between"
@@ -504,7 +498,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
                   <div style={{ fontSize: 12, color: C.slate }}>Review and approve employee professional training submissions</div>
                 </div>
               </div>
-              <button
+              <button aria-label="Close training request reviews" disabled={Boolean(updatingTrainingId)}
                 onClick={() => setShowTrainingModal(false)}
                 style={{ background: "none", border: "none", color: C.slate, cursor: "pointer", padding: 4 }}
               >
@@ -569,7 +563,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
                           {isPending && (
                             <div style={{ display: "flex", gap: 6 }}>
                               <button
-                                disabled={isUpdating}
+                                disabled={(Boolean(updatingTrainingId)) || (isUpdating)}
                                 onClick={() => handleTrainingDecision(t.id, "APPROVED")}
                                 style={{
                                   padding: "6px 12px", borderRadius: 8, border: "none",
@@ -581,7 +575,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
                                 Approve
                               </button>
                               <button
-                                disabled={isUpdating}
+                                disabled={(Boolean(updatingTrainingId)) || (isUpdating)}
                                 onClick={() => handleTrainingDecision(t.id, "REJECTED")}
                                 style={{
                                   padding: "6px 12px", borderRadius: 8, border: "none",
@@ -597,7 +591,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
 
                           {t.status === "APPROVED" && (
                             <button
-                              disabled={isUpdating}
+                              disabled={(Boolean(updatingTrainingId)) || (isUpdating)}
                               onClick={() => handleTrainingDecision(t.id, "ATTENDED")}
                               style={{
                                 padding: "6px 12px", borderRadius: 8, border: `1px solid ${C.teal}`,
@@ -618,7 +612,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
                 <div style={{ display: "flex", justifyContent: "center", padding: "8px 0 0" }}>
                   <button
                     onClick={() => trainingList.loadMore()}
-                    disabled={trainingList.loadingMore}
+                    disabled={(Boolean(updatingTrainingId)) || (trainingList.loadingMore)}
                     style={{
                       padding: "8px 18px", borderRadius: 999, border: `1px solid ${C.seaFog}`,
                       background: C.canvas, color: C.midnight, fontSize: 12.5, fontWeight: 700,
@@ -638,7 +632,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
             </div>
 
             <div style={{ padding: "16px 24px", borderTop: `1px solid ${C.seaFog}`, display: "flex", justifyContent: "flex-end" }}>
-              <button
+              <button aria-label="Close training request reviews" disabled={Boolean(updatingTrainingId)}
                 onClick={() => setShowTrainingModal(false)}
                 style={{
                   padding: "8px 18px", borderRadius: 10, border: `1px solid ${C.seaFog}`,
@@ -648,8 +642,7 @@ export default function AdminDashboardPage({ user, token, onNavigate }) {
                 Close
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );

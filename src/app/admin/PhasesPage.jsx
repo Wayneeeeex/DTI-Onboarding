@@ -1,3 +1,4 @@
+import Dialog from "../../components/ui/Dialog";
 import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import {
@@ -178,7 +179,8 @@ export default function PhasesPage({ token }) {
   }
 
   async function handleArchivePhase(phaseId) {
-    if (!(await confirmAction({ title: "Archive this item?", message: "Archive this phase? It will be hidden from the active checklist but can be restored or permanently deleted later.", confirmLabel: "Archive", danger: false }))) return;
+    const phase = phases.find(p => p.id === phaseId);
+    if (!(await confirmAction({ title: "Archive phase?", message: `Archive "${phase?.name || "this phase"}"? It will be hidden from the active checklist. You can restore it from Archived Items.`, confirmLabel: "Archive phase", danger: false }))) return;
     try {
       await api.admin.archivePhase(token, phaseId);
       loadPhases();
@@ -202,7 +204,8 @@ export default function PhasesPage({ token }) {
   }
 
   async function handleDeletePhasePermanent(phaseId) {
-    if (!(await confirmAction({ title: "Delete this phase permanently?", message: "Are you sure you want to permanently delete this phase? This will remove all associated criteria, unlink any records, and CANNOT be undone.", confirmLabel: "Delete", danger: true }))) return;
+    const phase = archivedPhases.find(p => p.id === phaseId);
+    if (!(await confirmAction({ title: "Delete this phase permanently?", message: `Delete "${phase?.name || "this phase"}" permanently? This removes its requirements, employee submissions, completion criteria, and journal entries, and unlinks onboarding records from this phase. This cannot be undone.`, confirmLabel: "Delete phase", danger: true }))) return;
     setDeletingId(phaseId);
     try {
       await api.admin.deletePhasePermanent(token, phaseId);
@@ -227,7 +230,8 @@ export default function PhasesPage({ token }) {
   }
 
   async function handleDeleteModulePermanent(moduleId) {
-    if (!(await confirmAction({ title: "Delete permanently?", message: "Are you sure you want to permanently delete this module? All employee progress and attached requirement links will be permanently deleted. This CANNOT be undone.", confirmLabel: "Delete", danger: true }))) return;
+    const mod = archivedModules.find(m => m.id === moduleId);
+    if (!(await confirmAction({ title: "Delete module permanently?", message: `Delete "${mod?.title || "this module"}" permanently? Employee progress, linked requirements, and submissions for those requirements will be removed. This cannot be undone.`, confirmLabel: "Delete module", danger: true }))) return;
     setDeletingId(moduleId);
     try {
       await api.admin.deleteModulePermanent(token, moduleId);
@@ -430,7 +434,7 @@ export default function PhasesPage({ token }) {
 
       {/* Edit Phase Modal */}
       {editingPhase && (
-        <div style={{
+        <Dialog label="Edit phase" onClose={() => setEditingPhase(null)} busy={savingEdit} backdropStyle={{
           position: "fixed",
           inset: 0,
           background: "rgba(0,0,0,0.5)",
@@ -439,8 +443,7 @@ export default function PhasesPage({ token }) {
           justifyContent: "center",
           zIndex: 1000,
           padding: 16
-        }}>
-          <div style={{
+        }} style={{
             background: C.canvas,
             borderRadius: 20,
             boxShadow: shadow.xl,
@@ -474,7 +477,7 @@ export default function PhasesPage({ token }) {
                   Edit Phase
                 </div>
               </div>
-              <button
+              <button aria-label="Close edit phase" disabled={savingEdit}
                 onClick={() => setEditingPhase(null)}
                 style={{ background: "none", border: "none", cursor: "pointer", color: C.slate, padding: 4 }}
               >
@@ -522,7 +525,7 @@ export default function PhasesPage({ token }) {
               )}
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 8 }}>
-                <button
+                <button aria-label="Close edit phase" disabled={savingEdit}
                   type="button"
                   onClick={() => setEditingPhase(null)}
                   style={{
@@ -562,13 +565,12 @@ export default function PhasesPage({ token }) {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* Archived Items Modal (Phases & Modules) */}
       {archivedModalOpen && (
-        <div style={{
+        <Dialog label="Archived phases and modules" onClose={() => setArchivedModalOpen(false)} busy={Boolean(restoringId || deletingId)} backdropStyle={{
           position: "fixed",
           inset: 0,
           background: "rgba(0,0,0,0.5)",
@@ -577,8 +579,7 @@ export default function PhasesPage({ token }) {
           justifyContent: "center",
           zIndex: 1000,
           padding: 16
-        }}>
-          <div style={{
+        }} style={{
             background: C.canvas,
             borderRadius: 20,
             boxShadow: shadow.xl,
@@ -619,7 +620,7 @@ export default function PhasesPage({ token }) {
                   </div>
                 </div>
               </div>
-              <button
+              <button aria-label="Close archived phases and modules" disabled={Boolean(restoringId || deletingId)}
                 onClick={() => setArchivedModalOpen(false)}
                 style={{ background: "none", border: "none", cursor: "pointer", color: C.slate, padding: 4 }}
               >
@@ -634,7 +635,7 @@ export default function PhasesPage({ token }) {
               background: C.bg,
               padding: "6px 20px 0"
             }}>
-              <button
+              <button disabled={Boolean(restoringId || deletingId)}
                 onClick={() => setArchivedTab("phases")}
                 style={{
                   padding: "10px 16px",
@@ -653,7 +654,7 @@ export default function PhasesPage({ token }) {
               >
                 <Layers size={14} /> Archived Phases ({archivedPhases.length})
               </button>
-              <button
+              <button disabled={Boolean(restoringId || deletingId)}
                 onClick={() => setArchivedTab("modules")}
                 style={{
                   padding: "10px 16px",
@@ -746,7 +747,7 @@ export default function PhasesPage({ token }) {
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginTop: 2 }}>
                         <button
                           onClick={() => handleRestorePhase(phase.id)}
-                          disabled={restoringId === phase.id || deletingId === phase.id}
+                          disabled={(Boolean(restoringId || deletingId)) || (restoringId === phase.id || deletingId === phase.id)}
                           style={{
                             display: "inline-flex",
                             alignItems: "center",
@@ -772,7 +773,7 @@ export default function PhasesPage({ token }) {
                         </button>
                         <button
                           onClick={() => handleDeletePhasePermanent(phase.id)}
-                          disabled={deletingId === phase.id || restoringId === phase.id}
+                          disabled={(Boolean(restoringId || deletingId)) || (deletingId === phase.id || restoringId === phase.id)}
                           style={{
                             display: "inline-flex",
                             alignItems: "center",
@@ -877,7 +878,7 @@ export default function PhasesPage({ token }) {
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginTop: 2 }}>
                         <button
                           onClick={() => handleRestoreModule(mod.id)}
-                          disabled={restoringId === mod.id || deletingId === mod.id}
+                          disabled={(Boolean(restoringId || deletingId)) || (restoringId === mod.id || deletingId === mod.id)}
                           style={{
                             display: "inline-flex",
                             alignItems: "center",
@@ -903,7 +904,7 @@ export default function PhasesPage({ token }) {
                         </button>
                         <button
                           onClick={() => handleDeleteModulePermanent(mod.id)}
-                          disabled={deletingId === mod.id || restoringId === mod.id}
+                          disabled={(Boolean(restoringId || deletingId)) || (deletingId === mod.id || restoringId === mod.id)}
                           style={{
                             display: "inline-flex",
                             alignItems: "center",
@@ -933,8 +934,7 @@ export default function PhasesPage({ token }) {
                 )
               )}
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );
@@ -1071,7 +1071,9 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
   }
 
   async function handleDeleteCriterion(criterionId) {
-    if (!(await confirmAction({ title: "Delete permanently?", message: "Delete this criterion? This cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
+    const criterion = criteria.find(c => c.id === criterionId);
+    const target = moduleMap[criterion?.targetRef]?.title || requirementMap[criterion?.targetRef]?.title || MEETING_LABELS[criterion?.targetRef] || criterion?.targetRef || "this criterion";
+    if (!(await confirmAction({ title: "Delete completion criterion?", message: `Remove "${target}" from "${phase.name}"? Employees will no longer need to meet this criterion to advance. This cannot be undone.`, confirmLabel: "Delete criterion", danger: true }))) return;
     setDeletingCriterionId(criterionId);
     try {
       await api.admin.deletePhaseCriterion(token, criterionId);
@@ -1133,7 +1135,8 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
   }
 
   async function handleDeleteRequirement(requirementId) {
-    if (!(await confirmAction({ title: "Delete permanently?", message: "Delete this requirement? Employee submissions for it will also be removed. This cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
+    const requirement = allRequirements.find(r => r.id === requirementId);
+    if (!(await confirmAction({ title: "Delete requirement permanently?", message: `Delete "${requirement?.title || "this requirement"}"? Employee submissions for it will also be removed. This cannot be undone.`, confirmLabel: "Delete requirement", danger: true }))) return;
     setDeletingRequirementId(requirementId);
     try {
       await api.admin.deleteRequirement(token, requirementId);
@@ -1318,6 +1321,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
           <div style={{ fontSize: 12, fontWeight: 700, color: C.slate, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 12 }}>
             Completion Criteria
           </div>
+          <p style={{ fontSize: 12, color: C.slate, lineHeight: 1.5 }}>Employees must meet every criterion below to advance. Each upload requirement holds one file; create separate requirements when several files are needed.</p>
 
           {loadingCriteria ? (
             <div style={{ fontSize: 12, color: C.slate, padding: "8px 0" }}>Loading criteria…</div>
@@ -1493,7 +1497,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
                     onClick={refreshRequirements}
                     style={{ fontSize: 11, color: C.signal, background: "none", border: "none", cursor: "pointer", fontWeight: 700, gridColumn: "1 / -1", textAlign: "left", padding: 0 }}
                   >
-                    ↻ Refresh requirements list (backend restart required for new GET route)
+                    ↻ Refresh requirements list
                   </button>
                 )}
               </>

@@ -1,3 +1,4 @@
+import Dialog from "../../components/ui/Dialog";
 import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { Plus, Archive, Loader2, Link2, LayoutGrid, RotateCcw, X, Pencil, Trash2, Check, FileText, Upload, Paperclip, ExternalLink } from "lucide-react";
@@ -255,7 +256,8 @@ export default function AdminModulesPage({ token }) {
   };
 
   const handleDeletePermanent = async (moduleId) => {
-    if (!(await confirmAction({ title: "Delete permanently?", message: "Are you sure you want to permanently delete this archived module? This action cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
+    const mod = archivedModules.find(m => m.id === moduleId);
+    if (!(await confirmAction({ title: "Delete module permanently?", message: `Delete "${mod?.title || "this module"}" permanently? Employee progress, linked requirements, and submissions for those requirements will be removed. This cannot be undone.`, confirmLabel: "Delete module", danger: true }))) return;
     setDeletingId(moduleId);
     try {
       await api.admin.deleteModulePermanent(token, moduleId);
@@ -274,8 +276,11 @@ export default function AdminModulesPage({ token }) {
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [savingQuiz, setSavingQuiz] = useState(false);
   const [quizLoadError, setQuizLoadError] = useState(null);
+  const [loadingQuiz, setLoadingQuiz] = useState(false);
 
   const handleOpenQuizBuilder = async (mod) => {
+    if (loadingQuiz || savingQuiz) return;
+    setLoadingQuiz(true);
     setQuizModuleId(mod.id);
     setSavingQuiz(false);
     setQuizLoadError(null);
@@ -289,7 +294,9 @@ export default function AdminModulesPage({ token }) {
       setQuizQuestions(questions.map(normalizeQuestion));
     } catch (err) {
       console.error("[admin] failed to load quiz questions:", err);
-      setQuizLoadError(err instanceof ApiError ? err.message : "Could not load existing questions. You can still build the quiz from scratch.");
+      setQuizLoadError(err instanceof ApiError ? err.message : "Could not load existing questions. Retry before editing to protect the saved quiz.");
+    } finally {
+      setLoadingQuiz(false);
     }
   };
 
@@ -382,6 +389,7 @@ const handleAddQuestion = () => {
   };
 
   const handleSaveQuiz = async () => {
+    if (savingQuiz || loadingQuiz || quizLoadError) return;
     if (quizQuestions.length === 0) {
       notify("Please add at least one question.", "error");
       return;
@@ -529,7 +537,8 @@ const handleAddQuestion = () => {
   }
 
   async function handleArchive(moduleId) {
-    if (!(await confirmAction({ title: "Archive this item?", message: "Archive this module? It will be hidden from employees but not permanently deleted.", confirmLabel: "Archive", danger: false }))) return;
+    const mod = modules.find(m => m.id === moduleId);
+    if (!(await confirmAction({ title: "Archive module?", message: `Archive "${mod?.title || "this module"}"? It will be hidden from employees. You can restore it from Archived Modules.`, confirmLabel: "Archive module", danger: false }))) return;
     try {
       await api.admin.archiveModule(token, moduleId);
       loadModules();
@@ -928,13 +937,12 @@ const handleAddQuestion = () => {
 
       {/* Quiz Builder Modal */}
       {quizModalOpen && (
-        <div style={{
+        <Dialog label="Quiz builder" onClose={() => setQuizModalOpen(false)} busy={savingQuiz || loadingQuiz} backdropStyle={{
           position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)",
           // Above ChatWidget (1000) so the builder is never covered by the chat bubble/panel.
 display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
           fontFamily: "Figtree, sans-serif"
-        }}>
-          <div style={{
+        }} style={{
             background: C.canvas, borderRadius: 20, boxShadow: shadow.xl,
             // Wide enough for a full question + answer-options row side by side.
             width: "100%", maxWidth: 1040, maxHeight: "88vh", display: "flex", flexDirection: "column",
@@ -950,22 +958,25 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
                   </span>
                 )}
               </div>
-              <button onClick={() => setQuizModalOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate }}>
+              <button aria-label="Close quiz builder" disabled={savingQuiz || loadingQuiz} onClick={() => setQuizModalOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate }}>
                 ✕
               </button>
             </div>
 
             {/* Questions List */}
             <div style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 20 }}>
+              {loadingQuiz && <p role="status">Loading saved quiz questions…</p>}
               {quizLoadError && (
-                <div style={{
+                <div role="alert" style={{
                   padding: "10px 14px", borderRadius: 10, background: C.redTint,
                   border: `1px solid C.red`, color: C.red, fontSize: 12, fontWeight: 600
                 }}>
                   {quizLoadError}
+                  <p>Editing is disabled until the saved questions can be loaded.</p>
+                  <button type="button" onClick={() => handleOpenQuizBuilder({ id: quizModuleId })}>Retry loading questions</button>
                 </div>
               )}
-              {quizQuestions.length === 0 ? (
+              {!loadingQuiz && !quizLoadError && quizQuestions.length === 0 ? (
                 <div style={{ textAlign: "center", padding: 24, color: C.slate, fontSize: 13 }}>
                   No questions built yet. Click "+ Add Question Card" below to start.
                 </div>
@@ -976,7 +987,7 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
                     background: C.canvas, position: "relative", display: "flex", flexDirection: "column", gap: 12
                   }}>
                     
-                    <button onClick={() => handleRemoveQuestion(qIdx)} style={{
+                    <button disabled={savingQuiz} onClick={() => handleRemoveQuestion(qIdx)} style={{
                       position: "absolute", top: 12, right: 12, border: "none", background: "none",
                       color: C.red, cursor: "pointer", fontSize: 11, fontWeight: 700
                     }}>
@@ -989,7 +1000,7 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
 
                     <div>
                       <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase" }}>Question Text</label>
-                      <input
+                      <input disabled={savingQuiz}
                         type="text"
                         value={q.question}
                         onChange={(e) => handleQuestionChange(qIdx, "question", e.target.value)}
@@ -1005,7 +1016,7 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                       <div>
                         <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase" }}>Question Type</label>
-                        <select
+                        <select disabled={savingQuiz}
                           value={q.type || "multiple-choice"}
                           onChange={(e) => handleQuestionChange(qIdx, "type", e.target.value)}
                           style={{
@@ -1026,14 +1037,14 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           {q.options.map((opt, oIdx) => (
                             <div key={oIdx} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                              <input
+                              <input disabled={savingQuiz}
                                 type="radio"
                                 name={`correct-${qIdx}`}
                                 checked={q.answerIndex === oIdx}
                                 onChange={() => handleQuestionChange(qIdx, "answerIndex", oIdx)}
                                 title="Mark as correct answer"
                               />
-                              <input
+                              <input disabled={savingQuiz}
                                 type="text"
                                 value={opt}
                                 onChange={(e) => handleOptionChange(qIdx, oIdx, e.target.value)}
@@ -1044,7 +1055,7 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
                                 }}
                               />
                               {q.options.length > 2 && (
-                                <button onClick={() => handleRemoveOption(qIdx, oIdx)} style={{
+                                <button disabled={savingQuiz} onClick={() => handleRemoveOption(qIdx, oIdx)} style={{
                                   border: "none", background: "none", color: C.red, cursor: "pointer", fontSize: 14
                                 }}>
                                   ✕
@@ -1053,7 +1064,7 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
                             </div>
                           ))}
                         </div>
-                        <button type="button" onClick={() => handleAddOption(qIdx)} style={{
+                        <button disabled={savingQuiz} type="button" onClick={() => handleAddOption(qIdx)} style={{
                           alignSelf: "flex-start", background: "none", border: `1px dashed ${C.signal}`,
                           color: C.signal, padding: "5px 10px", borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: "pointer"
                         }}>
@@ -1063,7 +1074,7 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
                     ) : (
                       <div>
                         <label style={{ fontSize: 11, fontWeight: 700, color: C.slate, textTransform: "uppercase" }}>Correct Answer Key Text</label>
-                        <input
+                        <input disabled={savingQuiz}
                           type="text"
                           value={q.correctAnswerText || ""}
                           onChange={(e) => handleQuestionChange(qIdx, "correctAnswerText", e.target.value)}
@@ -1083,7 +1094,7 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
                 ))
               )}
 
-              <button onClick={handleAddQuestion} style={{
+              <button disabled={savingQuiz || loadingQuiz || Boolean(quizLoadError)} onClick={handleAddQuestion} style={{
                 background: "none", border: `1px dashed ${C.signal}`, color: C.signal,
                 padding: "12px", borderRadius: 12, fontSize: 13, fontWeight: 700, cursor: "pointer",
                 textAlign: "center"
@@ -1094,31 +1105,29 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
 
             {/* Footer */}
             <div style={{ padding: "16px 24px", borderTop: `1px solid ${C.seaFog}`, display: "flex", gap: 12 }}>
-              <button onClick={() => setQuizModalOpen(false)} style={{
+              <button aria-label="Close quiz builder" disabled={savingQuiz || loadingQuiz} onClick={() => setQuizModalOpen(false)} style={{
                 flex: 1, padding: 10, borderRadius: 10, border: `1px solid ${C.seaFog}`,
                 background: "none", color: C.slate, fontWeight: 700, fontSize: 13, cursor: "pointer"
               }}>
                 Cancel
               </button>
-              <button onClick={handleSaveQuiz} disabled={savingQuiz} style={{
+              <button onClick={handleSaveQuiz} disabled={savingQuiz || loadingQuiz || Boolean(quizLoadError)} style={{
                 flex: 1, padding: 10, borderRadius: 10, border: "none",
                 background: C.signal, color: C.canvas, fontWeight: 700, fontSize: 13, cursor: "pointer"
               }}>
                 {savingQuiz ? "Saving..." : "Save Quiz Details"}
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
 
       {/* Archived Modules Modal */}
       {archivedModalOpen && (
-        <div style={{
+        <Dialog label="Archived modules" onClose={() => setArchivedModalOpen(false)} busy={Boolean(restoringId || deletingId)} backdropStyle={{
           position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)",
           display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000,
           fontFamily: "Figtree, sans-serif"
-        }}>
-          <div style={{
+        }} style={{
             background: C.canvas, borderRadius: 20, boxShadow: shadow.xl,
             width: "100%", maxWidth: 650, maxHeight: "85vh", display: "flex", flexDirection: "column",
             overflow: "hidden"
@@ -1141,7 +1150,7 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
                   </div>
                 </div>
               </div>
-              <button onClick={() => setArchivedModalOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate, padding: 4 }}>
+              <button aria-label="Close archived modules" disabled={Boolean(restoringId || deletingId)} onClick={() => setArchivedModalOpen(false)} style={{ background: "none", border: "none", cursor: "pointer", color: C.slate, padding: 4 }}>
                 <X size={18} />
               </button>
             </div>
@@ -1186,7 +1195,7 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
                     </span>
                     <button
                       onClick={() => handleUnarchive(mod.id)}
-                      disabled={restoringId === mod.id || deletingId === mod.id}
+                      disabled={(Boolean(restoringId || deletingId)) || (restoringId === mod.id || deletingId === mod.id)}
                       style={{
                         display: "inline-flex", alignItems: "center", gap: 6,
                         padding: "6px 12px", borderRadius: 8, border: `1px solid ${C.teal}`,
@@ -1205,7 +1214,7 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
                     </button>
                     <button
                       onClick={() => handleDeletePermanent(mod.id)}
-                      disabled={deletingId === mod.id || restoringId === mod.id}
+                      disabled={(Boolean(restoringId || deletingId)) || (deletingId === mod.id || restoringId === mod.id)}
                       style={{
                         display: "inline-flex", alignItems: "center", gap: 6,
                         padding: "6px 12px", borderRadius: 8, border: `1px solid ${C.red}`,
@@ -1229,15 +1238,14 @@ display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1400,
 
             {/* Footer */}
             <div style={{ padding: "14px 24px", borderTop: `1px solid ${C.seaFog}`, display: "flex", justifyContent: "flex-end" }}>
-              <button onClick={() => setArchivedModalOpen(false)} style={{
+              <button aria-label="Close archived modules" disabled={Boolean(restoringId || deletingId)} onClick={() => setArchivedModalOpen(false)} style={{
                 padding: "8px 20px", borderRadius: 10, border: `1px solid ${C.seaFog}`,
                 background: "none", color: C.midnight, fontWeight: 700, fontSize: 13, cursor: "pointer"
               }}>
                 Close
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>;
 }

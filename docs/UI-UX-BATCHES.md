@@ -31,12 +31,27 @@ positions are not inherited because their account ownership cannot be determined
 Lesson completion is confirmed by the server through Finish or quiz grading;
 opening the last lesson does not itself complete a module.
 
-## Batch 3: supervisor and admin workflows (awaiting approval)
+## Batch 3: supervisor and admin workflows (A–D approved; implemented for review)
 
-- Role-specific instructions and actions that match actual permissions.
-- Clearer forms, task-focused filtering, and understandable destructive actions.
-- Extend the shared dialog behavior to the remaining editor/review dialogs while
-  retaining desktop layouts.
+- Role-specific progress-tracker instructions, plain review statuses, and
+  admin-only document review controls.
+- Employee/document context in reviews; required revision instructions; inline
+  save errors that preserve drafts; protection while a review is saving.
+- Scheduling guidance, named fields, inline errors, preserved selections, and
+  success messages for scheduling and rescheduling.
+- Account-role/assignment and phase-completion guidance; assignment selections
+  reset when switching the assignment type; existing employee-ID deletion
+  confirmation retained.
+- Item-specific archive/delete confirmations describing the affected records.
+- Shared keyboard/focus behavior across 16 remaining supervisor/admin dialogs,
+  including nested reviews and the employee progress drawer. Existing desktop
+  layouts are retained; saving prevents dismissal and further edits.
+- Quiz builder editing/saving waits for saved questions to load; a failed load
+  offers Retry instead of allowing existing questions to be overwritten.
+
+Existing search and filters remain. No new filters, mobile work, navigation,
+notification behavior, or broader visual polish were added. Batch 3 browser
+checks intercept API requests and do not change real employee records.
 
 ## Batch 4: Navigation and Polish (recommendations required first)
 

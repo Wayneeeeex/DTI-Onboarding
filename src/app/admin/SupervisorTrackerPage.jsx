@@ -1,3 +1,4 @@
+import Dialog from "../../components/ui/Dialog";
 import { useState, useEffect, useMemo } from "react";
 import {
   Users,
@@ -435,12 +436,11 @@ export default function SupervisorTrackerPage({ token, onNavigate }) {
 
       {/* Drill-down Modal */}
       {selectedSupervisor && (
-        <div style={{
+        <Dialog label="Supervisor details" onClose={() => setSelectedSupervisor(null)} busy={false} backdropStyle={{
           position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", backdropFilter: "blur(4px)",
           display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1200, padding: 16,
           fontFamily: "Figtree, sans-serif"
-        }}>
-          <div style={{
+        }} style={{
             background: C.canvas, borderRadius: 22, border: `1px solid ${C.seaFog}`,
             boxShadow: shadow.xl, width: "100%", maxWidth: 860, maxHeight: "90vh",
             display: "flex", flexDirection: "column", overflow: "hidden"
@@ -466,7 +466,7 @@ export default function SupervisorTrackerPage({ token, onNavigate }) {
                   </p>
                 </div>
               </div>
-              <button
+              <button aria-label="Close supervisor details"
                 onClick={() => setSelectedSupervisor(null)}
                 style={{ background: "none", border: "none", cursor: "pointer", color: C.slate, padding: 4 }}
               >
@@ -662,7 +662,7 @@ export default function SupervisorTrackerPage({ token, onNavigate }) {
               <span style={{ fontSize: 12, color: C.slate }}>
                 Supervisor record registered {new Date(selectedSupervisor.createdAt).toLocaleDateString()}
               </span>
-              <button
+              <button aria-label="Close supervisor details"
                 onClick={() => setSelectedSupervisor(null)}
                 style={{
                   padding: "8px 18px", borderRadius: 10, border: "none",
@@ -672,8 +672,7 @@ export default function SupervisorTrackerPage({ token, onNavigate }) {
                 Close
               </button>
             </div>
-          </div>
-        </div>
+          </Dialog>
       )}
     </div>
   );
