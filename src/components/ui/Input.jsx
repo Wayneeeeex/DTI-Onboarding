@@ -59,6 +59,7 @@ export default function Input({
           </div>
         )}
         <input
+          className="ui-input"
           id={id}
           type={type}
           placeholder={placeholder}

@@ -78,6 +78,28 @@ button {
 
 .ui-dialog:focus { outline: none; }
 
+.ui-input {
+  color-scheme: light;
+  --input-surface: var(--canvas);
+}
+
+[data-theme="dark"] .ui-input { color-scheme: dark; }
+.ui-input:disabled { --input-surface: var(--bg); }
+
+/* Browser autofill paints its own background over the input's theme styles.
+   An inset fill keeps saved email/password values readable in either theme. */
+.ui-input:is(:autofill, :-webkit-autofill) {
+  box-shadow: 0 0 0 1000px var(--input-surface) inset !important;
+  -webkit-text-fill-color: var(--midnight) !important;
+  color: var(--midnight) !important;
+  caret-color: var(--midnight);
+}
+
+.ui-input:is(:autofill, :-webkit-autofill):focus {
+  box-shadow: 0 0 0 1000px var(--input-surface) inset,
+    0 0 0 4px rgba(78, 154, 217, 0.18) !important;
+}
+
 .ui-button-primary,
 .ui-button-secondary {
   padding: 10px 18px;
