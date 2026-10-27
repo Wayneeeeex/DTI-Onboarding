@@ -149,6 +149,14 @@ git diff --name-only HEAD@{1} HEAD | grep -E "package(-lock)?\.json" \
 # then run migrations/011-repair-user-deletion-audit-columns.sql. It preserves
 # snapshots and skips renames on databases that already have the correct names.
 # Verify relatedRows, relatedCounts, restoredAt, restoredByName in SHOW COLUMNS.
+# Session limits: apply migrations/012-add-auth-session-limits.sql BEFORE
+# restarting the backend (also required locally on an existing database):
+# mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < migrations/012-add-auth-session-limits.sql
+# Verify: SHOW TABLES LIKE 'AuthSession';
+# Existing sessions require a fresh login after this update. The server enforces
+# 30 minutes of inactivity and a fixed 5-hour limit. Only interaction-triggered
+# /api/auth/activity requests reset idle time; refreshes and background API calls
+# do not. The UI warns 2 minutes before expiry and rechecks on wake/focus.
 
 # Session/file security deployment settings:
 # - For HTTPS terminated by a reverse proxy, set COOKIE_SECURE=true in the

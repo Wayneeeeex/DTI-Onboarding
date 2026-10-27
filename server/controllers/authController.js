@@ -1,20 +1,23 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { query, queryOne, genId } from '../utils/db.js';
-import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, newTokenId, generateAccessToken, generateRefreshToken } from '../services/tokenService.js';
+import { storeRefreshToken, isRefreshTokenValid, revokeRefreshToken, retireRefreshToken, newTokenId, generateAccessToken, generateRefreshToken } from '../services/tokenService.js';
 import { ensureUserSettings, shapeSettings } from '../services/userSettings.js';
 import { resolveStartDate } from '../services/startDate.js';
 import { computeProgressForUser } from '../services/progress.js';
 import { sendTwoFactorOtpEmail } from '../services/emailService.js';
 import { sessionCookieOptions } from '../services/sessionCookies.js';
+import { sessions } from '../services/sessionService.js';
+import { sessionDetails } from '../../shared/sessionPolicy.js';
 
 const isProd = process.env.NODE_ENV === 'production';
 
 async function issueSession(user, res) {
-  const accessToken = generateAccessToken(user, res);
+  const session = await sessions.create(user.id);
+  const accessToken = generateAccessToken(user, res, session);
   const tokenId = newTokenId();
-  await storeRefreshToken(user.id, tokenId);
-  generateRefreshToken(user.id, tokenId, res);
+  await storeRefreshToken(user.id, tokenId, session.expiresAtMs);
+  generateRefreshToken(user.id, tokenId, res, session);
 
   const userData = {
     employeeId: user.employeeId, id: user.id, fullName: user.fullName,
@@ -46,7 +49,7 @@ async function issueSession(user, res) {
     userData.startDate = resolveStartDate(user, record);
   }
 
-  return { accessToken, token: accessToken, user: userData };
+  return { accessToken, token: accessToken, user: userData, session: sessionDetails(session) };
 }
 
 export async function login(req, res) {
@@ -211,6 +214,8 @@ export async function refresh(req, res) {
 
     const secret = process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET;
     const decoded = jwt.verify(refreshToken, secret);
+    const session = await sessions.get(decoded.userId, decoded.sessionId);
+    if (!session) return res.status(401).json({ error: 'Session expired. Please sign in again.' });
     const isValid = await isRefreshTokenValid(decoded.userId, decoded.tokenId);
     if (!isValid) return res.status(401).json({ error: 'Invalid refresh token' });
 
@@ -218,13 +223,13 @@ export async function refresh(req, res) {
     if (!user || (user.role === 'DEVELOPER' && process.env.NODE_ENV === 'production')) {
       return res.status(401).json({ error: 'User no longer has access' });
     }
-    await revokeRefreshToken(decoded.userId, decoded.tokenId);
+    await retireRefreshToken(decoded.userId, decoded.tokenId);
     const newToken = newTokenId();
-    await storeRefreshToken(decoded.userId, newToken);
-    generateRefreshToken(decoded.userId, newToken, res);
+    await storeRefreshToken(decoded.userId, newToken, session.expiresAtMs);
+    generateRefreshToken(decoded.userId, newToken, res, session);
 
-    const newAccessToken = generateAccessToken(user, res);
-    res.json({ accessToken: newAccessToken });
+    const newAccessToken = generateAccessToken(user, res, session);
+    res.json({ accessToken: newAccessToken, session: sessionDetails(session) });
   } catch (error) {
     if (['JsonWebTokenError', 'TokenExpiredError', 'NotBeforeError'].includes(error.name)) {
       return res.status(401).json({ error: 'Invalid or expired refresh token' });
@@ -240,12 +245,24 @@ export async function logout(req, res) {
     if (refreshToken) {
       const secret = process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET;
       const decoded = jwt.verify(refreshToken, secret);
+      await sessions.revoke(decoded.userId, decoded.sessionId);
       await revokeRefreshToken(decoded.userId, decoded.tokenId);
     }
   } catch {}
   res.clearCookie('refreshToken', sessionCookieOptions(req));
   res.clearCookie('accessToken', sessionCookieOptions(req));
   res.json({ message: 'Logged out successfully' });
+}
+
+export async function recordActivity(req, res) {
+  try {
+    const session = await sessions.touch(req.user.userId, req.user.sessionId);
+    if (!session) return res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    res.json({ session: sessionDetails(session) });
+  } catch (error) {
+    console.error('Session activity error:', error.message);
+    res.status(503).json({ error: 'Unable to update session activity. Please try again.' });
+  }
 }
 
 export async function getMe(req, res) {
@@ -299,7 +316,7 @@ export async function getMe(req, res) {
       userData.startDate = resolveStartDate(user, rec);
     }
 
-    res.json({ user: userData });
+    res.json({ user: userData, session: sessionDetails(req.session) });
   } catch (error) {
     console.error('getMe error:', error);
     res.status(500).json({ error: 'Internal server error' });

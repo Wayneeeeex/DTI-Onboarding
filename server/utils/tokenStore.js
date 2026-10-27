@@ -1,9 +1,8 @@
 // MySQL-based refresh token store — replaces Redis entirely.
 // Tokens are stored in the RefreshToken table with an expiry column.
-// An automatic cleanup runs on startup + every hour.
+// An automatic cleanup runs on first use + every hour.
 import { query } from './db.js';
-
-const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+import { IDLE_TIMEOUT_MS } from '../../shared/sessionPolicy.js';
 
 // Ensure the table exists (safe to call multiple times)
 async function ensureTable() {
@@ -21,20 +20,31 @@ async function ensureTable() {
 async function cleanup() {
   try {
     await query(`DELETE FROM RefreshToken WHERE expiresAt < NOW()`, []);
+    await query(`DELETE FROM AuthSession WHERE expiresAtMs <= ? OR lastActivityAtMs <= ?`,
+      [Date.now(), Date.now() - IDLE_TIMEOUT_MS]);
   } catch {}
 }
 
-// Initialize: create table + first cleanup
-ensureTable().then(() => {
-  cleanup();
-  // Hourly cleanup
-  setInterval(cleanup, 60 * 60 * 1000);
-}).catch(err => console.error('RefreshToken table init error:', err));
+// Initialize on first use, not at import time (safe for unit tests/tools).
+let initialization;
+function ready() {
+  if (!initialization) {
+    initialization = ensureTable().then(() => {
+      cleanup();
+      setInterval(cleanup, 60 * 60 * 1000).unref();
+    }).catch(error => {
+      initialization = undefined;
+      throw error;
+    });
+  }
+  return initialization;
+}
 
 // Store a tokenId for userId
-export async function setToken(userId, tokenId) {
+export async function setToken(userId, tokenId, expiresAtMs) {
+  await ready();
   const key = `${userId}:${tokenId}`;
-  const expiresAt = new Date(Date.now() + REFRESH_TTL_SECONDS * 1000);
+  const expiresAt = new Date(expiresAtMs);
   await query(
     `INSERT INTO RefreshToken (id, userId, expiresAt) VALUES (?, ?, ?)
      ON DUPLICATE KEY UPDATE expiresAt = VALUES(expiresAt)`,
@@ -44,6 +54,7 @@ export async function setToken(userId, tokenId) {
 
 // Check if a tokenId is valid for userId
 export async function hasToken(userId, tokenId) {
+  await ready();
   const key = `${userId}:${tokenId}`;
   const row = await query(
     `SELECT id FROM RefreshToken WHERE id = ? AND expiresAt > NOW() LIMIT 1`,
@@ -54,6 +65,15 @@ export async function hasToken(userId, tokenId) {
 
 // Delete a specific tokenId for userId
 export async function deleteToken(userId, tokenId) {
+  await ready();
   const key = `${userId}:${tokenId}`;
   await query(`DELETE FROM RefreshToken WHERE id = ?`, [key]);
+}
+
+// Brief, non-extendable overlap for simultaneous refreshes (e.g. HTTP NAS tabs
+// without Web Locks). Logout still revokes the entire AuthSession immediately.
+export async function retireToken(userId, tokenId) {
+  await ready();
+  await query(`UPDATE RefreshToken SET expiresAt = LEAST(expiresAt, ?)
+    WHERE id = ? AND expiresAt > NOW()`, [new Date(Date.now() + 10000), `${userId}:${tokenId}`]);
 }

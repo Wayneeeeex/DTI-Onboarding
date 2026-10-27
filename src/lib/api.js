@@ -1,4 +1,5 @@
 // Talks to the Express/Node backend.
+import { saveSessionDetails, clearSessionDetails, tokenSessionId } from './sessionState.js';
 // Set VITE_API_BASE_URL in your .env to point at the real backend.
 const API_BASE_URL = typeof import.meta !== "undefined" && import.meta?.env?.VITE_API_BASE_URL || "/api";
 export class ApiError extends Error {
@@ -35,6 +36,15 @@ function persistToken(token) {
 export function setSessionToken(token) {
   sessionRevision += 1;
   persistToken(token);
+  if (!token) clearSessionDetails();
+}
+
+// Storage events come from other tabs, not the tab that wrote the value.
+export function syncSessionToken(token) {
+  const sameSession = token && tokenSessionId(token) && tokenSessionId(token) === tokenSessionId(currentToken);
+  if (!sameSession) sessionRevision += 1;
+  currentToken = token;
+  return sameSession;
 }
 
 async function readResponse(res) {
@@ -48,7 +58,17 @@ async function readResponse(res) {
 function refreshAccessToken(revision) {
   if (pendingRefresh?.revision === revision) return pendingRefresh.promise;
   const refresh = { revision };
-  refresh.promise = (async () => {
+  const tokenAtStart = currentToken;
+  const performRefresh = async () => {
+    if (revision !== sessionRevision) throw new ApiError("Session has changed", 401);
+    // Another tab may have refreshed while we waited for its Web Lock.
+    let stored;
+    try { stored = window.localStorage.getItem(TOKEN_STORAGE_KEY); } catch { /* storage unavailable */ }
+    if (stored && stored !== tokenAtStart && tokenSessionId(stored) === tokenSessionId(tokenAtStart)) {
+      persistToken(stored);
+      window.dispatchEvent(new CustomEvent("dti:token-refreshed", { detail: stored }));
+      return stored;
+    }
     const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
       method: "POST", credentials: "include"
     });
@@ -57,11 +77,16 @@ function refreshAccessToken(revision) {
     if (revision !== sessionRevision) throw new ApiError("Session has changed", 401);
     if (!payload?.accessToken) throw new ApiError("Invalid refresh response", 502);
     persistToken(payload.accessToken);
+    if (payload.session) saveSessionDetails(payload.session);
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("dti:token-refreshed", { detail: payload.accessToken }));
     }
     return payload.accessToken;
-  })().finally(() => {
+  };
+  // Serializes rotating refresh cookies across tabs in supported browsers.
+  refresh.promise = (typeof navigator !== 'undefined' && navigator.locks?.request
+    ? navigator.locks.request('dti-session-refresh', performRefresh)
+    : performRefresh()).finally(() => {
     if (pendingRefresh === refresh) pendingRefresh = null;
   });
   pendingRefresh = refresh;
@@ -107,6 +132,7 @@ async function request(path, options = {}) {
     const message = payload?.message || payload?.error || `Request failed with status ${res.status}`;
     throw new ApiError(message, res.status);
   }
+  if (payload?.session && revision === sessionRevision) saveSessionDetails(payload.session);
   return payload;
 }
 function authHeader(token) {
@@ -165,6 +191,10 @@ export const api = {
     // GET /api/auth/me -> { user }  (used to rehydrate a session from a stored JWT)
     me: token => request("/auth/me", {
       method: "GET",
+      headers: authHeader(token)
+    }),
+    activity: token => request("/auth/activity", {
+      method: "POST",
       headers: authHeader(token)
     }),
     // POST /api/auth/change-password { currentPassword, newPassword } -> { message }

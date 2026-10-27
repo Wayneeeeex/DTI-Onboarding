@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react";
-import { api, getSessionToken, setSessionToken } from "./lib/api";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { api, getSessionToken, setSessionToken, syncSessionToken, TOKEN_STORAGE_KEY } from "./lib/api";
 import { ThemeProvider } from "./lib/ThemeContext";
 import FullScreenLoader from "./components/ui/FullScreenLoader";
 import LoginView from "./app/auth/LoginView";
@@ -7,13 +7,14 @@ import DashboardView from "./app/dashboard/DashboardView";
 import PrivacyNoticeModal, { STORAGE_KEY as DPA_STORAGE_KEY } from "./components/PrivacyNoticeModal";
 import FeedbackProvider from "./components/ui/FeedbackProvider";
 import { useFeedback } from "./lib/feedback";
+import SessionMonitor from "./components/SessionMonitor";
 
 export default function App() {
   return <ThemeProvider><FeedbackProvider><AppContent /></FeedbackProvider></ThemeProvider>;
 }
 
 function AppContent() {
-  const { resetFeedback } = useFeedback();
+  const { resetFeedback, notify } = useFeedback();
   const [token, setToken] = useState(null);
   const [user, setUser] = useState(null);
   const [restoringSession, setRestoringSession] = useState(true);
@@ -71,7 +72,7 @@ function AppContent() {
     setToken(nextToken);
     setUser(nextUser);
   }
-  async function handleLogout() {
+  const handleLogout = useCallback(async (message) => {
     if (loggingOut.current) return;
     loggingOut.current = true;
     resetFeedback();
@@ -88,24 +89,37 @@ function AppContent() {
       } catch { /* storage may be unavailable */ }
       loggingOut.current = false;
       setRestoringSession(false);
+      if (typeof message === 'string') notify(message, 'info');
     }
-  }
+  }, [resetFeedback, notify]);
 
   useEffect(() => {
     function handleUnauthorized() {
       console.warn("[auth] Session expired or unauthorized, resetting auth state...");
-      handleLogout();
+      handleLogout('Your session has expired. Please sign in again.');
     }
     function handleTokenRefreshed(event) {
       setToken(event.detail);
     }
+    function handleStorage(event) {
+      if (event.key !== TOKEN_STORAGE_KEY) return;
+      const sameSession = syncSessionToken(event.newValue);
+      if (!event.newValue) {
+        resetFeedback();
+        setToken(null);
+        setUser(null);
+      } else if (sameSession) setToken(event.newValue);
+      else window.location.reload(); // Another tab signed in to a different session.
+    }
     window.addEventListener("dti:unauthorized", handleUnauthorized);
     window.addEventListener("dti:token-refreshed", handleTokenRefreshed);
+    window.addEventListener('storage', handleStorage);
     return () => {
       window.removeEventListener("dti:unauthorized", handleUnauthorized);
       window.removeEventListener("dti:token-refreshed", handleTokenRefreshed);
+      window.removeEventListener('storage', handleStorage);
     };
-  }, []);
+  }, [handleLogout, resetFeedback]);
 
   if (restoringSession) return <FullScreenLoader />;
 
@@ -114,7 +128,10 @@ function AppContent() {
         {!token || !user ? (
           <LoginView onAuthSuccess={handleAuthSuccess} />
         ) : (
-          <DashboardView user={user} token={token} onLogout={handleLogout} onUpdateUser={setUser} />
+          <>
+            <DashboardView user={user} token={token} onLogout={handleLogout} onUpdateUser={setUser} />
+            <SessionMonitor token={token} onExpire={handleLogout} />
+          </>
         )}
         {showPrivacyNotice && (
           <PrivacyNoticeModal onAcknowledge={handlePrivacyAcknowledge} />

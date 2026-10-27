@@ -1,6 +1,7 @@
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, getSessionToken, setSessionToken, TOKEN_STORAGE_KEY } from '../../src/lib/api.js';
+import { api, getSessionToken, setSessionToken, syncSessionToken, TOKEN_STORAGE_KEY } from '../../src/lib/api.js';
+import { getSessionDetails, saveSessionDetails, SESSION_DETAILS_KEY } from '../../src/lib/sessionState.js';
 
 const originalWindow = globalThis.window;
 const originalCustomEvent = globalThis.CustomEvent;
@@ -155,4 +156,47 @@ test('an old refresh cannot overwrite a newly established login', async t => {
   await request;
   assert.equal(getSessionToken(), 'new-login');
   assert.equal(events.length, 0);
+});
+
+test('session deadlines arrive with login, stay in storage, and are removed at logout', async t => {
+  const session = { sessionId: 'session-1', expiresAt: 18000000, idleExpiresAt: 1800000, serverNow: 1000 };
+  t.mock.method(globalThis, 'fetch', async () => response(200, { token: 'login-token', session }));
+  await api.auth.login('user@dti.gov.ph', 'password');
+  assert.equal(getSessionDetails().sessionId, session.sessionId);
+  assert.equal(JSON.parse(storage.get(SESSION_DETAILS_KEY)).expiresAt, session.expiresAt);
+  setSessionToken(null);
+  assert.equal(storage.has(SESSION_DETAILS_KEY), false);
+  assert.equal(getSessionDetails(), null);
+});
+
+test('late responses cannot roll back a more recent activity deadline', () => {
+  saveSessionDetails({ sessionId: 'session-1', expiresAt: 18000000, idleExpiresAt: 1900000, serverNow: 100000 });
+  saveSessionDetails({ sessionId: 'session-1', expiresAt: 18000000, idleExpiresAt: 1800000, serverNow: 1000 });
+  assert.equal(getSessionDetails().idleExpiresAt, 1900000);
+  setSessionToken(null);
+});
+
+test('activity is only sent on the explicit endpoint; ordinary requests do not renew it', async t => {
+  const paths = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    paths.push(url);
+    return response(200, {});
+  });
+  await api.auth.me('expired-token');
+  assert.deepEqual(paths, ['/api/auth/me']);
+  await api.auth.activity('expired-token');
+  assert.deepEqual(paths, ['/api/auth/me', '/api/auth/activity']);
+});
+
+test('cross-tab token updates preserve same-session requests and synchronize logout', async t => {
+  const makeToken = sessionId => `header.${Buffer.from(JSON.stringify({ sessionId })).toString('base64url')}.signature`;
+  const oldToken = makeToken('session-1');
+  const newToken = `${oldToken}new`;
+  setSessionToken(oldToken);
+  assert.equal(syncSessionToken(newToken), true);
+  assert.equal(getSessionToken(), newToken);
+  t.mock.method(globalThis, 'fetch', async () => assert.fail('A logged-out tab must not send authenticated requests'));
+  syncSessionToken(null);
+  await assert.rejects(api.auth.me(newToken), /Session has ended/);
+  assert.equal(syncSessionToken(makeToken('session-2')), false);
 });
