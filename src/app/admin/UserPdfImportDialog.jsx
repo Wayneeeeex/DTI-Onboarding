@@ -6,10 +6,9 @@ import { api, ApiError } from '../../lib/api';
 import { C } from '../../lib/theme';
 import { USER_DIVISIONS, PDF_IMPORT_DEFAULT_MAX_BYTES } from '../../../shared/userImportPolicy';
 import './UserPdfImportDialog.css';
+import { isValidDtiEmail, isValidEmployeeId, emailFormatMessage } from '../../../shared/userIdentityPolicy';
 
 const EMPTY_FIELDS = { fullName: '', email: '', employeeId: '', division: '', startDate: '' };
-const EMAIL = /^[A-Za-z0-9._%+-]+@dti\.gov\.ph$/;
-const EMPLOYEE_ID = /^DTI-\d{4}-\d{4}$/;
 
 export default function UserPdfImportDialog({ token, onClose, onCreated }) {
   const [config, setConfig] = useState(null);
@@ -143,9 +142,9 @@ export default function UserPdfImportDialog({ token, onClose, onCreated }) {
     setError(null);
   }
 
-  const duplicateEmail = preview?.duplicates?.email && fields.email.trim().toLowerCase() === preview.fields.email;
+  const duplicateEmail = preview?.duplicates?.email && fields.email.trim().toLowerCase() === preview.fields.email.toLowerCase();
   const duplicateId = preview?.duplicates?.employeeId && fields.employeeId.trim() === preview.fields.employeeId;
-  const valid = fields.fullName.trim() && EMAIL.test(fields.email.trim()) && EMPLOYEE_ID.test(fields.employeeId.trim()) && fields.division && !duplicateEmail && !duplicateId;
+  const valid = fields.fullName.trim() && isValidDtiEmail(fields.email, fields.fullName) && isValidEmployeeId(fields.employeeId) && fields.division && !duplicateEmail && !duplicateId;
   const expired = secondsLeft === 0;
   const locked = confirming || uncertain;
   const canConfirm = !confirming && (uncertain || (preview?.draftId && !preview.blocked && !expired && valid && reviewed));
@@ -249,9 +248,9 @@ export default function UserPdfImportDialog({ token, onClose, onCreated }) {
         <div style={{ display: 'grid', gap: 16 }}>
           <div><Input id="pdf-import-name" label="Full Name" value={fields.fullName} onChange={value => updateField('fullName', value)} loading={locked} required focused={focused} setFocused={setFocused} />{evidence('fullName')}</div>
           <div><Input id="pdf-import-email" label="DTI Email" type="email" value={fields.email} onChange={value => updateField('email', value)} loading={locked} required focused={focused} setFocused={setFocused}
-            error={duplicateEmail ? 'This email is already registered.' : fields.email && !EMAIL.test(fields.email.trim()) ? 'Use user@dti.gov.ph.' : null} />{evidence('email')}</div>
+            error={duplicateEmail ? 'This email is already registered.' : fields.email && !isValidDtiEmail(fields.email, fields.fullName) ? emailFormatMessage(fields.fullName) : null} />{evidence('email')}</div>
           <div><Input id="pdf-import-id" label="Employee ID" value={fields.employeeId} onChange={value => updateField('employeeId', value)} loading={locked} required focused={focused} setFocused={setFocused}
-            error={duplicateId ? 'This Employee ID is already registered.' : fields.employeeId && !EMPLOYEE_ID.test(fields.employeeId.trim()) ? 'Use DTI-YYYY-NNNN; check O/0 and I/1 carefully.' : null} />{evidence('employeeId')}</div>
+            error={duplicateId ? 'This Employee ID is already registered.' : fields.employeeId && !isValidEmployeeId(fields.employeeId) ? 'Use XI- followed by digits (e.g. XI-0001); check O/0 and I/1 carefully.' : null} />{evidence('employeeId')}</div>
           <div>
             <label htmlFor="pdf-import-division" style={labelStyle}>Division — select manually (required)</label>
             <select id="pdf-import-division" required value={fields.division} disabled={locked} onChange={event => updateField('division', event.target.value)}

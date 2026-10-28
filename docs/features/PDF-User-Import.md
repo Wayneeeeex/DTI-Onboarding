@@ -43,8 +43,8 @@ boundary. Any future import confirmation endpoint must enforce authorization too
 | Field | Handling |
 | --- | --- |
 | `fullName` | Required, trimmed text; preserved as entered, including Unicode names. |
-| `email` | Required, trimmed, lowercased DTI email (`user@dti.gov.ph`). |
-| `employeeId` | Required, trimmed; must match `DTI-YYYY-NNNN` exactly. No OCR character guessing. |
+| `email` | Required, trimmed; must match Full Name with each word title-cased and all spaces removed, followed by `@dti.gov.ph` (e.g. `JermaineEarlLumata@dti.gov.ph`). Capitalization is preserved. |
+| `employeeId` | Required, trimmed; must use `XI-` followed by digits (e.g. `XI-0001`). No fixed digit count; leading zeroes are preserved. No OCR character guessing. |
 | `role` | Defaults to `EMPLOYEE`; manual creation also accepts `SUPERVISOR` and `ADMIN`, matching the form. `DEVELOPER` is not a creatable form role. |
 | `division` | Manually selected; required for employees, optional for other roles. |
 | `startDate` | Optional; blank means no official start date. Date-only values remain local midnight; invalid calendar dates are rejected rather than rolled forward. Full ISO-style timestamps remain supported for API compatibility. |
@@ -55,6 +55,20 @@ Text fields are limited to the schema's 191 characters and reject control
 characters. Validation accepts one object, not an array of accounts. Extra fields
 are not written. User input errors return HTTP 400; unexpected failures return
 the existing generic HTTP 500 response, not SQL details.
+
+The shared `shared/userIdentityPolicy.js` rules are used by manual creation,
+PDF review/extraction, and backend creation/admin identity edits. For example,
+`Jermaine Earl Lumata` requires `JermaineEarlLumata@dti.gov.ph`. Every word in the
+Full Name field is included, including a middle name or suffix if entered; the
+formatter does not infer first/last names or omit middle names. It capitalizes
+the first character of each whitespace-separated word and lowercases the rest.
+
+Existing identities are not bulk-converted. Password, role, date and assignment
+edits may retain unchanged legacy details. Changing the name, email or employee
+ID through the admin editor requires the resulting identity to meet the new
+rules. Case-only email edits exclude the current account from duplicate checks.
+Login remains case-insensitive for both existing and new accounts. No database
+migration is needed for this format change.
 
 ### Atomic creation and duplicates
 
@@ -262,7 +276,7 @@ before cleanup, as described in Part 2.
 ### Conservative single-employee extraction
 
 `server/services/pdfEmployeeExtraction.js` looks for explicit full-name labels
-(`Full Name`, `Employee Name`, `Name`, `Name of Employee`) and nearby email/DTI ID
+(`Full Name`, `Employee Name`, `Name`, `Name of Employee`) and nearby email/XI ID
 values. A label may have its value on the next nonempty line. Adjacent labelled
 First/Given, optional Middle, and Last/Surname fields can be combined when they
 belong to one small region. It never guesses names from email usernames, corrects
@@ -271,7 +285,7 @@ O/0 or I/1, or extracts Division/Start Date for account creation.
 At least two identity field types must be found in a common page region (within
 12 nonempty text lines); a missing third field remains blank for manual entry.
 Repeated identical values are collapsed. Distinct candidate names, emails, or
-DTI-style IDs, conflicting name parts, roster labels, or insufficient association
+XI-style IDs, conflicting name parts, roster labels, or insufficient association
 evidence **block creation from the PDF**. The UI does not provide a candidate
 selector or a bulk table. Unique fields include page/method/snippet evidence.
 If separate name-part labels are detected but cannot be combined in one small
@@ -290,6 +304,16 @@ Existing email and employee-ID matches are flagged in the preview without
 overwriting accounts. Final confirmation repeats validation and unique-key checks
 inside the creation transaction. Changing a conflicting value requires reviewing
 and acknowledging the corrected details again.
+
+For CS Form 212/PDS documents, only Section I (Personal Information) supplies
+the applicant's identity; family/reference sections do not count as additional
+employees. The Employee ID is taken **only from field 15, Agency Employee No.**
+Field 14 and other ID numbers are ignored, even when they resemble `XI-number`.
+An empty/unreadable field 15 leaves Employee ID blank for admin correction; there
+is no fallback to another ID field. Name parts and email may be separated within
+the same Personal Information section without triggering the generic proximity
+limit. PDF email capitalization is normalized only when its address already
+matches the full-name email case-insensitively; a different mailbox is not invented.
 
 ### Preview ownership and privacy
 

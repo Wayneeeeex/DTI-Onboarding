@@ -1,7 +1,5 @@
 import { queryOne } from '../utils/db.js';
-
-const DTI_EMAIL_FORMAT = /^[A-Za-z0-9._%+-]+@dti\.gov\.ph$/;
-const DTI_EMPLOYEE_ID_FORMAT = /^DTI-\d{4}-\d{4}$/;
+import { isValidDtiEmail, isValidEmployeeId, emailFormatMessage } from '../../shared/userIdentityPolicy.js';
 const ACCOUNT_ROLES = new Set(['EMPLOYEE', 'SUPERVISOR', 'ADMIN']);
 
 export class UserCreationError extends Error {
@@ -48,24 +46,25 @@ function officialStartDate(value) {
   return parsed;
 }
 
+export function validateUserIdentity(input) {
+  const fullName = textField(input.fullName, 'Full name', true);
+  const email = textField(input.email, 'Email', true);
+  const employeeId = textField(input.employeeId, 'Employee ID', true);
+  if (!isValidDtiEmail(email, fullName)) throw new UserCreationError(emailFormatMessage(fullName));
+  if (!isValidEmployeeId(employeeId)) throw new UserCreationError('Employee ID must use XI- followed by digits (e.g. XI-0001).');
+  return { fullName, email, employeeId };
+}
+
 // Used at final confirmation, not to guess or fill missing OCR fields. Never
 // return this object to the client: it includes the temporary password.
 export function validateNewUserDetails(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new UserCreationError('Provide details for one user account.');
   }
-  const fullName = textField(input.fullName, 'Full name', true);
-  const email = textField(input.email, 'Email', true).toLowerCase();
-  const employeeId = textField(input.employeeId, 'Employee ID', true);
+  const { fullName, email, employeeId } = validateUserIdentity(input);
   const role = textField(input.role, 'Role') || 'EMPLOYEE';
   const division = textField(input.division, 'Division') || null;
   const supervisorId = textField(input.supervisorId, 'Supervisor ID') || null;
-  if (!DTI_EMAIL_FORMAT.test(email)) {
-    throw new UserCreationError('Email must be a valid DTI address in the format user@dti.gov.ph.');
-  }
-  if (!DTI_EMPLOYEE_ID_FORMAT.test(employeeId)) {
-    throw new UserCreationError('Employee ID must follow the format (e.g. DTI-2024-0471).');
-  }
   if (!ACCOUNT_ROLES.has(role)) throw new UserCreationError('Role must be EMPLOYEE, SUPERVISOR, or ADMIN.');
   if (role === 'EMPLOYEE' && !division) {
     throw new UserCreationError('Division is required when creating an employee.');

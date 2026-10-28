@@ -1,13 +1,14 @@
 // Deliberately conservative, label-based extraction. Never infer a name from
 // an email address or offer a choice between several employee identities.
+import { expectedDtiEmail, isValidDtiEmail, isValidEmployeeId, emailFormatMessage } from '../../shared/userIdentityPolicy.js';
 // Bounded repetitions prevent long malformed PDF lines from monopolizing Node.
 const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,189}\.[A-Z]{2,24}(?![A-Z0-9-])/giu;
-const EMPLOYEE_ID = /\bDTI\s*[-–—]\s*[A-Z0-9]{4}\s*[-–—]\s*[A-Z0-9]{4}\b/giu;
+const EMPLOYEE_ID = /\bXI\s*[-–—]\s*[A-Z0-9]{1,188}\b/giu;
 const FULL_NAME_LABEL = /^(?:employee(?:'s)?\s+(?:full\s+)?name|full\s+name|name\s+of\s+(?:the\s+)?employee|name)(?:\s*[:：]\s*|\s*[-–—]\s+|$)(.*)$/iu;
 const NAME_PART_LABEL = /^(first\s+name|given\s+name|middle\s+name|last\s+name|surname)(?:\s*[:：]\s*|\s*[-–—]\s+|$)(.*)$/iu;
 const NEXT_LABEL = /\s+(?:e-?mail(?:\s+address)?|employee\s+(?:id|number)|id\s*(?:no\.?|number)|division|start\s+date)\s*[:：]/iu;
-const VALID_EMAIL = /^[A-Z0-9._%+-]+@dti\.gov\.ph$/iu;
-const VALID_ID = /^DTI-\d{4}-\d{4}$/;
+const PDS_EMPLOYEE_FIELD = /(?:^|\s)15[.)]?\s+AGENCY\s+EMPLOYEE\s+(?:NO\.?|NUMBER)\s*[:：]?\s*/iu;
+const PDS_EMAIL_COLUMN = /\s+(?:21[.)]?\s*)?E-?MAIL\s+ADDRESS\b/iu;
 const PDS_PERSONAL_SECTION = /^(?:I\s*[.．:]?\s+|1\s*[.．:]\s*)PERSONAL\s+INFORMATION\b/iu;
 const PDS_OTHER_SECTION = /^(?:[IVX]+\s*[.．:]?\s+|\d+\s*[.．:]\s*)(?:FAMILY|EDUCATIONAL|CIVIL\s+SERVICE|WORK\s+EXPERIENCE|VOLUNTARY|LEARNING|OTHER|REFERENCES)\b/iu;
 const PDS_NAME_PART = /^(?:\d+\s*[.)]?\s*)?(surname|first\s+name|middle\s+name)(?:\s*[:：]\s*|\s+|$)(.*)$/iu;
@@ -76,8 +77,23 @@ export function extractSingleEmployee(document) {
       const source = { pageNumber: page.pageNumber, method: page.method, line: index, snippet: line.slice(0, 240), ...(identitySection ? { identitySection } : {}) };
       if (/\b(?:employee\s+(?:list|roster)|list\s+of\s+employees|staff\s+(?:list|roster))\b/iu.test(line)) roster = true;
       for (const match of line.matchAll(EMAIL)) addCandidate(emails, match[0].toLowerCase(), source);
-      for (const match of line.matchAll(EMPLOYEE_ID)) {
-        addCandidate(ids, match[0].replace(/[–—]/g, '-').replace(/\s*-\s*/g, '-').toUpperCase(), source);
+      if (isPds) {
+        const field15 = line.match(PDS_EMPLOYEE_FIELD);
+        if (field15) {
+          // Field 14 and other government IDs must NEVER supply Employee ID.
+          const cell = line.slice(field15.index + field15[0].length).split(PDS_EMAIL_COLUMN)[0].trim();
+          const nextLine = lines[index + 1] || '';
+          const value = cell || (/^XI\s*[-–—]\s*[A-Z0-9]{1,188}$/iu.test(nextLine) ? nextLine : '');
+          for (const match of value.matchAll(EMPLOYEE_ID)) {
+            const id = match[0].replace(/[–—]/g, '-').replace(/\s*-\s*/g, '-').toUpperCase();
+            addCandidate(ids, id, source);
+            addCandidate(labelledIds, id, source);
+          }
+        }
+      } else {
+        for (const match of line.matchAll(EMPLOYEE_ID)) {
+          addCandidate(ids, match[0].replace(/[–—]/g, '-').replace(/\s*-\s*/g, '-').toUpperCase(), source);
+        }
       }
       // Contact details in headers, footers and signatories are not necessarily
       // the employee's identity. Prefer explicit field labels over global matches.
@@ -85,6 +101,7 @@ export function extractSingleEmployee(document) {
         [/^(?:employee(?:'s)?\s+)?e-?mail(?:\s+address)?\s*[:：]/iu, EMAIL, labelledEmails, value => value.toLowerCase()],
         [/^(?:employee\s+(?:id|number)|id\s*(?:no\.?|number))\s*[:：]/iu, EMPLOYEE_ID, labelledIds, value => value.replace(/[–—]/g, '-').replace(/\s*-\s*/g, '-').toUpperCase()]
       ]) {
+        if (isPds && target === labelledIds) continue;
         const field = line.match(label);
         if (field) {
           const value = line.slice(field[0].length).trim() || lines[index + 1] || '';
@@ -154,8 +171,13 @@ export function extractSingleEmployee(document) {
       sources[candidate.field] = evidence;
     });
     if (!fields.fullName) warnings.push({ code: 'NAME_MISSING', message: 'A labelled full name was not found. Enter it manually after checking the PDF.' });
-    if (!VALID_EMAIL.test(fields.email)) warnings.push({ code: 'EMAIL_REVIEW', message: 'Enter or correct the employee’s DTI email address.' });
-    if (!VALID_ID.test(fields.employeeId)) warnings.push({ code: 'ID_REVIEW', message: 'Enter or correct the Employee ID (DTI-YYYY-NNNN). Characters such as O/0 are not guessed.' });
+    const expectedEmail = expectedDtiEmail(fields.fullName);
+    // Only capitalization changes are automatic; never invent a different mailbox.
+    if (expectedEmail && fields.email.toLowerCase() === expectedEmail.toLowerCase()) fields.email = expectedEmail;
+    if (!isValidDtiEmail(fields.email, fields.fullName)) warnings.push({ code: 'EMAIL_REVIEW', message: emailFormatMessage(fields.fullName) });
+    if (!isValidEmployeeId(fields.employeeId)) warnings.push({ code: 'ID_REVIEW', message: isPds
+      ? 'Enter or correct the Employee ID from PDS field 15 (Agency Employee No.), using XI-number (e.g. XI-0001). No other ID field is used.'
+      : 'Enter or correct the Employee ID using XI-number (e.g. XI-0001). Characters such as O/0 are not guessed.' });
   }
   if (document.ocrUsed) warnings.push({ code: 'OCR_REVIEW', message: 'OCR was used. Check every extracted value against the original PDF, especially O/0 and I/1.' });
   for (const warning of document.warnings || []) warnings.push({ code: warning.code, message: `Page ${warning.pageNumber}: ${warning.message}` });

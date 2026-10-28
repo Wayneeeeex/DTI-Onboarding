@@ -8,6 +8,8 @@ import Input from "../../components/ui/Input";
 import { initialsOf } from "../../lib/utils";
 import UserPdfImportDialog from './UserPdfImportDialog';
 import { USER_DIVISIONS } from '../../../shared/userImportPolicy';
+import { expectedDtiEmail, isValidDtiEmail, isValidEmployeeId, emailFormatMessage } from '../../../shared/userIdentityPolicy';
+export { isValidDtiEmail, isValidEmployeeId } from '../../../shared/userIdentityPolicy';
 
 // `<input type="date">` only accepts 'YYYY-MM-DD'. The API hands back
 // 'YYYY-MM-DD HH:MM:SS' strings, so trim to the date part.
@@ -16,12 +18,6 @@ function toDateInputValue(value) {
   const raw = String(value);
   return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : "";
 }
-
-const EMAIL_FORMAT = /^[A-Za-z0-9._%+-]+@dti\.gov\.ph$/;
-const EMPLOYEE_ID_FORMAT = /^DTI-\d{4}-\d{4}$/;
-
-export const isValidDtiEmail = v => EMAIL_FORMAT.test(String(v || "").trim());
-export const isValidEmployeeId = v => EMPLOYEE_ID_FORMAT.test(String(v || "").trim());
 
 export default function UsersPage({ token }) {
   const { notify } = useFeedback();
@@ -179,14 +175,10 @@ export default function UsersPage({ token }) {
       setFormError("Full name, email, and employee ID are required.");
       return;
     }
-    const emailInvalid = !isValidDtiEmail(email);
+    const emailInvalid = !isValidDtiEmail(email, fullName);
     const idInvalid = !isValidEmployeeId(employeeId);
     if (emailInvalid || idInvalid) {
-      setFormError(
-        `Format error: ${emailInvalid ? "Email must be in the format user@dti.gov.ph" : ""}` +
-        `${emailInvalid && idInvalid ? ", " : ""}` +
-        `${idInvalid ? "Employee ID must follow the format DTI-YYYY-NNNN" : ""}${emailInvalid && idInvalid ? "." : "."}`
-      );
+      setFormError([emailInvalid ? emailFormatMessage(fullName) : '', idInvalid ? 'Employee ID must use XI- followed by digits (e.g. XI-0001).' : ''].filter(Boolean).join(' '));
       return;
     }
     setSubmitting(true);
@@ -254,6 +246,12 @@ export default function UsersPage({ token }) {
     setEditError(null);
     if (!editFullName.trim() || !editEmail.trim() || !editEmployeeId.trim()) {
       setEditError("Full name, email, and employee ID are required.");
+      return;
+    }
+    const identityChanged = editFullName.trim() !== editingUser.fullName || editEmail.trim() !== editingUser.email || editEmployeeId.trim() !== editingUser.employeeId;
+    if (identityChanged && (!isValidDtiEmail(editEmail, editFullName) || !isValidEmployeeId(editEmployeeId))) {
+      setEditError([!isValidDtiEmail(editEmail, editFullName) ? emailFormatMessage(editFullName) : '',
+        !isValidEmployeeId(editEmployeeId) ? 'Employee ID must use XI- followed by digits (e.g. XI-0001).' : ''].filter(Boolean).join(' '));
       return;
     }
     setEditSubmitting(true);
@@ -351,8 +349,8 @@ export default function UsersPage({ token }) {
             </div>
 
             <Input id="fullName" label="Full Name" placeholder="Juan Dela Cruz" value={fullName} onChange={setFullName} focused={focused} setFocused={setFocused} loading={submitting} />
-            <Input id="email" label="Email" type="email" placeholder="user@dti.gov.ph" value={email} onChange={setEmail} focused={focused} setFocused={setFocused} loading={submitting} error={email.trim() && !isValidDtiEmail(email) ? "Must be in the format user@dti.gov.ph" : null} />
-            <Input id="employeeId" label="Employee ID" placeholder="DTI-2024-0471" value={employeeId} onChange={setEmployeeId} focused={focused} setFocused={setFocused} loading={submitting} error={employeeId.trim() && !isValidEmployeeId(employeeId) ? "Must follow the format (e.g. DTI-2024-0471)" : null} />
+            <Input id="email" label="Email" type="email" placeholder={expectedDtiEmail(fullName) || 'JermaineEarlLumata@dti.gov.ph'} value={email} onChange={setEmail} focused={focused} setFocused={setFocused} loading={submitting} error={email.trim() && !isValidDtiEmail(email, fullName) ? emailFormatMessage(fullName) : null} />
+            <Input id="employeeId" label="Employee ID" placeholder="XI-0001" value={employeeId} onChange={setEmployeeId} focused={focused} setFocused={setFocused} loading={submitting} error={employeeId.trim() && !isValidEmployeeId(employeeId) ? 'Use XI- followed by digits (e.g. XI-0001).' : null} />
 
             {/* Division Dropdown */}
             <div>
@@ -739,8 +737,8 @@ export default function UsersPage({ token }) {
           <form onSubmit={handleUpdateUser} style={{ padding: 24 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               <Input id="editFullName" label="Full Name" placeholder="Juan Dela Cruz" value={editFullName} onChange={setEditFullName} focused={focused} setFocused={setFocused} loading={editSubmitting} />
-              <Input id="editEmail" label="Email" type="email" placeholder="user@dti.gov.ph" value={editEmail} onChange={setEditEmail} focused={focused} setFocused={setFocused} loading={editSubmitting} />
-              <Input id="editEmployeeId" label="Employee ID" placeholder="DTI-2024-0471" value={editEmployeeId} onChange={setEditEmployeeId} focused={focused} setFocused={setFocused} loading={editSubmitting} />
+              <Input id="editEmail" label="Email" type="email" placeholder={expectedDtiEmail(editFullName) || 'FullName@dti.gov.ph'} value={editEmail} onChange={setEditEmail} focused={focused} setFocused={setFocused} loading={editSubmitting} />
+              <Input id="editEmployeeId" label="Employee ID" placeholder="XI-0001" value={editEmployeeId} onChange={setEditEmployeeId} focused={focused} setFocused={setFocused} loading={editSubmitting} />
               <div>
                 <label htmlFor="editDivision" style={{ fontSize: 11, fontWeight: 700, color: C.slate, letterSpacing: "0.06em", textTransform: "uppercase", display: "block", marginBottom: 6 }}>
                   Division (required for employees)

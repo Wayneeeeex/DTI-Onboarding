@@ -9,7 +9,7 @@ import { computeProgressForUsers } from '../services/progressService.js';
 import crypto from 'crypto';
 import { parsePaging } from '../utils/paging.js';
 import { createUserAccount } from '../services/userCreationService.js';
-import { UserCreationError } from '../services/userCreationValidation.js';
+import { UserCreationError, validateUserIdentity, userCreationDatabaseError } from '../services/userCreationValidation.js';
 
 function genId() { return crypto.randomUUID(); }
 
@@ -205,12 +205,19 @@ export async function updateUser(req, res) {
     const { fullName, email, employeeId, division, role, password, startDate } = req.body;
     const existingUser = await queryOne(`SELECT * FROM \`User\` WHERE id=?`, [id]);
     if (!existingUser) return res.status(404).json({ error: 'User not found' });
+    // Grandfather unchanged legacy identities for password/assignment edits.
+    // Any change to name/email/employee ID must satisfy the current policy.
+    const identity = { fullName, email, employeeId };
+    const identityChanged = Object.entries(identity).some(([field, value]) => value !== undefined &&
+      (typeof value !== 'string' || value.trim() !== existingUser[field]));
+    if (identityChanged) validateUserIdentity(Object.fromEntries(Object.entries(identity)
+      .map(([field, value]) => [field, value === undefined ? existingUser[field] : value])));
     if (email && email !== existingUser.email) {
-      const emailExists = await queryOne(`SELECT id FROM \`User\` WHERE email=?`, [email]);
+      const emailExists = await queryOne(`SELECT id FROM \`User\` WHERE email=? AND id<>?`, [email.trim(), id]);
       if (emailExists) return res.status(400).json({ error: 'Email already in use by another user' });
     }
     if (employeeId && employeeId !== existingUser.employeeId) {
-      const empIdExists = await queryOne(`SELECT id FROM \`User\` WHERE employeeId=?`, [employeeId]);
+      const empIdExists = await queryOne(`SELECT id FROM \`User\` WHERE employeeId=? AND id<>?`, [employeeId.trim(), id]);
       if (empIdExists) return res.status(400).json({ error: 'Employee ID already in use' });
     }
     // Same rule as createUser, evaluated against the *resulting* values so an
@@ -257,6 +264,8 @@ export async function updateUser(req, res) {
     );
     res.json({ user: { ...user, supervisor: user.supervisorId ? { id: user.supervisorId, fullName: user.supervisorName } : null, peerPartner: user.peerPartnerId ? { id: user.peerPartnerId, fullName: user.peerPartnerName } : null } });
   } catch (error) {
+    const validationError = userCreationDatabaseError(error);
+    if (validationError instanceof UserCreationError) return res.status(validationError.status).json({ error: validationError.message });
     console.error('updateUser error:', error);
     res.status(500).json({ error: 'Failed to update user' });
   }
