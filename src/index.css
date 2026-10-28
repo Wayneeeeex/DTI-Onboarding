@@ -270,6 +270,113 @@ button {
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.48), 0 0 20px rgba(78, 154, 217, 0.15);
 }
 
+/* Employee dashboard overview: one useful summary instead of a decorative CTA. */
+.onboarding-overview {
+  --overview-accent: #7fe1d2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 310px);
+  gap: 36px;
+  padding: 30px 32px;
+  margin-bottom: 20px;
+  border: 1px solid #28465d;
+  border-radius: 24px;
+  background: linear-gradient(120deg, #113a55, #0c263d);
+  box-shadow: var(--shadow-xl);
+  color: #f3f8fc;
+}
+
+[data-theme="dark"] .onboarding-overview {
+  border-color: #243e53;
+  background: linear-gradient(120deg, #102e45, #0b2032);
+}
+
+.onboarding-overview__main { min-width: 0; align-self: center; }
+.onboarding-overview__heading { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.onboarding-overview__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 1px solid rgba(158, 208, 245, 0.22);
+  border-radius: 12px;
+  background: rgba(119, 189, 239, 0.1);
+  color: #a9d8fa;
+}
+.onboarding-overview__eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase; color: #b6d1e5; }
+.onboarding-overview h2 { margin: 0 0 10px; font-size: 25px; line-height: 1.25; font-weight: 800; letter-spacing: -0.035em; }
+.onboarding-overview__description { max-width: 620px; margin: 0; color: #c1d2df; font-size: 13px; line-height: 1.7; }
+.onboarding-overview__details { display: flex; flex-wrap: wrap; gap: 20px 32px; margin: 24px 0; }
+.onboarding-overview__details > div { min-width: 150px; max-width: 100%; }
+.onboarding-overview__details dt { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; color: #afc5d6; font-size: 11px; }
+.onboarding-overview__details dd { margin: 0; font-size: 14px; line-height: 1.5; font-weight: 650; overflow-wrap: anywhere; }
+.onboarding-overview__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.onboarding-overview__actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 11px 17px;
+  border-radius: 11px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.onboarding-overview__primary { border: 1px solid #edf6fc; background: #edf6fc; color: #12354e; }
+.onboarding-overview__primary:hover:not(:disabled) { background: #d4ecfb; border-color: #d4ecfb; }
+.onboarding-overview__secondary { border: 1px solid rgba(185, 216, 239, 0.28); background: transparent; color: #edf6fc; }
+.onboarding-overview__secondary:hover { background: rgba(185, 216, 239, 0.1); }
+.onboarding-overview__actions button:disabled { opacity: 0.6; cursor: wait; }
+.onboarding-overview__summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 22px 18px;
+  border: 1px solid rgba(181, 210, 232, 0.15);
+  border-radius: 18px;
+  background: rgba(4, 16, 28, 0.24);
+  text-align: center;
+}
+.onboarding-overview__status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px 9px;
+  margin-bottom: 5px;
+  border: 1px solid rgba(127, 225, 210, 0.22);
+  border-radius: 8px;
+  background: rgba(127, 225, 210, 0.08);
+  color: #acf1e6;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.onboarding-overview__status svg { flex-shrink: 0; }
+.onboarding-overview__status[data-muted] { background: rgba(185, 216, 239, 0.07); border-color: rgba(185, 216, 239, 0.2); color: #c1d2df; }
+.onboarding-overview[data-attention] .onboarding-overview__status { color: #ffd0d9; border-color: rgba(248, 137, 158, 0.3); background: rgba(248, 137, 158, 0.1); }
+.onboarding-overview__progress { position: relative; width: 112px; height: 112px; margin: 2px 0; }
+.onboarding-overview__progress svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+.onboarding-overview__progress circle { fill: none; stroke-width: 6; }
+.onboarding-overview__track { stroke: rgba(185, 216, 239, 0.13); }
+.onboarding-overview__fill { stroke: var(--overview-accent); stroke-linecap: round; }
+.onboarding-overview__progress > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 30px; font-weight: 800; letter-spacing: -0.04em; }
+.onboarding-overview__progress small { margin-top: 4px; color: #afc5d6; font-size: 14px; font-weight: 600; }
+.onboarding-overview__progress-label { font-size: 12px; font-weight: 700; }
+.onboarding-overview__progress-caption { max-width: 220px; margin: 0; color: #afc5d6; font-size: 11px; line-height: 1.6; }
+
+@media (max-width: 1100px) {
+  .onboarding-overview { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 24px; }
+  .onboarding-overview__summary { justify-self: stretch; }
+}
+
 
 
 

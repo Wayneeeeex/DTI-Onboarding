@@ -6,7 +6,6 @@ import {
   ChevronRight,
   CheckCircle2,
   AlertCircle,
-  ArrowRight,
   Play,
   Loader2,
   Laptop,
@@ -19,13 +18,14 @@ import {
   TrendingUp,
   Layers
 } from "lucide-react";
-import { C, shadow, brand } from "../../lib/theme";
+import { C } from "../../lib/theme";
 import { api } from "../../lib/api";
 import { moduleIconMap, moduleAccent, formatShortDate } from "../../lib/utils";
 import StatusBadge from "../../components/ui/StatusBadge";
 import ModuleCard from "../../components/ModuleCard";
 import { useTheme } from "../../lib/ThemeContext";
 import { greetingForTime, selectNextStep, upcomingMeetings as getUpcomingMeetings } from "../../lib/employeeJourney";
+import OnboardingOverviewCard from '../../components/OnboardingOverviewCard';
 
 function getEmbedInfo(url) {
   if (!url) return null;
@@ -113,7 +113,6 @@ export default function DashboardPage({
   const urgentModules = modules.filter(m => m.status === "action-required");
   const urgentCount = revisions.length + urgentModules.filter(module => !revisedModuleIds.has(module.id)).length + missedMeetings.length;
   const completedCount = modules.filter(m => m.status === "completed").length;
-  const firstUrgent = (revisions[0] ? { title: revisions[0].title, desc: revisions[0].feedback || "Review the requested changes in your checklist." } : null) || urgentModules[0] || (missedMeetings[0] ? { title: missedMeetings[0].meetingType, desc: `This session was marked ${(missedMeetings[0].status || "").toLowerCase()}. Ask your supervisor to reschedule it.` } : null);
   const hasProgress = typeof user.progressPercent === "number";
 
   const upcomingMeetings = getUpcomingMeetings(meetings, now);
@@ -914,154 +913,16 @@ export default function DashboardPage({
       );
     })()}
 
-    {/* ── Dark CTA Banner ── */}
-    <div style={{
-      background: brand.navy,
-      borderRadius: 20,
-      padding: "0",
-      display: "flex",
-      alignItems: "stretch",
-      overflow: "hidden",
-      position: "relative",
-      minHeight: 140,
-      boxShadow: shadow.xxl,
-    }}>
-      <div style={{
-        width: 6,
-        background: C.signal,
-        flexShrink: 0
-      }} />
-
-      <div style={{
-        flex: 1,
-        padding: "32px 36px",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 24,
-        position: "relative",
-        zIndex: 1,
-        flexWrap: "wrap"
-      }}>
-        {[280, 200, 130].map((d, i) => <div key={i} style={{
-          position: "absolute",
-          right: 60 + i * -20,
-          top: "50%",
-          transform: "translateY(-50%)",
-          width: d,
-          height: d,
-          borderRadius: "50%",
-          border: `1px solid rgba(78,154,217,${0.05 + i * 0.03})`,
-          pointerEvents: "none"
-        }} />)}
-
-        <div style={{
-          maxWidth: 560
-        }}>
-          <div style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "4px 11px",
-            borderRadius: 20,
-            background: "rgba(212,24,61,0.18)",
-            border: "1px solid rgba(212,24,61,0.25)",
-            color: "#f8899e",
-            fontSize: 10,
-            fontWeight: 700,
-            letterSpacing: "0.10em",
-            textTransform: "uppercase",
-            marginBottom: 12
-          }}>
-            <AlertCircle size={9} />
-            {firstUrgent ? `Action Required — ${firstUrgent.title}` : hasModules ? "Your onboarding" : "Nothing to show yet"}
-          </div>
-          <h2 style={{
-            fontSize: 22,
-            fontWeight: 800,
-            color: brand.white,
-            letterSpacing: "-0.035em",
-            margin: "0 0 8px",
-            lineHeight: 1.2
-          }}>
-            {firstUrgent ? firstUrgent.title : hasModules ? "Review your onboarding checklist" : "Your onboarding modules will appear here"}
-          </h2>
-          <p style={{
-            fontSize: 13,
-            color: "rgba(255, 255, 255, 0.78)",
-            margin: 0,
-            lineHeight: 1.6,
-            fontWeight: 400
-          }}>
-            {firstUrgent ? (firstUrgent.desc || firstUrgent.description || "Review your checklist for the requested changes.") : hasModules ? "Keep checking back for new modules as your onboarding progresses." : "Once your team assigns onboarding tasks, they'll be listed above."}
-          </p>
-          {/* Always rendered: the whole sentence used to be hidden behind a null check,
-            leaving a blank gap for accounts with no recorded start date. */}
-          <div style={{
-            marginTop: 10,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            background: "rgba(255, 255, 255, 0.12)",
-            border: "1px solid rgba(255, 255, 255, 0.2)",
-            padding: "4px 12px",
-            borderRadius: 8,
-            fontSize: 12,
-            color: "#ffffff"
-          }}>
-            <span style={{ color: "rgba(255, 255, 255, 0.7)" }}>Official Start Date:</span>
-            <strong style={{ color: user.startDate ? "#38bdf8" : "rgba(255,255,255,0.55)", fontWeight: 700 }}>
-              {user.startDate ? formatShortDate(user.startDate) : "Not yet set"}
-            </strong>
-          </div>
-        </div>
-
-        {firstUrgent && <div style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 10,
-          flexShrink: 0
-        }}>
-          <button type="button" onClick={openUrgentActions} style={{
-            padding: "14px 28px",
-            borderRadius: 24,
-            border: `1px solid ${C.seaFog}`,
-            background: C.signal,
-            color: brand.white,
-            fontFamily: "Figtree, sans-serif",
-            fontSize: 14,
-            fontWeight: 600,
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            boxShadow: "0 4px 20px rgba(78,154,217,0.40)",
-            whiteSpace: "nowrap",
-            transition: "all 0.18s"
-          }} onMouseEnter={e => {
-            e.currentTarget.style.background = "#3a87c5";
-          }} onMouseLeave={e => {
-            e.currentTarget.style.background = C.signal;
-          }}>
-            Take Action <ArrowRight size={15} />
-          </button>
-          <button style={{
-            padding: "10px 28px",
-            borderRadius: 24,
-            border: "1px solid rgba(255,255,255,0.16)",
-            background: "transparent",
-            color: "rgba(255,255,255,0.60)",
-            fontFamily: "Figtree, sans-serif",
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: "pointer",
-            whiteSpace: "nowrap"
-          }}>
-            Remind me later
-          </button>
-        </div>}
-      </div>
-    </div>
+    <OnboardingOverviewCard user={user} currentPhase={currentPhase}
+      hasWork={hasModules || user.stepsTotal > 0 || checklist.some(phase => phase.requirements?.length || phase.criteria?.length)}
+      urgentCount={urgentCount} loading={loadingModules} error={modulesError} nextStep={nextStep}
+      onChecklist={onNavigate ? () => onNavigate('checklist') : onNextStep ? () => onNextStep({ target: 'checklist' }) : undefined}
+      onUrgent={openUrgentActions}
+      onContinue={nextStep.kind === 'module' && (onNextStep || onOpenModule || onNavigate) ? () => {
+        if (onNextStep) onNextStep(nextStep);
+        else if (onOpenModule) onOpenModule(modules.find(module => module.id === nextStep.moduleId));
+        else onNavigate('modules');
+      } : undefined} />
 
 
   </div>;

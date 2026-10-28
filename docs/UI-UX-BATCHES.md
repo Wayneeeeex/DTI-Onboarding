@@ -62,6 +62,24 @@ accessibility work, not a broader visual redesign.
 
 ## Validation
 
+### Approved employee overview-card follow-up
+
+The employee dashboard's bottom banner is now an onboarding overview with the
+current phase, official start date, server-provided overall progress and assigned
+step counts. The red badge is reserved for real attention items; normal, waiting,
+completed, loading and unavailable states have distinct wording. Missing progress
+is shown as unavailable, not an invented zero or success claim.
+
+The card provides a checklist/attention action and a contextual learning action
+using existing navigation callbacks and next-step availability rules. The old
+nonfunctional "Remind me later" button and decorative circles are removed. The
+redesign is scoped to this card; no onboarding rules, notification behaviour or
+navigation routes change. It supports both themes, retains keyboard focus styles,
+and adds no decorative motion. Verification uses lint/build; automated tests remain
+deferred at the user's request.
+Light/dark visual previews use synthetic employee data with API requests
+intercepted, without accessing or changing real employee records.
+
 Run `npm run lint`, `npm run test:regression`, `npm run test:ui`, and
 `npm run build`. Commit `dist/` with frontend changes as required by AGENTS.md.
 
