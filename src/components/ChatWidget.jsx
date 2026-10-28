@@ -33,11 +33,18 @@ export default function ChatWidget({ user, token }) {
     return `http://${host}:8002`;
   });
   
-  // ollamaUrl is managed centrally on the server; no per-browser localStorage override
-  const [ollamaUrl, setOllamaUrl] = useState("");
+  // ollamaUrl is managed centrally on the server; with resilient local fallback
+  const [ollamaUrl, setOllamaUrl] = useState(() => {
+    try {
+      return localStorage.getItem("heroai_ollama_url") || "";
+    } catch {
+      return "";
+    }
+  });
   const [showSettings, setShowSettings] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const [chatMessages, setChatMessages] = useState([{
     from: "bot",
@@ -57,12 +64,7 @@ export default function ChatWidget({ user, token }) {
     user?.isAdmin === true
   );
 
-  // Clear any legacy client-side overrides that might pollute the browser
-  useEffect(() => {
-    try {
-      localStorage.removeItem("heroai_ollama_url");
-    } catch (e) {}
-  }, []);
+
 
   useEffect(() => {
     const handleOpen = () => setOpen(true);
@@ -133,6 +135,7 @@ export default function ChatWidget({ user, token }) {
   async function saveSettings() {
     setSavingConfig(true);
     setSaveSuccess(false);
+    setSaveError("");
     try {
       const cleanOllamaUrl = ollamaUrl.trim();
       const cleanApiUrl = apiBaseUrl.trim().replace(/\/$/, "");
@@ -164,7 +167,14 @@ export default function ChatWidget({ user, token }) {
         } catch (err) {}
       }
 
-      // Configuration is persisted globally on the backend server for all users
+      // Always persist in browser localStorage as immediate client fallback
+      try {
+        if (cleanOllamaUrl) {
+          localStorage.setItem("heroai_ollama_url", cleanOllamaUrl);
+        } else {
+          localStorage.removeItem("heroai_ollama_url");
+        }
+      } catch (e) {}
 
       if (savedOk) {
         setSaveSuccess(true);
@@ -172,9 +182,13 @@ export default function ChatWidget({ user, token }) {
           setSaveSuccess(false);
           setShowSettings(false);
         }, 1500);
+      } else {
+        // If backend was completely unreachable, notify user but acknowledge client cache
+        setSaveError("Backend offline: tunnel saved locally in browser.");
       }
     } catch (err) {
       console.error("Failed to save settings:", err);
+      setSaveError("Could not reach backend to save settings.");
     } finally {
       setSavingConfig(false);
     }
@@ -487,6 +501,11 @@ export default function ChatWidget({ user, token }) {
                   Dismiss
                 </button>
               </div>
+              {saveError && (
+                <div style={{ fontSize: 10, color: C.red, fontWeight: 500, lineHeight: 1.3 }}>
+                  {saveError}
+                </div>
+              )}
             </div>
           )}
 
