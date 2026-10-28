@@ -3,10 +3,10 @@ import { PDF_IMPORT_DEFAULT_MAX_BYTES } from '../../shared/userImportPolicy.js';
 
 export function pdfImportLimits() {
   const maxBytes = Number(process.env.PDF_OCR_MAX_BYTES || PDF_IMPORT_DEFAULT_MAX_BYTES);
-  const maxPages = Number(process.env.PDF_OCR_MAX_PAGES || 10);
+  const maxPages = Number(process.env.PDF_OCR_MAX_PAGES || 0);
   const timeoutSeconds = Number(process.env.PDF_OCR_TIMEOUT_SECONDS || 120);
-  if (!Number.isInteger(maxBytes) || maxBytes < 1024 || maxBytes > 20 * 1024 * 1024 ||
-      !Number.isInteger(maxPages) || maxPages < 1 || maxPages > 20 ||
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0 ||
+      !Number.isSafeInteger(maxPages) || maxPages < 0 ||
       !Number.isInteger(timeoutSeconds) || timeoutSeconds < 10 || timeoutSeconds > 180) {
     throw new UserCreationError('PDF processing limits are not configured correctly. Contact your system administrator.', 503);
   }
@@ -52,8 +52,8 @@ async function workerRequest(path, options, timeoutMs, signal) {
 export async function pdfWorkerHealth(signal) {
   const result = await workerRequest('/health', { method: 'GET' }, 3000, signal);
   if (result.status !== 'ok' || result.service !== 'pdf-ocr' ||
-      !Number.isInteger(result.limits?.maxBytes) || result.limits.maxBytes < 1024 || result.limits.maxBytes > 20 * 1024 * 1024 ||
-      !Number.isInteger(result.limits?.maxPages) || result.limits.maxPages < 1 || result.limits.maxPages > 20) {
+      !Number.isSafeInteger(result.limits?.maxBytes) || result.limits.maxBytes < 0 ||
+      !Number.isSafeInteger(result.limits?.maxPages) || result.limits.maxPages < 0) {
     throw new UserCreationError('The PDF worker is not ready.', 503);
   }
   return result;
@@ -64,7 +64,7 @@ export async function scanPdf(buffer, mode, signal) {
   const result = await workerRequest(`/extract?ocr=${mode}`, {
     method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: buffer
   }, (limits.timeoutSeconds + 35) * 1000, signal);
-  if (!Array.isArray(result.pages) || result.pages.length < 1 || result.pages.length > limits.maxPages || result.pageCount !== result.pages.length) {
+  if (!Array.isArray(result.pages) || result.pages.length < 1 || (limits.maxPages > 0 && result.pages.length > limits.maxPages) || result.pageCount !== result.pages.length) {
     throw new UserCreationError('The PDF worker returned an invalid page result.', 502);
   }
   let characters = 0;

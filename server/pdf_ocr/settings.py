@@ -1,4 +1,4 @@
-"""Bounded configuration shared by the HTTP worker and its child process."""
+"""Configuration shared by the HTTP worker and its child process."""
 
 import os
 
@@ -10,8 +10,9 @@ def integer_setting(name: str, default: int, minimum: int, maximum: int) -> int:
     return value
 
 
-MAX_BYTES = integer_setting("PDF_OCR_MAX_BYTES", 10 * 1024 * 1024, 1024, 20 * 1024 * 1024)
-MAX_PAGES = integer_setting("PDF_OCR_MAX_PAGES", 10, 1, 20)
+# Zero disables business caps, but native-tool resource guards remain in place.
+MAX_BYTES = integer_setting("PDF_OCR_MAX_BYTES", 0, 0, 2**53 - 1)
+MAX_PAGES = integer_setting("PDF_OCR_MAX_PAGES", 0, 0, 2**53 - 1)
 TIMEOUT_SECONDS = integer_setting("PDF_OCR_TIMEOUT_SECONDS", 120, 10, 180)
 MAX_PAGE_PIXELS = 12_000_000
 MAX_TEXT_CHARACTERS = 200_000

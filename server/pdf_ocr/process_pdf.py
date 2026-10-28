@@ -126,8 +126,10 @@ def extract(source: Path, mode: str) -> dict:
     if not counts:
         raise DocumentError("UNREADABLE_PDF", "The PDF page count could not be determined.")
     page_count = int(counts[-1])
-    if page_count < 1 or page_count > settings.MAX_PAGES:
-        raise DocumentError("PAGE_LIMIT", f"Upload a PDF containing 1 to {settings.MAX_PAGES} pages.")
+    if page_count < 1:
+        raise DocumentError("PAGE_LIMIT", "Upload a PDF containing at least one page.")
+    if settings.MAX_PAGES and page_count > settings.MAX_PAGES:
+        raise DocumentError("PAGE_LIMIT", f"Upload a PDF containing at most {settings.MAX_PAGES} pages.")
     pages, warnings = [], []
     character_count = word_count = 0
     for page_number in range(1, page_count + 1):

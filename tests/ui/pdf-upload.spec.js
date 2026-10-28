@@ -64,3 +64,17 @@ test('invalid PDFs cannot scan and scanning locks file changes until an error al
   await expect(scan).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Remove file' })).toBeEnabled();
 });
+
+test('disabled upload caps accept PDFs larger than the former 10 MiB limit', async ({ page }) => {
+  await page.route('**/api/admin/user-imports/config', route => route.fulfill({
+    json: { available: true, maxBytes: 0, maxPages: 0 }
+  }));
+  await page.goto('/tests/ui/fixture.html?case=pdf-upload');
+  await expect(page.getByText(/No file-size cap/)).toBeVisible();
+  await expect(page.getByText(/No page-count cap/)).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'large-employee.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10485761)
+  });
+  await expect(page.getByRole('button', { name: 'Scan PDF', exact: true })).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

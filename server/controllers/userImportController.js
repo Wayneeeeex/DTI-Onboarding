@@ -22,8 +22,9 @@ export async function importConfig(req, res) {
     if (!process.env.PDF_OCR_URL) throw new UserCreationError('PDF scanning is not configured. Manual account creation is still available.', 503);
     await query('SELECT id FROM UserImportDraft LIMIT 1', []);
     const worker = await pdfWorkerHealth();
-    res.json({ available: true, maxBytes: Math.min(limits.maxBytes, worker.limits.maxBytes),
-      maxPages: Math.min(limits.maxPages, worker.limits.maxPages), previewMinutes: PDF_IMPORT_DRAFT_TTL_MS / 60000 });
+    const effectiveLimit = (local, remote) => local && remote ? Math.min(local, remote) : local || remote;
+    res.json({ available: true, maxBytes: effectiveLimit(limits.maxBytes, worker.limits.maxBytes),
+      maxPages: effectiveLimit(limits.maxPages, worker.limits.maxPages), previewMinutes: PDF_IMPORT_DRAFT_TTL_MS / 60000 });
   } catch (error) {
     res.json({ available: false, message: error instanceof UserCreationError ? error.message :
       error.code === 'ER_NO_SUCH_TABLE' ? 'Apply database migration 013 before using PDF imports.' : 'PDF scanning is temporarily unavailable. Manual creation is still available.' });

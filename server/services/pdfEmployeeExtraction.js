@@ -8,6 +8,17 @@ const NAME_PART_LABEL = /^(first\s+name|given\s+name|middle\s+name|last\s+name|s
 const NEXT_LABEL = /\s+(?:e-?mail(?:\s+address)?|employee\s+(?:id|number)|id\s*(?:no\.?|number)|division|start\s+date)\s*[:：]/iu;
 const VALID_EMAIL = /^[A-Z0-9._%+-]+@dti\.gov\.ph$/iu;
 const VALID_ID = /^DTI-\d{4}-\d{4}$/;
+const PDS_PERSONAL_SECTION = /^(?:I\s*[.．:]?\s+|1\s*[.．:]\s*)PERSONAL\s+INFORMATION\b/iu;
+const PDS_OTHER_SECTION = /^(?:[IVX]+\s*[.．:]?\s+|\d+\s*[.．:]\s*)(?:FAMILY|EDUCATIONAL|CIVIL\s+SERVICE|WORK\s+EXPERIENCE|VOLUNTARY|LEARNING|OTHER|REFERENCES)\b/iu;
+const PDS_NAME_PART = /^(?:\d+\s*[.)]?\s*)?(surname|first\s+name|middle\s+name)(?:\s*[:：]\s*|\s+|$)(.*)$/iu;
+const PDS_FORM_LABEL = /\b(?:NAME|SURNAME|INFORMATION|EXTENSION|DATE\s+OF\s+BIRTH|PLACE\s+OF\s+BIRTH|CITIZENSHIP|SEX\s+AT\s+BIRTH|CIVIL\s+STATUS|HEIGHT|WEIGHT|BLOOD\s+TYPE)\b/iu;
+
+function pdsNamePartValue(inline, nextLine = '') {
+  if (inline.trim()) return inline.trim();
+  // OCR sometimes places a field's value on the next line, but empty cells
+  // must not consume another form label (e.g. MIDDLE NAME -> DATE OF BIRTH).
+  return /^[\p{L}\p{M}][\p{L}\p{M}\s.,'’-]*$/u.test(nextLine) && !PDS_FORM_LABEL.test(nextLine) ? nextLine : '';
+}
 
 function addCandidate(map, value, source) {
   const key = value.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -32,36 +43,70 @@ function neighboringSources(candidates) {
       matches.sort((a, b) => Math.abs(a.line - anchor.line) - Math.abs(b.line - anchor.line));
       if (matches[0]) selected.push(matches[0]);
     }
-    if (selected.length === candidates.length && Math.max(...selected.map(s => s.line)) - Math.min(...selected.map(s => s.line)) <= 12) return selected;
+    const sameSection = anchor.identitySection && selected.every(source => source.identitySection === anchor.identitySection);
+    if (selected.length === candidates.length && (sameSection || Math.max(...selected.map(s => s.line)) - Math.min(...selected.map(s => s.line)) <= 12)) return selected;
   }
   return null;
 }
 
 export function extractSingleEmployee(document) {
   const names = new Map(), emails = new Map(), ids = new Map();
+  const labelledNames = new Map(), labelledEmails = new Map(), labelledIds = new Map();
   const firstNames = new Map(), middleNames = new Map(), lastNames = new Map();
   const warnings = [];
   let roster = false;
   let oversizedLine = false;
+  const isPds = document.pages.some(page => /\bPERSONAL\s+DATA\s+SHEET\b|\bCS\s+FORM\s+(?:NO\.?\s*)?212\b/iu.test(page.text));
   for (const page of document.pages) {
     const lines = page.text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    let identitySection = null;
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
+      if (isPds) {
+        if (PDS_PERSONAL_SECTION.test(line)) {
+          identitySection = `${page.pageNumber}:${index}`;
+          continue;
+        }
+        if (PDS_OTHER_SECTION.test(line)) identitySection = null;
+        // A PDS describes relatives, references and signatories too. Only its
+        // personal-information section belongs to the prospective employee.
+        if (!identitySection) continue;
+      }
       if (line.length > 2048) { oversizedLine = true; continue; }
-      const source = { pageNumber: page.pageNumber, method: page.method, line: index, snippet: line.slice(0, 240) };
+      const source = { pageNumber: page.pageNumber, method: page.method, line: index, snippet: line.slice(0, 240), ...(identitySection ? { identitySection } : {}) };
       if (/\b(?:employee\s+(?:list|roster)|list\s+of\s+employees|staff\s+(?:list|roster))\b/iu.test(line)) roster = true;
       for (const match of line.matchAll(EMAIL)) addCandidate(emails, match[0].toLowerCase(), source);
       for (const match of line.matchAll(EMPLOYEE_ID)) {
         addCandidate(ids, match[0].replace(/[–—]/g, '-').replace(/\s*-\s*/g, '-').toUpperCase(), source);
       }
+      // Contact details in headers, footers and signatories are not necessarily
+      // the employee's identity. Prefer explicit field labels over global matches.
+      for (const [label, pattern, target, normalize] of [
+        [/^(?:employee(?:'s)?\s+)?e-?mail(?:\s+address)?\s*[:：]/iu, EMAIL, labelledEmails, value => value.toLowerCase()],
+        [/^(?:employee\s+(?:id|number)|id\s*(?:no\.?|number))\s*[:：]/iu, EMPLOYEE_ID, labelledIds, value => value.replace(/[–—]/g, '-').replace(/\s*-\s*/g, '-').toUpperCase()]
+      ]) {
+        const field = line.match(label);
+        if (field) {
+          const value = line.slice(field[0].length).trim() || lines[index + 1] || '';
+          for (const match of value.matchAll(pattern)) addCandidate(target, normalize(match[0]), source);
+        }
+      }
       const full = line.match(FULL_NAME_LABEL);
       if (full) {
         const value = nameValue(full[1].trim() || lines[index + 1] || '');
-        if (value) addCandidate(names, value, source);
+        if (value) {
+          addCandidate(names, value, source);
+          if (/^(?:employee|full\s+name|name\s+of)/iu.test(line)) addCandidate(labelledNames, value, source);
+        }
       }
-      const part = line.match(NAME_PART_LABEL);
+      const part = line.match(isPds ? PDS_NAME_PART : NAME_PART_LABEL);
       if (part) {
-        const value = (part[2].trim() || lines[index + 1] || '').replace(/\s+/g, ' ').trim().split(NEXT_LABEL)[0].trim();
+        // Layout text may put the name-extension column on the same line.
+        // Never consume the following form label as an empty field's value.
+        const rawValue = isPds
+          ? pdsNamePartValue(part[2], lines[index + 1])
+          : part[2].trim() || lines[index + 1] || '';
+        const value = rawValue.split(/\s+NAME\s+EXTENSION\b/iu)[0].replace(/\s+/g, ' ').trim().split(NEXT_LABEL)[0].trim();
         if (value.length <= 191 && /^[\p{L}\p{M}][\p{L}\p{M}\s.,'’-]*$/u.test(value)) {
           const target = /^(?:first|given)/i.test(part[1]) ? firstNames : /^middle/i.test(part[1]) ? middleNames : lastNames;
           addCandidate(target, value, source);
@@ -69,11 +114,20 @@ export function extractSingleEmployee(document) {
       }
     }
   }
+  // Retain all occurrences of the chosen values for proximity checks, including
+  // repeated details on subsequent pages. Repetition is not a second identity.
+  for (const [all, labelled] of [[names, labelledNames], [emails, labelledEmails], [ids, labelledIds]]) {
+    if (labelled.size) {
+      const selected = [...labelled.entries()].map(([key, candidate]) => [key, all.get(key) || candidate]);
+      all.clear();
+      for (const [key, candidate] of selected) all.set(key, candidate);
+    }
+  }
   let combinedNameParts = false;
   if (firstNames.size === 1 && lastNames.size === 1 && middleNames.size <= 1) {
     const pieces = [firstNames.values().next().value, ...(middleNames.size ? [middleNames.values().next().value] : []), lastNames.values().next().value];
     const sources = neighboringSources(pieces);
-    if (sources && Math.max(...sources.map(s => s.line)) - Math.min(...sources.map(s => s.line)) <= 4) {
+    if (sources && ((sources[0].identitySection && sources.every(source => source.identitySection === sources[0].identitySection)) || Math.max(...sources.map(s => s.line)) - Math.min(...sources.map(s => s.line)) <= 4)) {
       const value = nameValue(pieces.map(part => part.value).join(' '));
       if (value) {
         combinedNameParts = true;
@@ -96,7 +150,7 @@ export function extractSingleEmployee(document) {
   } else {
     candidates.forEach((candidate, index) => {
       fields[candidate.field] = candidate.value;
-      const { line, ...evidence } = matchingSources[index];
+      const { line, identitySection, ...evidence } = matchingSources[index];
       sources[candidate.field] = evidence;
     });
     if (!fields.fullName) warnings.push({ code: 'NAME_MISSING', message: 'A labelled full name was not found. Enter it manually after checking the PDF.' });

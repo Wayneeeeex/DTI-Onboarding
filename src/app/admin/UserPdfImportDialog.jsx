@@ -102,7 +102,8 @@ export default function UserPdfImportDialog({ token, onClose, onCreated }) {
       event.target.value = '';
       return;
     }
-    if (!chosen[0].size || chosen[0].size > (config?.maxBytes || PDF_IMPORT_DEFAULT_MAX_BYTES)) {
+    const maxBytes = config?.maxBytes ?? PDF_IMPORT_DEFAULT_MAX_BYTES;
+    if (!chosen[0].size || (maxBytes > 0 && chosen[0].size > maxBytes)) {
       setError('The PDF is empty or exceeds the displayed file-size limit.');
       event.target.value = '';
       return;
@@ -192,7 +193,7 @@ export default function UserPdfImportDialog({ token, onClose, onCreated }) {
   }
 
   const labelStyle = { display: 'block', fontSize: 12, fontWeight: 700, color: C.slate, marginBottom: 7 };
-  const maxBytes = config?.maxBytes || PDF_IMPORT_DEFAULT_MAX_BYTES;
+  const maxBytes = config?.maxBytes ?? PDF_IMPORT_DEFAULT_MAX_BYTES;
   const uploadDisabled = scanning || locked || configLoading || !config?.available;
   return <Dialog label="Import one employee from PDF" onClose={onClose} busy={confirming} initialFocusRef={cancelButton}
     style={{ maxWidth: 690, padding: 26 }}>
@@ -220,7 +221,7 @@ export default function UserPdfImportDialog({ token, onClose, onCreated }) {
           <span className="employee-pdf-browse">{file ? 'Change file' : 'Browse files'}</span>
         </button>
         <p id="employee-pdf-limits" className="employee-pdf-caption" style={{ margin: '10px 0 0', lineHeight: 1.6 }}>
-          PDF only · Up to {(maxBytes / 1024 / 1024).toFixed(1)} MiB · {config?.maxPages || 10} pages maximum<br />
+          PDF only · {maxBytes ? `Up to ${(maxBytes / 1024 / 1024).toFixed(1)} MiB` : 'No file-size cap'} · {config?.maxPages ? `${config.maxPages} pages maximum` : 'No page-count cap'}<br />
           Scanned and text-based PDFs are supported.
         </p>
         {file && <div className="employee-pdf-file-actions">

@@ -88,7 +88,7 @@ async def extract(request: Request, ocr: str = "auto"):
         length = int(request.headers.get("content-length", "0"))
     except ValueError as error:
         raise failure(400, "INVALID_LENGTH", "Invalid document length.") from error
-    if length < 0 or length > settings.MAX_BYTES:
+    if length < 0 or (settings.MAX_BYTES and length > settings.MAX_BYTES):
         raise failure(413, "FILE_LIMIT", "The PDF exceeds the configured file-size limit.")
     if processing_lock.locked():
         raise failure(429, "WORKER_BUSY", "Another PDF is being processed. Please try again shortly.")
@@ -103,7 +103,7 @@ async def extract(request: Request, ocr: str = "auto"):
                     with source.open("wb") as stream:
                         async for chunk in request.stream():
                             size += len(chunk)
-                            if size > settings.MAX_BYTES:
+                            if settings.MAX_BYTES and size > settings.MAX_BYTES:
                                 raise failure(413, "FILE_LIMIT", "The PDF exceeds the configured file-size limit.")
                             stream.write(chunk)
             except TimeoutError as error:

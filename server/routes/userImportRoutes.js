@@ -1,5 +1,4 @@
 import express from 'express';
-import rateLimit from 'express-rate-limit';
 import { importConfig, previewImport, confirmImport, discardImport } from '../controllers/userImportController.js';
 import { pdfImportLimits } from '../services/pdfOcrClient.js';
 import { UserCreationError } from '../services/userCreationValidation.js';
@@ -7,11 +6,6 @@ import { queryOne } from '../utils/db.js';
 
 const router = express.Router();
 let scanning = false;
-const previewLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, limit: 8, keyGenerator: req => req.user.userId,
-  standardHeaders: true, legacyHeaders: false,
-  message: { error: 'PDF scan limit reached. Wait a few minutes before trying again.' }
-});
 
 router.use(async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -33,7 +27,7 @@ router.param('draftId', (req, res, next, id) => {
   next();
 });
 router.get('/config', importConfig);
-router.post('/preview', previewLimiter, (req, res, next) => {
+router.post('/preview', (req, res, next) => {
   try {
     if (!req.is('application/pdf') || (req.headers['content-encoding'] || 'identity').toLowerCase() !== 'identity') {
       return res.status(415).json({ error: 'Upload one uncompressed PDF file.' });
@@ -52,7 +46,7 @@ router.post('/preview', previewLimiter, (req, res, next) => {
     const clearUploadTimeout = () => clearTimeout(uploadTimeout);
     req.once('end', clearUploadTimeout);
     res.once('close', clearUploadTimeout);
-    express.raw({ type: 'application/pdf', limit: maxBytes, inflate: false })(req, res, error => {
+    express.raw({ type: 'application/pdf', limit: maxBytes || Infinity, inflate: false })(req, res, error => {
       clearUploadTimeout();
       if (error) {
         if (res.headersSent || res.destroyed) return;

@@ -167,14 +167,19 @@ Default limits:
 
 | Setting | Default | Supported range |
 | --- | --- | --- |
-| `PDF_OCR_MAX_BYTES` | 10 MiB | 1 KiB–20 MiB |
-| `PDF_OCR_MAX_PAGES` | 10 pages | 1–20 pages |
+| `PDF_OCR_MAX_BYTES` | 0 (no cap) | 0 disables; positive integer sets a cap |
+| `PDF_OCR_MAX_PAGES` | 0 (no cap) | 0 disables; positive integer sets a cap |
 | `PDF_OCR_TIMEOUT_SECONDS` | 120 seconds | 10–180 seconds |
 
 Other fixed limits: one document at a time (no queue), 30-second upload deadline,
 12 million rendered pixels per page, 200,000 result characters, 20,000 result words,
 8 MiB embedded layout, and 64 MiB per native-tool output file. Docker limits the
 worker to one CPU, 768 MiB memory, and 64 processes/threads.
+
+The per-admin scan quota is disabled. For existing deployments, remove old
+`PDF_OCR_MAX_BYTES` / `PDF_OCR_MAX_PAGES` overrides or set both to `0` in the
+backend and worker environments, then restart/recreate both services. Resource,
+session and account-uniqueness protections still apply.
 
 Processing runs in a new process group. The HTTP parent kills the group on
 timeout/cancellation, including native tools, before removing the private
