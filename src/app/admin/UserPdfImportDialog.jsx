@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { FileText, Loader2, Upload, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { FileText, Loader2, Upload, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 import Dialog from '../../components/ui/Dialog';
 import Input from '../../components/ui/Input';
 import { api, ApiError } from '../../lib/api';
 import { C } from '../../lib/theme';
 import { USER_DIVISIONS, PDF_IMPORT_DEFAULT_MAX_BYTES } from '../../../shared/userImportPolicy';
+import './UserPdfImportDialog.css';
 
 const EMPTY_FIELDS = { fullName: '', email: '', employeeId: '', division: '', startDate: '' };
 const EMAIL = /^[A-Za-z0-9._%+-]+@dti\.gov\.ph$/;
@@ -33,6 +34,8 @@ export default function UserPdfImportDialog({ token, onClose, onCreated }) {
   const busy = useRef(false);
   const alive = useRef(true);
   const cancelButton = useRef(null);
+  const fileInput = useRef(null);
+  const pickerButton = useRef(null);
 
   async function loadConfig() {
     configRequest.current?.abort();
@@ -86,11 +89,14 @@ export default function UserPdfImportDialog({ token, onClose, onCreated }) {
   }
 
   function chooseFile(event) {
-    const chosen = event.target.files;
+    const chosen = Array.from(event.target.files || []);
+    // A cancelled picker keeps the current selection; clearing the input lets
+    // the same file be chosen again after removal or a validation failure.
+    event.target.value = '';
+    if (!chosen.length) return;
     setError(null);
     discardPreview();
     setFile(null);
-    if (!chosen?.length) return;
     if (chosen.length !== 1 || !/\.pdf$/i.test(chosen[0].name)) {
       setError('Choose one PDF for one employee. Multiple-file and bulk imports are not supported.');
       event.target.value = '';
@@ -187,10 +193,11 @@ export default function UserPdfImportDialog({ token, onClose, onCreated }) {
 
   const labelStyle = { display: 'block', fontSize: 12, fontWeight: 700, color: C.slate, marginBottom: 7 };
   const maxBytes = config?.maxBytes || PDF_IMPORT_DEFAULT_MAX_BYTES;
+  const uploadDisabled = scanning || locked || configLoading || !config?.available;
   return <Dialog label="Import one employee from PDF" onClose={onClose} busy={confirming} initialFocusRef={cancelButton}
     style={{ maxWidth: 690, padding: 26 }}>
     <h2 tabIndex={-1} data-dialog-title style={{ margin: '0 0 10px', fontSize: 22 }}>Import one employee from PDF</h2>
-    <p style={{ color: C.slate, fontSize: 13, lineHeight: 1.6 }}>Review one employee at a time. PDF imports create Employee accounts only; no account is created by scanning.</p>
+    <p style={{ color: C.slate, fontSize: 13, lineHeight: 1.6 }}>Upload a PDF for one employee, then review the extracted details before creating their Employee account.</p>
     {created ? <>
       <p role="status" style={{ color: C.teal }}><CheckCircle2 size={18} aria-hidden="true" /> {created.fullName}’s account is ready.</p>
       <p style={{ color: C.slate, fontSize: 13 }}>The account requires a password change on first login. Supervisor and peer-partner assignments remain in Users &amp; Assignments.</p>
@@ -199,19 +206,39 @@ export default function UserPdfImportDialog({ token, onClose, onCreated }) {
         <p>{config?.message || 'PDF scanning is unavailable.'}</p>
         <button type="button" className="ui-button-secondary" onClick={loadConfig}>Check again</button>
       </div> : null}
-      <label htmlFor="employee-import-pdf" style={labelStyle}>Single-employee PDF</label>
-      <input id="employee-import-pdf" type="file" accept=".pdf,application/pdf" onChange={chooseFile}
-        disabled={scanning || locked || configLoading || !config?.available} style={{ maxWidth: '100%' }} />
-      <p style={{ fontSize: 12, color: C.slate }}>Maximum {(maxBytes / 1024 / 1024).toFixed(1)} MiB, {config?.maxPages || 10} pages. Scanned and normal PDFs are supported.</p>
-      {file && <p style={{ fontSize: 13, overflowWrap: 'anywhere' }}><FileText size={15} aria-hidden="true" /> {file.name}
-        {fileUrl && <> · <a href={fileUrl} target="_blank" rel="noopener noreferrer">Open original PDF for review</a></>}
-      </p>}
+      <div style={{ marginTop: 22 }}>
+        <label htmlFor="employee-import-pdf" style={labelStyle}>Single-employee PDF</label>
+        <input ref={fileInput} id="employee-import-pdf" aria-label="Single-employee PDF" type="file" accept=".pdf,application/pdf" onChange={chooseFile}
+          disabled={uploadDisabled} hidden />
+        <button ref={pickerButton} type="button" className={`employee-pdf-picker${file ? ' employee-pdf-picker-selected' : ''}`}
+          disabled={uploadDisabled} onClick={() => fileInput.current?.click()} aria-describedby="employee-pdf-limits">
+          <span className="employee-pdf-icon"><FileText size={25} aria-hidden="true" /></span>
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span className="employee-pdf-title">{file ? file.name : 'Choose an employee PDF'}</span>
+            <span className="employee-pdf-caption">{file ? `${(file.size / 1024 / 1024).toFixed(2)} MiB · ${scanning ? 'Scanning…' : preview ? 'Scanned' : 'Ready to scan'}` : 'Select one file from your computer'}</span>
+          </span>
+          <span className="employee-pdf-browse">{file ? 'Change file' : 'Browse files'}</span>
+        </button>
+        <p id="employee-pdf-limits" className="employee-pdf-caption" style={{ margin: '10px 0 0', lineHeight: 1.6 }}>
+          PDF only · Up to {(maxBytes / 1024 / 1024).toFixed(1)} MiB · {config?.maxPages || 10} pages maximum<br />
+          Scanned and text-based PDFs are supported.
+        </p>
+        {file && <div className="employee-pdf-file-actions">
+          {fileUrl && <a href={fileUrl} target="_blank" rel="noopener noreferrer">Open original PDF <span className="employee-pdf-caption">(new tab)</span></a>}
+          <button type="button" className="employee-pdf-remove" disabled={uploadDisabled} onClick={() => { discardPreview(); setFile(null); setError(null); pickerButton.current?.focus(); }}>
+            <X size={14} aria-hidden="true" /> Remove file
+          </button>
+        </div>}
+      </div>
       {!uncertain && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, margin: '14px 0' }}>
-        <button type="button" className="ui-button-primary" disabled={!file || !config?.available || scanning || confirming} onClick={() => scan('auto')}>
-          {scanning ? <><Loader2 size={15} aria-hidden="true" /> Scanning…</> : <><Upload size={15} aria-hidden="true" /> {preview ? 'Scan again' : 'Scan PDF'}</>}
+        <button type="button" className="ui-button-primary" style={{ cursor: !file ? 'not-allowed' : undefined }} disabled={!file || !config?.available || scanning || confirming} onClick={() => scan('auto')}>
+          {scanning ? <><Loader2 className="employee-pdf-spinner" size={15} aria-hidden="true" /> Scanning…</> : <><Upload size={15} aria-hidden="true" /> {preview ? 'Scan again' : 'Scan PDF'}</>}
         </button>
         {preview && <button type="button" className="ui-button-secondary" disabled={scanning || confirming} onClick={() => scan('always')}>Re-scan all pages with OCR</button>}
       </div>}
+      {!preview && !scanning && !uncertain && <p style={{ color: C.slate, fontSize: 12, margin: '0 0 16px', lineHeight: 1.6 }}>
+        {file ? 'Next: scan the PDF to review the extracted details.' : 'Choose a PDF to enable scanning.'} Scanning does not create an account.
+      </p>}
       {scanning && <p role="status" style={{ fontSize: 13, color: C.slate }}>Processing locally. This may take a few minutes. Closing this window cancels your request; background processing does not keep your session alive.</p>}
       {preview?.warnings?.length > 0 && <div role="status" style={{ padding: '10px 16px', background: C.ice, borderRadius: 12, fontSize: 13 }}>
         <strong><AlertTriangle size={15} aria-hidden="true" /> {preview.blocked ? 'Cannot create an account from this PDF' : 'Review required'}</strong>
@@ -249,7 +276,7 @@ export default function UserPdfImportDialog({ token, onClose, onCreated }) {
       </form>}
       {error && <p role="alert" style={{ color: C.red, fontSize: 13, lineHeight: 1.6 }}>{error}</p>}
     </>}
-    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>
+    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 24, paddingTop: 18, borderTop: `1px solid ${C.seaFog}` }}>
       <button ref={cancelButton} type="button" className="ui-button-secondary" disabled={confirming} onClick={onClose}>
         {created ? 'Done' : scanning ? 'Cancel scan' : 'Close'}
       </button>

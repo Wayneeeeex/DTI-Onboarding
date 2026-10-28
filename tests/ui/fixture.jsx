@@ -16,6 +16,7 @@ import SuperviseesPage from '../../src/app/supervisor/SuperviseesPage';
 import MeetingsPage from '../../src/app/supervisor/MeetingsPage';
 import UsersPage from '../../src/app/admin/UsersPage';
 import AdminModulesPage from '../../src/app/admin/AdminModulesPage';
+import UserPdfImportDialog from '../../src/app/admin/UserPdfImportDialog';
 import '../../src/index.css';
 
 setSessionToken('desktop-ui-test-token');
@@ -36,6 +37,7 @@ function Harness() {
   if (scenario === 'meetings') return <MeetingsPage token="desktop-ui-test-token" user={{ role: 'SUPERVISOR' }} />;
   if (scenario === 'users') return <UsersPage token="desktop-ui-test-token" />;
   if (scenario === 'admin-modules') return <AdminModulesPage token="desktop-ui-test-token" />;
+  if (scenario === 'pdf-upload') return <UserPdfImportDialog token="desktop-ui-test-token" onClose={() => {}} onCreated={() => {}} />;
 
   if (scenario === 'settings') return <>
     <button type="button" onClick={() => setShowSettings(false)}>Leave settings</button>
