@@ -100,6 +100,19 @@ button {
     0 0 0 4px rgba(78, 154, 217, 0.18) !important;
 }
 
+/* Compound password controls show focus around the complete rounded field,
+   not the smaller rectangular input between the lock and visibility button. */
+.ui-password-field { border: 1px solid var(--sea-fog); }
+.ui-password-field:focus-within {
+  border-color: var(--signal);
+  box-shadow: 0 0 0 1px var(--signal);
+}
+.ui-password-field > .ui-input { --input-surface: var(--bg); }
+.ui-password-field > .ui-input:focus-visible { outline: none !important; }
+.ui-password-field > .ui-input:is(:autofill, :-webkit-autofill):focus {
+  box-shadow: 0 0 0 1000px var(--input-surface) inset !important;
+}
+
 .ui-button-primary,
 .ui-button-secondary {
   padding: 10px 18px;

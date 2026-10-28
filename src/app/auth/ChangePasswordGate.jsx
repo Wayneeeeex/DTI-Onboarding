@@ -28,7 +28,6 @@ function PasswordField({
   id, label, value, onChange, autoFocus
 }) {
   const [visible, setVisible] = useState(false);
-  const [focused, setFocused] = useState(false);
   return (
     <div>
       <label
@@ -46,25 +45,24 @@ function PasswordField({
         {label}
       </label>
       <div
+        className="ui-password-field"
         style={{
           display: "flex",
           alignItems: "center",
           borderRadius: 14,
-          border: focused ? `2px solid ${C.signal}` : `1px solid ${C.seaFog}`,
           background: C.bg,
           paddingLeft: 14
         }}
       >
         <Lock size={16} color={C.slate} style={{ flexShrink: 0 }} />
         <input
+          className="ui-input"
           id={id}
           type={visible ? "text" : "password"}
           autoComplete={id === "currentPassword" ? "current-password" : "new-password"}
           autoFocus={autoFocus}
           placeholder="••••••••"
           value={value}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
           onChange={e => onChange(e.target.value)}
           style={{
             flex: 1,
