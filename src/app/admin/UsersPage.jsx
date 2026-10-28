@@ -349,8 +349,8 @@ export default function UsersPage({ token }) {
             </div>
 
             <Input id="fullName" label="Full Name" placeholder="Juan Dela Cruz" value={fullName} onChange={setFullName} focused={focused} setFocused={setFocused} loading={submitting} />
-            <Input id="email" label="Email" type="email" placeholder={expectedDtiEmail(fullName) || 'JermaineEarlLumata@dti.gov.ph'} value={email} onChange={setEmail} focused={focused} setFocused={setFocused} loading={submitting} error={email.trim() && !isValidDtiEmail(email, fullName) ? emailFormatMessage(fullName) : null} />
-            <Input id="employeeId" label="Employee ID" placeholder="XI-0001" value={employeeId} onChange={setEmployeeId} focused={focused} setFocused={setFocused} loading={submitting} error={employeeId.trim() && !isValidEmployeeId(employeeId) ? 'Use XI- followed by digits (e.g. XI-0001).' : null} />
+            <Input id="email" label="Email" type="email" placeholder={expectedDtiEmail(fullName) || 'email@dti.gov.ph'} value={email} onChange={setEmail} focused={focused} setFocused={setFocused} loading={submitting} error={email.trim() && !isValidDtiEmail(email, fullName) ? emailFormatMessage(fullName) : null} />
+            <Input id="employeeId" label="Employee ID" placeholder="XI-ID" value={employeeId} onChange={setEmployeeId} focused={focused} setFocused={setFocused} loading={submitting} error={employeeId.trim() && !isValidEmployeeId(employeeId) ? 'Use XI- followed by digits (e.g. XI-0001).' : null} />
 
             {/* Division Dropdown */}
             <div>

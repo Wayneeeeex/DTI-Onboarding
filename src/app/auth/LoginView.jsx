@@ -811,7 +811,7 @@ export default function LoginView({ onAuthSuccess }) {
                 id="email"
                 label="Government Email"
                 type="email"
-                placeholder="JermaineEarlLumata@dti.gov.ph"
+                placeholder="email@dti.gov.ph"
                 value={email}
                 onChange={setEmail}
                 icon={Mail}
