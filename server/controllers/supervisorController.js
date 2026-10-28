@@ -5,6 +5,7 @@ import { buildCompletedDateResolver } from '../services/criterionCompletion.js';
 import { resolveStartDate } from '../services/startDate.js';
 import { computeProgressForUsers } from '../services/progress.js';
 import { sendMeetingScheduledEmail, sendMeetingPostponedEmail } from '../services/emailService.js';
+import { meetingDateError } from '../../shared/meetingDatePolicy.js';
 
 export async function getSupervisees(req, res) {
   try {
@@ -333,6 +334,8 @@ export async function getMeetings(req, res) {
 export async function scheduleMeeting(req, res) {
   try {
     const { employeeId, meetingType, scheduledAt } = req.body;
+    const dateError = meetingDateError(scheduledAt);
+    if (dateError) return res.status(400).json({ error: dateError });
     const supervisorId = req.user.userId;
 
     const employee = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [employeeId]);
@@ -423,6 +426,8 @@ export async function postponeMeeting(req, res) {
     const { id } = req.params;
     const { scheduledAt } = req.body;
     if (!scheduledAt) return res.status(400).json({ error: 'New scheduledAt date is required' });
+    const dateError = meetingDateError(scheduledAt);
+    if (dateError) return res.status(400).json({ error: dateError });
 
     const meeting = await queryOne(`SELECT * FROM Meeting WHERE id = ?`, [id]);
     if (!meeting) return res.status(404).json({ error: 'Meeting not found' });

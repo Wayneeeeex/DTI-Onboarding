@@ -71,6 +71,7 @@ test('admin revision requires instructions, preserves failed drafts and protects
 });
 
 test('meeting errors retain date and employee selections and allow retry', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-10-28T04:00:00Z') });
   let attempts = 0;
   await page.route('**/api/supervisor/meetings', route => {
     if (route.request().method() === 'GET') return route.fallback();
@@ -80,14 +81,53 @@ test('meeting errors retain date and employee selections and allow retry', async
   await page.goto('/tests/ui/fixture.html?case=meetings');
   await page.getByRole('button', { name: /Schedule/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Schedule meeting' });
-  await dialog.getByLabel('Scheduled date and time').fill('2027-01-15T10:00');
+  await dialog.getByLabel('Scheduled date and time').fill('2026-11-15T10:00');
   await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('Scheduling unavailable');
   await expect(dialog.getByLabel('Select employee')).toHaveValue(employee.id);
-  await expect(dialog.getByLabel('Scheduled date and time')).toHaveValue('2027-01-15T10:00');
+  await expect(dialog.getByLabel('Scheduled date and time')).toHaveValue('2026-11-15T10:00');
   await dialog.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(attempts).toBe(2);
+});
+
+test('meeting picker blocks previous and future years while preserving eligibility limits', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-10-28T04:00:00Z') });
+  await page.goto('/tests/ui/fixture.html?case=meetings');
+  await page.getByRole('button', { name: /Schedule/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Schedule meeting' });
+  const date = dialog.getByLabel('Scheduled date and time');
+  const save = dialog.getByRole('button', { name: 'Schedule', exact: true });
+  await expect(date).toHaveAttribute('min', '2026-01-01T00:00');
+  await expect(date).toHaveAttribute('max', '2026-12-31T23:59');
+  for (const value of ['2025-12-31T23:59', '2027-01-01T00:00']) {
+    await date.fill(value);
+    await expect(dialog.getByRole('alert')).toContainText('within 2026');
+    await expect(save).toBeDisabled();
+  }
+  await date.fill('2026-12-31T23:59');
+  await expect(save).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Close schedule meeting' }).first().click();
+  await page.route('**/api/supervisor/supervisees', route => route.fulfill({ json: { supervisees: [{ ...employee, startDate: '2027-01-01' }], total: 1 } }));
+  await page.reload();
+  await page.getByRole('button', { name: /Schedule/ }).click();
+  await expect(date).toHaveAttribute('min', '2027-01-01T00:00');
+  await expect(dialog.getByRole('alert')).toContainText('not eligible');
+  await expect(save).toBeDisabled();
+});
+
+test('rescheduling uses the same current-year limits', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-10-28T04:00:00Z') });
+  await page.route('**/api/supervisor/meetings?*', route => route.fulfill({ json: { meetings: [{ id: 'meeting-1', employeeId: employee.id, employee, meetingType: 'ORIENTATION', status: 'SCHEDULED', scheduledAt: '2027-01-15T10:00:00' }], total: 1 } }));
+  await page.goto('/tests/ui/fixture.html?case=meetings');
+  await page.getByRole('button', { name: 'Postpone', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Reschedule meeting' });
+  const date = dialog.getByLabel('New date and time');
+  await expect(date).toHaveAttribute('min', '2026-01-01T00:00');
+  await expect(date).toHaveAttribute('max', '2026-12-31T23:59');
+  await expect(dialog.getByRole('button', { name: 'Save New Schedule' })).toBeDisabled();
+  await date.fill('2026-12-31T23:59');
+  await expect(dialog.getByRole('button', { name: 'Save New Schedule' })).toBeEnabled();
 });
 
 test('quiz load failure blocks edits and save until a successful retry', async ({ page }) => {

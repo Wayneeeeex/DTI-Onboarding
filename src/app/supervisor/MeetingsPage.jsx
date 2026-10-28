@@ -1,4 +1,5 @@
 import Dialog from "../../components/ui/Dialog";
+import { currentMeetingYear, meetingDateError } from "../../../shared/meetingDatePolicy.js";
 import { useFeedback } from "../../lib/feedback";
 import { useState, useEffect } from "react";
 import { Calendar, Plus, CheckCircle2, AlertCircle, X, ChevronRight, Check, Clock, User, Trash, Trash2, Loader2, AlertTriangle, CalendarRange, SlidersHorizontal } from "lucide-react";
@@ -187,7 +188,14 @@ export default function MeetingsPage({ token, user }) {
   };
 
   const selectedEmp = supervisees.find(s => s.id === employeeId);
+  const meetingYear = currentMeetingYear();
+  const yearStart = `${meetingYear}-01-01T00:00`;
+  const yearEnd = `${meetingYear}-12-31T23:59`;
+  const yearError = `Meetings can only be scheduled within ${meetingYear}. Previous and future years are not allowed.`;
+  const isOutsideYear = value => Boolean(value && (value < yearStart || value > yearEnd));
   const minDateInfo = getMinDateInfo(selectedEmp, meetingType);
+  const scheduleMin = minDateInfo?.minIso > yearStart ? minDateInfo.minIso : yearStart;
+  const scheduleUnavailable = scheduleMin > yearEnd;
   const isScheduleDateInvalid = Boolean(
     scheduledAt && minDateInfo && new Date(scheduledAt) < minDateInfo.minDate
   );
@@ -198,6 +206,11 @@ export default function MeetingsPage({ token, user }) {
     setScheduleError("");
     if (!employeeId || !meetingType || !scheduledAt) {
       notify("Please fill in all fields.", "error");
+      return;
+    }
+    const dateError = isOutsideYear(scheduledAt) ? yearError : meetingDateError(scheduledAt);
+    if (dateError || scheduleUnavailable) {
+      setScheduleError(dateError || `This employee is not eligible for this session within ${meetingYear}.`);
       return;
     }
     if (isScheduleDateInvalid) {
@@ -272,6 +285,8 @@ export default function MeetingsPage({ token, user }) {
 
   const postponeEmp = supervisees.find(s => s.id === postponingMeeting?.employeeId) || postponingMeeting?.employee;
   const postponeMinDateInfo = getMinDateInfo(postponeEmp, postponingMeeting?.meetingType);
+  const postponeMin = postponeMinDateInfo?.minIso > yearStart ? postponeMinDateInfo.minIso : yearStart;
+  const postponeUnavailable = postponeMin > yearEnd;
   const isPostponeDateInvalid = Boolean(
     postponeDate && postponeMinDateInfo && new Date(postponeDate) < postponeMinDateInfo.minDate
   );
@@ -281,6 +296,11 @@ export default function MeetingsPage({ token, user }) {
     if (postponing) return;
     setPostponeError("");
     if (!postponingMeeting || !postponeDate) return;
+    const dateError = isOutsideYear(postponeDate) ? yearError : meetingDateError(postponeDate);
+    if (dateError || postponeUnavailable) {
+      setPostponeError(dateError || `This employee is not eligible for this session within ${meetingYear}.`);
+      return;
+    }
     if (isPostponeDateInvalid) {
       notify(`Date Validation Error: ${postponeMinDateInfo.milestoneLabel} cannot be rescheduled earlier than ${postponeMinDateInfo.formatted} (based on employee start date ${postponeMinDateInfo.formattedEmp}).`, "error");
       return;
@@ -696,7 +716,9 @@ export default function MeetingsPage({ token, user }) {
                 <input aria-label="Scheduled date and time" disabled={submitting || addingInlineType}
                   type="datetime-local"
                   required
-                  min={minDateInfo?.minIso}
+                  min={scheduleMin}
+                  max={yearEnd}
+                  aria-describedby="schedule-year-limit"
                   value={scheduledAt}
                   onChange={e => setScheduledAt(e.target.value)}
                   style={{
@@ -705,6 +727,9 @@ export default function MeetingsPage({ token, user }) {
                     background: C.canvas, fontSize: 13, fontFamily: "Figtree, sans-serif", color: C.midnight
                   }}
                 />
+                <p id="schedule-year-limit" role={isOutsideYear(scheduledAt) || scheduleUnavailable ? "alert" : undefined} style={{ fontSize: 12, color: isOutsideYear(scheduledAt) || scheduleUnavailable ? C.red : C.slate, marginBottom: 0 }}>
+                  {scheduleUnavailable ? `This employee is not eligible for this session within ${meetingYear}.` : isOutsideYear(scheduledAt) ? yearError : `Choose a date within ${meetingYear} only. The employee's eligibility date still applies.`}
+                </p>
               </div>
 
               <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
@@ -720,7 +745,7 @@ export default function MeetingsPage({ token, user }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={(submitting || addingInlineType) || (submitting)}
+                  disabled={submitting || addingInlineType || scheduleUnavailable || isOutsideYear(scheduledAt) || isScheduleDateInvalid}
                   style={{
                     flex: 1, padding: "10px", borderRadius: 8, border: "none",
                     background: C.signal, color: C.white, fontWeight: 700, fontSize: 13, cursor: "pointer",
@@ -806,7 +831,9 @@ export default function MeetingsPage({ token, user }) {
                 <input aria-label="New date and time" disabled={postponing}
                   type="datetime-local"
                   required
-                  min={postponeMinDateInfo?.minIso}
+                  min={postponeMin}
+                  max={yearEnd}
+                  aria-describedby="postpone-year-limit"
                   value={postponeDate}
                   onChange={e => setPostponeDate(e.target.value)}
                   style={{
@@ -815,6 +842,9 @@ export default function MeetingsPage({ token, user }) {
                     background: C.canvas, fontSize: 13, fontFamily: "Figtree, sans-serif", color: C.midnight
                   }}
                 />
+                <p id="postpone-year-limit" role={isOutsideYear(postponeDate) || postponeUnavailable ? "alert" : undefined} style={{ fontSize: 12, color: isOutsideYear(postponeDate) || postponeUnavailable ? C.red : C.slate, marginBottom: 0 }}>
+                  {postponeUnavailable ? `This employee is not eligible for this session within ${meetingYear}.` : isOutsideYear(postponeDate) ? yearError : `Choose a date within ${meetingYear} only. The employee's eligibility date still applies.`}
+                </p>
               </div>
 
               <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
@@ -830,7 +860,7 @@ export default function MeetingsPage({ token, user }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={postponing}
+                  disabled={postponing || postponeUnavailable || isOutsideYear(postponeDate) || isPostponeDateInvalid}
                   style={{
                     flex: 1, padding: "10px", borderRadius: 8, border: "none",
                     background: C.signal, color: C.white, fontWeight: 700, fontSize: 13, cursor: "pointer",
