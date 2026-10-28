@@ -230,7 +230,79 @@
       font-size: 14px;
       color: var(--text-muted);
       line-height: 1.6;
+      margin-bottom: 24px;
+    }
+
+    /* Capabilities, Rules & Limitations Columns */
+    .features-columns {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
       margin-bottom: 28px;
+      text-align: left;
+    }
+
+    .feature-col {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .col-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .col-icon {
+      font-size: 16px;
+    }
+
+    .col-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: -0.01em;
+    }
+
+    .col-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .col-list li {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+      padding-left: 12px;
+      position: relative;
+    }
+
+    .col-list li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      color: var(--dti-blue);
+      font-weight: 700;
+    }
+
+    .suggestions-header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
     }
 
     /* Suggestion Chips */
@@ -531,15 +603,66 @@
             HeRO AI is your specialized HR & Civil Service Assistant trained on CSC circulars, DBM guidelines, and DTI Regional procedures. Click any inquiry below to test it immediately.
           </p>
 
+          <!-- Guidelines, Rules & Limitations Columns (ChatGPT Style) -->
+          <div class="features-columns">
+            <div class="feature-col">
+              <div class="col-header">
+                <span class="col-icon">⚡</span>
+                <span class="col-title">Capabilities</span>
+              </div>
+              <ul class="col-list">
+                <li>Strictly queries official DTI Region 11 and CSC policy documents.</li>
+                <li>Provides concise answers under 40 words with zero conversational filler.</li>
+                <li>Generates dynamic follow-up questions tailored to your query.</li>
+                <li>Cites official document sources and sections whenever available.</li>
+              </ul>
+            </div>
+
+            <div class="feature-col">
+              <div class="col-header">
+                <span class="col-icon">📜</span>
+                <span class="col-title">Operating Rules</span>
+              </div>
+              <ul class="col-list">
+                <li>Never makes assumptions regarding executive roles or ranks unless stated.</li>
+                <li>Does NOT mix unrelated topics from chat history into new questions.</li>
+                <li>No conversational filler or robotic preambles (answers start immediately).</li>
+                <li>Policy answers strictly rely on verified CSC & DTI document context.</li>
+              </ul>
+            </div>
+
+            <div class="feature-col">
+              <div class="col-header">
+                <span class="col-icon">⚠️</span>
+                <span class="col-title">Limitations</span>
+              </div>
+              <ul class="col-list">
+                <li>Cannot provide personalized legal advice or handle pending grievance appeals.</li>
+                <li>Does not access confidential personnel files or private SALN records.</li>
+                <li>Cannot approve leave applications, travel orders, or process disbursements.</li>
+                <li>Out-of-scope inquiries escalate directly to HR (hr@dti.gov.ph).</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="suggestions-header-bar">
+            <span>SUGGESTED INQUIRIES</span>
+          </div>
+
           <div class="suggestions-grid">
             <div class="suggestion-card" data-q="What are the rules regarding RATA allowance?">
               <div class="suggestion-header">🚗 RATA Allowance</div>
               <div class="suggestion-sub">Representation & Transportation allowances under DBM NBC No. 548</div>
             </div>
 
-            <div class="suggestion-card" data-q="What is the policy on attendance, tardiness, and habitual absenteeism?">
-              <div class="suggestion-header">⏱️ Tardiness & Attendance</div>
+            <div class="suggestion-card" data-q="What happens in cases of habitual tardiness or absenteeism?">
+              <div class="suggestion-header">⏱️ Tardiness & Absenteeism</div>
               <div class="suggestion-sub">CSC rules on frequent tardiness, undertime, and penalties</div>
+            </div>
+
+            <div class="suggestion-card" data-q="What are the guidelines for filing SALN?">
+              <div class="suggestion-header">📑 SALN Guidelines</div>
+              <div class="suggestion-sub">Deadlines, disclosure requirements, and compliance standards</div>
             </div>
 
             <div class="suggestion-card" data-q="Who is eligible for the Year-End Bonus and Cash Gift?">
@@ -547,9 +670,24 @@
               <div class="suggestion-sub">Guidelines, service length requirements, and payout rules</div>
             </div>
 
-            <div class="suggestion-card" data-q="What are the rates and rules for official local travel under EO 77?">
+            <div class="suggestion-card" data-q="What are the rates and rules for official local and foreign travel under EO 77?">
               <div class="suggestion-header">✈️ Official Travel (EO 77)</div>
               <div class="suggestion-sub">Per diem, hotel accommodation limits, and transportation claims</div>
+            </div>
+
+            <div class="suggestion-card" data-q="What is the Performance Enhancement Incentive (PEI)?">
+              <div class="suggestion-header">💰 PEI Incentive</div>
+              <div class="suggestion-sub">Year-end productivity incentive eligibility and conditions</div>
+            </div>
+
+            <div class="suggestion-card" data-q="What are the penalties under the 2025 Rules on Administrative Cases (RACCS)?">
+              <div class="suggestion-header">⚖️ RACCS 2025 Admin Cases</div>
+              <div class="suggestion-sub">Civil Service disciplinary procedures and penalties</div>
+            </div>
+
+            <div class="suggestion-card" data-q="What is the company remote work and termination policy?">
+              <div class="suggestion-header">💻 Remote Work Policy</div>
+              <div class="suggestion-sub">Telecommuting guidelines and official equipment accountability</div>
             </div>
           </div>
         </div>
