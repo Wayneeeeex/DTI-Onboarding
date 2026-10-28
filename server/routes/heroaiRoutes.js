@@ -173,4 +173,8 @@ router.post('/clear_session', async (req, res) => {
   }
 });
 
+router.get('/view', (req, res) => {
+  res.sendFile(path.resolve(__dirname, '../heroai/frontend/index.html'));
+});
+
 export default router;
