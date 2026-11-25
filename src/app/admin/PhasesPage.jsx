@@ -1260,8 +1260,8 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
 
       {/* Expanded Criteria section */}
       {expanded && (
-        <div style={{ borderTop: `1px solid ${C.seaFog}`, padding: "18px 20px", background: "rgba(245,248,252,0.4)" }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.slate, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
+        <div style={{ borderTop: `1px solid ${C.seaFog}`, padding: "18px 20px", background: C.bg }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: C.midnight, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
             Phase Requirements (employee upload rows)
           </div>
           <div style={{ fontSize: 11.5, color: C.slate, marginBottom: 12, lineHeight: 1.5 }}>
@@ -1318,7 +1318,7 @@ function PhaseCard({ phase, token, expanded, onToggle, onEdit, onArchive, onCrit
             {requirementError && <div style={{ gridColumn: "1 / -1", fontSize: 11, color: C.red, fontWeight: 600 }}>{requirementError}</div>}
           </form>
 
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.slate, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 12 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: C.midnight, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 12, paddingTop: 20, borderTop: `1px solid ${C.seaFog}` }}>
             Completion Criteria
           </div>
           <p style={{ fontSize: 12, color: C.slate, lineHeight: 1.5 }}>Employees must meet every criterion below to advance. Each upload requirement holds one file; create separate requirements when several files are needed.</p>
