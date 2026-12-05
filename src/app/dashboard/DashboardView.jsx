@@ -31,7 +31,7 @@ import SuperviseesPage from "../supervisor/SuperviseesPage";
 import Dialog from "../../components/ui/Dialog";
 import MeetingsPage from "../supervisor/MeetingsPage";
 
-// NOTE: role values match the Prisma enum used across the backend
+// NOTE: role values match the Role enum used across the backend
 // (see adminController.js / requireRole calls): "ADMIN", "SUPERVISOR", "EMPLOYEE".
 // Peer Partner is NOT a separate role; it's an employee-role variant
 // (an EMPLOYEE who has progressed further in onboarding), so it uses

@@ -11,7 +11,7 @@ In simple terms: It is a file where we keep our **Secrets** and **Computer-Speci
 
 | Category | Examples | Why it's in `.env` |
 | :--- | :--- | :--- |
-| **Database Credentials** | `DATABASE_URL`, passwords | Every developer has different local Postgres passwords |
+| **Database Credentials** | `DATABASE_URL`, passwords | Every developer has different local MySQL passwords |
 | **API Keys** | Stripe, SendGrid, Twilio | These are paid services — leaking keys = surprise bills |
 | **Server Config** | `PORT`, `NODE_ENV` | May differ between local, staging, and production |
 | **Auth Secrets** | `JWT_SECRET` | Used to sign login tokens — if leaked, attackers can forge logins |
@@ -61,8 +61,9 @@ Open your new `.env` file in VS Code and replace the placeholders with your actu
 # ═══════════════════════════════════════════════════
 
 # The port our Express backend server will run on.
-# If you change this, update your React proxy config too.
-PORT=5000
+# Vite proxies /api and /uploads here, so keep this at 3000 unless you
+# also update vite.config.js.
+PORT=3000
 
 # Tells the app which environment it is running in.
 # Options: "development", "staging", "production"
@@ -74,16 +75,16 @@ NODE_ENV=development
 # DATABASE
 # ═══════════════════════════════════════════════════
 
-# The connection string to your local PostgreSQL database.
-# Format: postgres://[username]:[password]@[host]:[port]/[database_name]
+# The connection string to your local MySQL database.
+# Format: mysql://[username]:[password]@[host]:[port]/[database_name]
 #
 # Breaking it down:
-#   - username: usually "postgres" (the default superuser)
-#   - password: the password you set when installing PostgreSQL
-#   - host: "localhost" for local development
-#   - port: 5432 (PostgreSQL default)
+#   - username: usually "root" or the app user (e.g., "dti_admin")
+#   - password: the password you set when installing MySQL
+#   - host: "localhost" for local development, or "db" inside Docker
+#   - port: 3306 (MySQL default)
 #   - database_name: the database you created (e.g., "dti11_dev")
-DATABASE_URL=postgres://postgres:mysecretpassword@localhost:5432/dti11_dev
+DATABASE_URL="mysql://root:mysecretpassword@localhost:3306/dti11_dev"
 
 # ═══════════════════════════════════════════════════
 # AUTHENTICATION
@@ -117,7 +118,7 @@ In your Express backend, you access these values using `process.env`:
 
 ```javascript
 // server.js
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 3000;
 const dbUrl = process.env.DATABASE_URL;
 
 app.listen(PORT, () => {
@@ -125,7 +126,7 @@ app.listen(PORT, () => {
 });
 ```
 
-The `|| 5000` part is a **fallback** — if `PORT` is not defined in the `.env` file, Node.js will use `5000` as a default. Always provide fallbacks for non-sensitive values.
+The `|| 3000` part is a **fallback** — if `PORT` is not defined in the `.env` file, Node.js will use `3000` as a default. Always provide fallbacks for non-sensitive values.
 
 > ⚠️ **Important:** You need the `dotenv` package installed for `process.env` to read from the `.env` file. Make sure `require('dotenv').config()` (or `import 'dotenv/config'`) is at the very top of your `server.js`.
 
@@ -134,15 +135,15 @@ The `|| 5000` part is a **fallback** — if `PORT` is not defined in the `.env` 
 | Variable | Development | Staging | Production |
 | :--- | :--- | :--- | :--- |
 | `NODE_ENV` | `development` | `staging` | `production` |
-| `DATABASE_URL` | Your local Postgres | Shared test DB | Live DB (managed by hosting) |
+| `DATABASE_URL` | Your local MySQL | Shared test DB | Live MySQL (NAS / Docker) |
 | `JWT_SECRET` | Any random string | Shared secret | Cryptographically secure (64+ chars) |
-| `PORT` | `5000` | Set by hosting | Set by hosting |
+| `PORT` | `3000` | Set by hosting | Set by hosting |
 
 ## How to get Production Secrets?
 
-When you need to deploy the app to production (e.g., on Vercel, Heroku, or Render):
+When you need to deploy the app to production (on the NAS via Docker, or a Node host):
 1. You do **not** upload the `.env` file.
-2. Instead, you copy-paste these variables into the hosting provider's **Environment Variables** dashboard.
+2. Instead, you set these variables in the server or hosting provider's environment configuration (the NAS keeps its own `.env`; Docker Compose can also pass them through).
 3. If you need a specific API key for development that isn't working, ask a senior developer on the team to provide it to you securely via Slack or a password manager.
 
 **Never share secrets over email, Discord DMs, or any unencrypted channel.**

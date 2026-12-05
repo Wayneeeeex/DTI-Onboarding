@@ -3,13 +3,11 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 
 COPY package*.json ./
-COPY prisma ./prisma/
 
 RUN npm install
 
 COPY . .
 
-RUN npx prisma generate
 RUN npm run build
 
 FROM node:22-alpine AS runner
@@ -24,7 +22,6 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server ./server
 COPY --from=builder /app/shared ./shared
 COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/schema.sql ./schema.sql
 

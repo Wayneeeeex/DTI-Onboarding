@@ -11,11 +11,9 @@
     "test:regression": "node --test tests/regression/*.test.js",
     "test:ui": "playwright test",
     "dev:server": "nodemon server/server.js",
-    "seed": "node server/seed.js",
-    "postinstall": "echo 'Prisma client generation skipped — using raw SQL via mysql2'"
+    "seed": "node server/seed.js"
   },
   "dependencies": {
-    "@prisma/client": "^7.9.1",
     "@supabase/supabase-js": "2.45.4",
     "@vitejs/plugin-react": "^4.3.4",
     "bcrypt": "^6.0.0",
@@ -31,7 +29,6 @@
     "lucide-react": "^0.400.0",
     "mysql2": "^3.23.3",
     "nodemailer": "^10.0.15",
-    "pg": "^8.22.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "vite": "^6.4.3",

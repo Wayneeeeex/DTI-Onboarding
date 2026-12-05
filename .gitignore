@@ -52,8 +52,6 @@ docker-compose.nas.yml
 # OS metadata
 Thumbs.db
 
-/src/generated/prisma
-
 # User uploaded files
 /public/uploads/
 /server/uploads/

@@ -8,7 +8,7 @@
 
 ## Database — verify before writing SQL
 - MySQL via `mysql2/promise` raw SQL only (`server/utils/db.js`: `query`/`queryOne`, pool with `dateStrings: true` so DATETIME arrives as `"YYYY-MM-DD HH:MM:SS"` strings — never a Date object; don't add UTC conversions).
-- `@prisma/client` is installed but **unused** — `postinstall` skips `prisma generate`. `prisma/schema.prisma` drifts; trust `schema.sql`.
+- There is no ORM: Prisma was removed. Trust `schema.sql`.
 - `schema.sql` is the source of truth; `migrations/` has single manual files and **no migration runner** — new SQL must be applied by hand on the NAS (see `docs/setup/NAS-DEPLOYMENT.md` §5 step 3b). Always re-check column names in `schema.sql` before writing INSERT/UPDATE — recent breakage: `Quiz` has **no `createdAt` column** (`cab635a`), and `User` has **no `settings` column** (use `UserSettings` table).
 - Every INSERT must supply an explicit string PK: `import { genId } from '../utils/db.js'` → `genId()` (`crypto.randomUUID()`). MySQL tables do not auto-generate IDs.
 - Phase-gating logic lives in `server/services/phaseAdvancement.js` (criteria AND-ed). Module↔phase link is a `Requirement` row with `phaseId + moduleId` (`type=MODULE_COMPLETION`); `UNIQUE(requirementId,userId)` on submissions means one file slot per requirement — use separate rows for multi-file needs.
@@ -29,7 +29,7 @@
 - Helmet has `contentSecurityPolicy: false, hsts: false` for intranet HTTP (NAS) — don't re-enable without HTTPS.
 - `VITE_API_BASE_URL` must be `/api`-relative in NAS/docker builds; `.env.example` pointing at `localhost:5000` is stale.
 - New/changed backend routes require a backend restart (locally nodemon does it; NAS needs `pkill -f 'node server/server.js'` + `nohup`). Symptom of a missed restart: new route 404s while old routes work.
-- `Dockerfile` runs `npx prisma generate` + `npm run build` at image build; `docker-compose.nas.yml` seeds DB from `schema.sql` on first MySQL init only.
+- `Dockerfile` runs `npm run build` at image build; `docker-compose.nas.yml` seeds DB from `schema.sql` on first MySQL init only.
 
 ## Git / deploy
 - History is direct pushes to `main` with `fix:`/`feat:` prefixes (`git log --oneline`). `docs/guidelines/Branching-and-Git-Workflow.md` describes a `develop` + `[name]-dev` flow, but no `develop` branch exists — follow the `main`-push convention already in history unless told otherwise.
