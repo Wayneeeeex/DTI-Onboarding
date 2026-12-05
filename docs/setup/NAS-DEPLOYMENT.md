@@ -157,6 +157,9 @@ git diff --name-only HEAD@{1} HEAD | grep -E "package(-lock)?\.json" \
 # 30 minutes of inactivity and a fixed 5-hour limit. Only interaction-triggered
 # /api/auth/activity requests reset idle time; refreshes and background API calls
 # do not. The UI warns 2 minutes before expiry and rechecks on wake/focus.
+# Session extension (one 3-hour extension, 8-hour total cap): apply 014 first:
+# mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < migrations/014-add-session-extension.sql
+# Verify: SHOW COLUMNS FROM `AuthSession` LIKE 'extensionCount';
 # Optional single-employee PDF imports: apply migrations/013-add-user-import-drafts.sql
 # after 012, before enabling the PDF worker connection:
 # mysql -h <DB_HOST> -u <DB_USER> -p <DB_NAME> < migrations/013-add-user-import-drafts.sql

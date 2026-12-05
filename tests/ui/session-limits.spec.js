@@ -6,8 +6,11 @@ const MINUTE = 60000;
 const MAX = 5 * 60 * MINUTE;
 const token = `header.${Buffer.from(JSON.stringify({ sessionId: 'session-ui-1' })).toString('base64url')}.signature`;
 
-async function setup(page, { createdAt = BASE } = {}) {
-  const state = { now: BASE, lastActivity: BASE, activities: 0, logouts: 0 };
+async function setup(page, { createdAt = BASE, extensionCount = 0 } = {}) {
+  const state = {
+    now: BASE, lastActivity: BASE, activities: 0, extensions: 0, logouts: 0,
+    extensionCount, expiresAt: Math.min(createdAt + MAX + extensionCount * 3 * 60 * MINUTE, createdAt + 8 * 60 * MINUTE)
+  };
   await page.clock.install({ time: new Date(BASE) });
   await page.addInitScript(value => {
     localStorage.setItem('dti_onboarding_token', value);
@@ -20,16 +23,25 @@ async function setup(page, { createdAt = BASE } = {}) {
       return route.fulfill({ json: { message: 'Logged out' } });
     }
     if (path.startsWith('/api/auth/')) {
-      if (state.now >= createdAt + MAX || state.now >= state.lastActivity + 30 * MINUTE) {
+      if (state.now >= state.expiresAt || state.now >= state.lastActivity + 30 * MINUTE) {
         return route.fulfill({ status: 401, json: { error: 'Session expired' } });
       }
       if (path === '/api/auth/activity') {
         state.activities++;
         state.lastActivity = state.now;
       }
+      if (path === '/api/auth/extend') {
+        if (state.extensionCount >= 1) {
+          return route.fulfill({ status: 401, json: { error: 'Session cannot be extended' } });
+        }
+        state.extensionCount++;
+        state.extensions++;
+        state.expiresAt = Math.min(state.expiresAt + 3 * 60 * MINUTE, createdAt + 8 * 60 * MINUTE);
+      }
       return route.fulfill({ json: { user: employee, session: {
-        sessionId: 'session-ui-1', expiresAt: createdAt + MAX,
-        idleExpiresAt: state.lastActivity + 30 * MINUTE, serverNow: state.now
+        sessionId: 'session-ui-1', expiresAt: state.expiresAt,
+        idleExpiresAt: state.lastActivity + 30 * MINUTE, serverNow: state.now,
+        canExtend: state.extensionCount < 1 && state.expiresAt < createdAt + 8 * 60 * MINUTE
       } } });
     }
     const payloads = {
@@ -82,12 +94,27 @@ test('one real gesture records activity once, not a repeating keep-alive', async
   expect(state.activities).toBe(1);
 });
 
-test('5-hour deadline warns without a continuation option and then signs out', async ({ page }) => {
+test('5-hour deadline offers a one-time 3-hour extension', async ({ page }) => {
   const state = await setup(page, { createdAt: BASE - MAX + 29 * MINUTE });
   await state.advance(27 * MINUTE);
   const warning = page.getByRole('dialog', { name: 'Session ending soon' });
-  await expect(warning).toContainText('5-hour session limit');
+  await expect(warning).toContainText('session limit');
   await expect(warning.getByRole('button', { name: 'Stay signed in' })).toHaveCount(0);
+  await warning.getByRole('button', { name: 'Extend session (+3 hours)' }).click();
+  await expect(warning).toHaveCount(0);
+  expect(state.extensions).toBe(1);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('dti_onboarding_session')));
+  expect(stored.canExtend).toBe(false);
+  expect(stored.expiresAt).toBe(BASE - MAX + 29 * MINUTE + 8 * 60 * MINUTE);
+});
+
+test('8-hour cap warns without a continuation option and then signs out', async ({ page }) => {
+  const state = await setup(page, { createdAt: BASE - 8 * 60 * MINUTE + 29 * MINUTE, extensionCount: 1 });
+  await state.advance(27 * MINUTE);
+  const warning = page.getByRole('dialog', { name: 'Session ending soon' });
+  await expect(warning).toContainText('session limit');
+  await expect(warning.getByRole('button', { name: 'Stay signed in' })).toHaveCount(0);
+  await expect(warning.getByRole('button', { name: /Extend session/ })).toHaveCount(0);
   await state.advance(2 * MINUTE);
   await expect(page.getByRole('region', { name: 'Your next step' })).toHaveCount(0);
   await expect.poll(() => state.logouts).toBe(1);

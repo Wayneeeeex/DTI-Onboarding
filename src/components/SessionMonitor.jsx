@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api, getSessionToken } from '../lib/api';
 import { getSessionDetails, SESSION_DETAILS_KEY, sessionDeadlines, tokenSessionId } from '../lib/sessionState';
-import { SESSION_WARNING_MS } from '../../shared/sessionPolicy';
+import { SESSION_EXTENSION_MS, SESSION_WARNING_MS } from '../../shared/sessionPolicy';
 import Dialog from './ui/Dialog';
 import { C } from '../lib/theme';
 
 export default function SessionMonitor({ token, onExpire }) {
   const [warning, setWarning] = useState(null);
   const [renewing, setRenewing] = useState(false);
+  const [extending, setExtending] = useState(false);
   const [error, setError] = useState(null);
   const sessionId = tokenSessionId(token);
 
@@ -23,7 +24,9 @@ export default function SessionMonitor({ token, onExpire }) {
 
     const deadlines = () => {
       const session = getSessionDetails();
-      return session?.sessionId === sessionId ? sessionDeadlines(session) : null;
+      return session?.sessionId === sessionId
+        ? { ...sessionDeadlines(session), canExtend: Boolean(session.canExtend) }
+        : null;
     };
     const endSession = message => {
       if (stopped || expired) return;
@@ -48,13 +51,15 @@ export default function SessionMonitor({ token, onExpire }) {
         } catch { /* Expiry is also enforced locally when offline. */ }
         finally { checking = false; }
         endSession(limits.absolute <= limits.idle
-          ? 'Your 5-hour session has ended. Please sign in again.'
+          ? 'Your session has ended. Please sign in again.'
           : 'You were signed out after 30 minutes of inactivity. Please sign in again.');
         return;
       }
       warningVisible = remaining <= SESSION_WARNING_MS;
       setWarning(warningVisible ? {
-        seconds: Math.ceil(remaining / 1000), absolute: limits.absolute <= limits.idle
+        seconds: Math.ceil(remaining / 1000),
+        absolute: limits.absolute <= limits.idle,
+        canExtend: limits.canExtend
       } : null);
     };
     const sendActivity = async () => {
@@ -110,20 +115,36 @@ export default function SessionMonitor({ token, onExpire }) {
     } finally { setRenewing(false); }
   }
 
+  async function extendSession() {
+    setExtending(true);
+    setError(null);
+    try {
+      await api.auth.extend(getSessionToken());
+      setWarning(null);
+    } catch {
+      setError('Unable to extend the session. Check your connection and try again.');
+    } finally { setExtending(false); }
+  }
+
   if (!warning) return null;
   return <Dialog label="Session ending soon" dismissible={false} style={{ maxWidth: 440, padding: 24 }}>
     <h2 style={{ fontSize: 20, margin: '0 0 12px' }}>Session ending soon</h2>
     <p style={{ color: C.slate, lineHeight: 1.6 }}>
-      {warning.absolute ? 'Your 5-hour session limit is approaching. You will need to sign in again.'
+      {warning.absolute
+        ? `Your session limit is approaching.${warning.canExtend ? ` You can extend it once by ${SESSION_EXTENSION_MS / 3600000} hours.` : ''} You will need to sign in again.`
         : 'You have been inactive. Select Stay signed in to continue.'}
       {' '}Signing out in {warning.seconds} seconds.
     </p>
     {error && <p role="alert" style={{ color: C.red }}>{error}</p>}
     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
       <button type="button" className="ui-button-secondary" onClick={() => onExpire()}>Sign out now</button>
-      {!warning.absolute && <button type="button" className="ui-button-primary" disabled={renewing} onClick={staySignedIn}>
-        {renewing ? 'Continuing…' : 'Stay signed in'}
-      </button>}
+      {warning.absolute
+        ? warning.canExtend && <button type="button" className="ui-button-primary" disabled={extending} onClick={extendSession}>
+          {extending ? 'Extending…' : `Extend session (+${SESSION_EXTENSION_MS / 3600000} hours)`}
+        </button>
+        : <button type="button" className="ui-button-primary" disabled={renewing} onClick={staySignedIn}>
+          {renewing ? 'Continuing…' : 'Stay signed in'}
+        </button>}
     </div>
   </Dialog>;
 }

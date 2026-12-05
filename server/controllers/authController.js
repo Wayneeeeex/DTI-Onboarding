@@ -265,6 +265,33 @@ export async function recordActivity(req, res) {
   }
 }
 
+export async function extendSession(req, res) {
+  try {
+    const session = await sessions.extend(req.user.userId, req.user.sessionId);
+    if (!session) {
+      return res.status(401).json({ error: 'Session cannot be extended. Please sign in again.' });
+    }
+    // The refresh-token row carries its own expiry and is otherwise refreshed
+    // only on rotation; keep this session's token valid until the new deadline.
+    const { refreshToken } = req.cookies || {};
+    if (refreshToken) {
+      try {
+        const secret = process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET;
+        const decoded = jwt.verify(refreshToken, secret);
+        if (decoded.sessionId === req.user.sessionId && decoded.tokenId) {
+          await storeRefreshToken(decoded.userId, decoded.tokenId, session.expiresAtMs);
+        }
+      } catch {
+        // Rotation during the remaining access-token lifetime still picks up the new deadline.
+      }
+    }
+    res.json({ session: sessionDetails(session) });
+  } catch (error) {
+    console.error('Session extension error:', error.message);
+    res.status(503).json({ error: 'Unable to extend the session. Please try again.' });
+  }
+}
+
 export async function getMe(req, res) {
   try {
     const user = await queryOne(`SELECT * FROM \`User\` WHERE id = ?`, [req.user.userId]);

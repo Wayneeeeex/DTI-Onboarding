@@ -392,6 +392,8 @@ CREATE TABLE IF NOT EXISTS `AuthSession` (
     `createdAtMs` BIGINT NOT NULL,
     `lastActivityAtMs` BIGINT NOT NULL,
     `expiresAtMs` BIGINT NOT NULL,
+    `extensionCount` INT NOT NULL DEFAULT 0,
+    `extendedAtMs` BIGINT NULL,
     PRIMARY KEY (`id`),
     INDEX `AuthSession_userId_idx` (`userId`),
     INDEX `AuthSession_expiresAtMs_idx` (`expiresAtMs`),

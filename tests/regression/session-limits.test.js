@@ -4,7 +4,10 @@ import jwt from 'jsonwebtoken';
 import { createSessionService } from '../../server/services/sessionService.js';
 import { createAuthenticate } from '../../server/middlewares/authMiddleware.js';
 import { generateAccessToken, generateRefreshToken } from '../../server/services/tokenService.js';
-import { IDLE_TIMEOUT_MS, MAX_SESSION_MS, SESSION_WARNING_MS, sessionExpired, sessionDetails } from '../../shared/sessionPolicy.js';
+import {
+  IDLE_TIMEOUT_MS, MAX_SESSION_MS, MAX_SESSION_TOTAL_MS, SESSION_EXTENSION_MS, SESSION_WARNING_MS,
+  canExtendSession, sessionExpired, sessionDetails
+} from '../../shared/sessionPolicy.js';
 import { sessionDeadlines, tokenSessionId } from '../../src/lib/sessionState.js';
 
 function fixture() {
@@ -21,7 +24,16 @@ function fixture() {
     execute: async (sql, args) => {
       if (sql.startsWith('INSERT')) {
         const [id, userId, createdAtMs, lastActivityAtMs, expiresAtMs] = args;
-        rows.set(id, { id, userId, createdAtMs, lastActivityAtMs, expiresAtMs });
+        rows.set(id, { id, userId, createdAtMs, lastActivityAtMs, expiresAtMs, extensionCount: 0, extendedAtMs: null });
+      } else if (sql.startsWith('UPDATE') && sql.includes('extensionCount = extensionCount + 1')) {
+        const [expiresAtMs, extendedAtMs, id, userId, extensionCount, previousExpiresAtMs] = args;
+        const row = rows.get(id);
+        if (row?.userId === userId && Number(row.extensionCount || 0) === extensionCount &&
+            row.expiresAtMs === previousExpiresAtMs) {
+          row.expiresAtMs = expiresAtMs;
+          row.extensionCount = Number(row.extensionCount || 0) + 1;
+          row.extendedAtMs = extendedAtMs;
+        }
       } else if (sql.startsWith('UPDATE')) {
         assert.match(sql, /expiresAtMs > \? AND lastActivityAtMs > \?/);
         const [now, id, userId, expiresAfter, activeAfter] = args;
@@ -82,6 +94,26 @@ test('real activity resets idle time but can never extend the 5-hour deadline', 
   f.advance(15 * 60000);
   assert.equal(f.now(), session.expiresAtMs);
   assert.equal(await f.store.touch('user-1', session.id), null);
+});
+
+test('an explicit extension adds 3 hours once, never past the 8-hour total cap', async () => {
+  const f = fixture();
+  const session = await f.store.create('user-1');
+  assert.equal(canExtendSession(session), true);
+  const extended = await f.store.extend('user-1', session.id);
+  assert.equal(extended.expiresAtMs, session.expiresAtMs + SESSION_EXTENSION_MS);
+  assert.equal(extended.expiresAtMs, session.createdAtMs + MAX_SESSION_TOTAL_MS);
+  assert.equal(extended.extensionCount, 1);
+  assert.equal(sessionDetails(extended, f.now()).canExtend, false);
+  assert.equal(await f.store.extend('user-1', session.id), null); // one extension per session
+});
+
+test('an extension cannot revive an idle-expired session or cross users', async () => {
+  const f = fixture();
+  const session = await f.store.create('user-1');
+  assert.equal(await f.store.extend('user-2', session.id), null);
+  f.advance(IDLE_TIMEOUT_MS);
+  assert.equal(await f.store.extend('user-1', session.id), null);
 });
 
 test('device sleep/restart does not reset deadlines; sessions cannot cross users', async () => {

@@ -197,6 +197,11 @@ export const api = {
       method: "POST",
       headers: authHeader(token)
     }),
+    // POST /api/auth/extend -> { session } (one 3-hour extension, 8-hour total cap)
+    extend: token => request("/auth/extend", {
+      method: "POST",
+      headers: authHeader(token)
+    }),
     // POST /api/auth/change-password { currentPassword, newPassword } -> { message }
     // Only succeeds while mustChangePassword is still set (forced first change);
     // afterwards password changes go through a system admin.
